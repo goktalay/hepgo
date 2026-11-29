@@ -416,6 +416,44 @@ function robotAccessCard() {
     h('p', { class: 'small muted' }, 'Fabrikada gezen robot, yazıcıların durumunu (hazır / yazdırıyor / tamamlandı, raf yeri, bağlı iş) bu anahtarla okur. Anahtar yalnızca okuma içindir: oturum açmaz, yazıcıya iş gönderemez, başka hiçbir bilgiye erişemez.'),
     body, keyBox);
 }
+// Baskı sonu tabla konumu (Yazıcılar entegrasyonu, yalnız MASTER): robot tablayı her yazıcıdan aynı yükseklikte
+// alabilsin diye gönderilen G-code'un sonuna eklenen tabla hareketi (app/bedpark.py). Varsayılan kapalıdır.
+function bedParkCard() {
+  const body = h('div', null, h('div', { class: 'loading' }, 'Yükleniyor…'));
+  const draw = st => {
+    const on = h('input', { type: 'checkbox', checked: !!st.enabled });
+    const num = v => h('input', { class: 'input', type: 'number', min: '0', max: String(st.z_limit), step: '0.5', value: String(v), style: { maxWidth: '110px' } });
+    const park = num(st.park_z), bottom = num(st.bottom_z);
+    const names = h('input', { class: 'input', type: 'text', value: st.printer_names.join(', '), placeholder: 'boş = tüm yazıcılar' });
+    const saveBtn = h('button', { class: 'btn primary', type: 'button' }, 'Kaydet');
+    saveBtn.addEventListener('click', async () => {
+      if (on.checked && !st.enabled && !await confirmDialog('Baskı sonu tabla konumunu aç',
+        'Açıldıktan sonra gönderilen her işte, baskı bitince yazıcının tablası ayarlanan konuma gider. Süren baskılar etkilenmez. Önce tek bir yazıcıda deneyip tablanın durduğu yeri gözle doğrulamanız önerilir. Devam edilsin mi?',
+        { okLabel: 'Aç' })) return;
+      saveBtn.disabled = true;
+      try {
+        const r = await api.put('/api/system/robot-access/bed-park', { enabled: on.checked, park_z: Number(park.value), bottom_z: Number(bottom.value),
+          printer_names: names.value.split(',').map(x => x.trim()).filter(Boolean) });
+        toast('Baskı sonu tabla konumu kaydedildi', 'success');
+        draw(r);
+      } catch (err) { toastError(err); saveBtn.disabled = false; }
+    });
+    clear(body,
+      h('label', { class: 'set-toggle' }, on, h('span', null, h('b', null, 'Baskı bitince tablayı sabit konuma getir'),
+        h('small', null, 'Kapalıyken tablanın yerini yazıcının kendi baskı sonu makrosu belirler (parçaya göre değişir)'))),
+      field('Tabla hedef konumu (Z, mm)', park),
+      field('En alt konum (Z, mm)', bottom),
+      field('Yalnız şu yazıcılar (adlar, virgülle)', names),
+      h('p', { class: 'small muted' }, t('Yüksekliği {a} mm’yi aşan parçada tabla hedefe çıkamaz (parça kafaya çarpar); o işte tabla en alt konuma iner ve parçayı insan alır. Yazıcının hareket sınırı Z = {b} mm’dir. Yalnız {m} için dilimlenmiş dosyalara uygulanır.',
+        { a: st.max_robot_height, b: st.z_limit, m: st.model })),
+      h('div', { class: 'integ-dl-acts' }, saveBtn));
+  };
+  api.get('/api/system/robot-access/bed-park').then(draw).catch(err => clear(body, h('p', { class: 'small warn-text' }, err.message)));
+  return h('section', { class: 'card card-pad integ-dl' },
+    h('h3', { style: { marginTop: 0 } }, 'Baskı sonu tabla konumu'),
+    h('p', { class: 'small muted' }, 'Robotun tablayı her yazıcıdan aynı yükseklikte alabilmesi için, yazıcıya gönderilen G-code’un sonuna tek bir tabla hareketi eklenir. Sunucudaki dosya ve yazıcının makroları değişmez; yalnız bu ayar açıldıktan sonra gönderilen işleri etkiler.'),
+    body);
+}
 // Entegrasyon durumu: ayarlı mı + (denetleniyorsa) son denemesi başarılı mı. "Bağlı" yalnız gerçekten ulaşılabiliyorsa.
 const integState = g => !g.configured ? ['', 'Ayarlanmadı']
   : g.checked && !g.health ? ['wait', 'Denetleniyor…']
@@ -799,6 +837,7 @@ function integrationsBody(view, ctx) {
         grp ? integEnableCard(grp, () => reload()) : null,
         downloadPanel(it, agentData, cat),
         it.key === 'printer' && cat.master ? robotAccessCard() : null,
+        it.key === 'printer' && cat.master ? bedParkCard() : null,
         it.connected && grp && grp.checked ? integHealthCard(grp, () => reload()) : null,
         settings,
         it.connected && it.key === 'face' ? faceLiveTestCard() : null,
@@ -812,6 +851,7 @@ function integrationsBody(view, ctx) {
       grp && grp.checked ? integHealthCard(grp, () => reload()) : null,
       grp ? h('div', { class: 'integ-form' }, h('h3', null, 'API kodu / bağlantı bilgileri'), card(grp)) : null,
       it.key === 'printer' && cat.master ? robotAccessCard() : null,
+      it.key === 'printer' && cat.master ? bedParkCard() : null,
       grp && (['pdks', 'mikro'].includes(grp.key) ? syncBox(grp.key) : null),
       grp && grp.key === 'nvr' ? nvrPanel() : null,
       grp && grp.key === 'nvr' ? shiftCard() : null,

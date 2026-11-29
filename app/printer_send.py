@@ -24,8 +24,9 @@ def state(order_part_id):
     return _jobs.get(order_part_id)
 
 
-def _multipart_stream(path, filename, fields, boundary, progress):
-    """multipart/form-data gövdesini parça parça üretir; dosya baytları gönderildikçe progress(sent) çağrılır."""
+def _multipart_stream(path, filename, fields, boundary, progress, tail=b''):
+    """multipart/form-data gövdesini parça parça üretir; dosya baytları gönderildikçe progress(sent) çağrılır.
+    tail: dosyanın sonuna eklenen baytlar (baskı sonu tabla konumu — bedpark); diskteki dosya değişmez."""
     pre = b''
     for name, value in fields.items():
         pre += (f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n').encode()
@@ -42,10 +43,13 @@ def _multipart_stream(path, filename, fields, boundary, progress):
             sent += len(chunk)
             progress(sent)
             yield chunk
+    if tail:
+        progress(sent + len(tail))
+        yield tail
     yield post
 
 
-def _upload(printer, path, filename, start_print, job):
+def _upload(printer, path, filename, start_print, job, tail=b''):
     """Uzak modda G-code içeriği fabrikadaki ajana aktarılır, ajan yazıcıya yükler; yerelde doğrudan yüklenir.
     printer['ip'] MAC ile doğrulanmış IP'dir (printer_identity.resolve_ip); printer['mac'] ajana da verilir — ajan
     yüklemeden hemen önce aynı IP'deki cihazın MAC'ini bir kez daha denetler (arada IP el değiştirdiyse reddeder)."""
@@ -53,7 +57,7 @@ def _upload(printer, path, filename, start_print, job):
         import base64
         from . import devices
         with open(path, 'rb') as f:
-            data = f.read()
+            data = f.read() + tail   # ek merkezde eklenir: ajan içeriği olduğu gibi yükler
         job['total'] = len(data)
         job['sent'] = 0
         res = devices.call_sync('printer.send', {'ip': printer['ip'], 'expect_mac': printer.get('mac'), 'filename': filename,
@@ -62,7 +66,7 @@ def _upload(printer, path, filename, start_print, job):
         job['sent'] = len(data)
         return res
     _recheck(printer['ip'], printer.get('mac'))
-    return _upload_direct(printer, path, filename, start_print, job)
+    return _upload_direct(printer, path, filename, start_print, job, tail)
 
 
 def _recheck(ip, mac):
@@ -78,17 +82,17 @@ def _recheck(ip, mac):
         raise RuntimeError(f'{ip} adresindeki cihaz beklenen yazıcı değil (MAC {mac} uyuşmadı) — gönderim yapılmadı')
 
 
-def _upload_direct(printer, path, filename, start_print, job):
+def _upload_direct(printer, path, filename, start_print, job, tail=b''):
     url = f'http://{printer["ip"]}:{MOONRAKER_PORT}/server/files/upload'
     boundary = f'----caymaz{secrets.token_hex(16)}'
-    total = os.path.getsize(path)
+    total = os.path.getsize(path) + len(tail)
     job['total'] = total
     fields = {'root': 'gcodes', 'print': 'true' if start_print else 'false'}
 
     def progress(sent):
         job['sent'] = sent
 
-    body = _multipart_stream(path, filename, fields, boundary, progress)
+    body = _multipart_stream(path, filename, fields, boundary, progress, tail)
     headers = {'Content-Type': f'multipart/form-data; boundary={boundary}'}
     # Büyük dosyalar için uzun zaman aşımı; bağlanma kısa
     timeout = httpx.Timeout(connect=5, read=120, write=None, pool=5)
@@ -125,8 +129,12 @@ def _run(order_part_id, printer, path, filename, at, user_id, order_id, order_co
         res = printer_identity.resolve_ip(printer['id'], user_id)
         printer = dict(printer, ip=res['ip'], mac=res['mac'])
         job.update(ip=res['ip'], mac=res['mac'], verified_by=res['method'])
+        # Baskı sonu tabla konumu (ayar açıksa): gönderilen kopyanın sonuna tek tabla hareketi eklenir
+        from . import bedpark
+        park, tail = bedpark.for_send(printer['id'], path)
+        job['bed_park'] = park
         job['status'] = 'uploading'
-        _upload(printer, path, filename, start_print=True, job=job)
+        _upload(printer, path, filename, start_print=True, job=job, tail=tail)
         job['status'] = 'starting'
         # Sistemde: parça bu yazıcıda üretime girdi (start_part ile aynı kayıtlar)
         with db.connect() as conn:
@@ -141,7 +149,8 @@ def _run(order_part_id, printer, path, filename, at, user_id, order_id, order_co
                 conn.execute('INSERT INTO part_events (order_part_id, event, user_id, printer_id, at) VALUES (?,?,?,?,?)',
                              (order_part_id, 'YAZICIYA_GONDERILDI', user_id, printer['id'], at))
                 db.audit(conn, user_id, 'G-code yazıcıya gönderildi, baskı başlatıldı', 'order_part', order_part_id,
-                         f'{order_code} / {part_id} → {printer["name"]}')
+                         f'{order_code} / {part_id} → {printer["name"]}'
+                         + (f' · baskı sonu tabla Z{park["z"]:g}' if park else ''))
                 from .production import recompute
                 recompute(conn, order_id)
                 conn.commit()

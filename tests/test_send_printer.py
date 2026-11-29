@@ -13,7 +13,7 @@ os.environ.update(CAYMAZ_DATA_DIR=tmp, CAYMAZ_PRINTER_POLL='0',
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import db, printer_identity, printer_send  # noqa: E402
+from app import bedpark, db, printer_identity, printer_send  # noqa: E402
 from app.main import app  # noqa: E402
 
 
@@ -24,7 +24,10 @@ def ok(r, code=200):
 
 def main():
     # Yüklemeyi taklit et: gerçek yazıcıya bağlanmadan baytları ilerlet
-    def fake_upload(printer, path, filename, start_print, job):
+    tails = []   # her gönderimde dosyanın sonuna eklenen baytlar (baskı sonu tabla konumu; ayar kapalıyken boş)
+
+    def fake_upload(printer, path, filename, start_print, job, tail=b''):
+        tails.append(tail)
         total = os.path.getsize(path)
         job['total'] = total
         step = max(1, total // 4)
@@ -36,7 +39,7 @@ def main():
         return {'item': {'path': filename}}
     printer_send._upload = fake_upload
     # Ağ yok: 10.0.0.9'daki cihaz K2-09'un MAC'ini bildiriyor (gönderim öncesi MAC doğrulaması)
-    printer_identity.identify = lambda ip: {'ip': ip, 'reachable': True, 'arp_mac': {'10.0.0.9': 'FC:EE:28:00:00:09'}.get(ip), 'macs': [], 'hw': None}
+    printer_identity.identify = lambda ip: {'ip': ip, 'reachable': True, 'arp_mac': {'10.0.0.9': 'FC:EE:28:00:00:09', '10.0.0.10': 'FC:EE:28:00:00:10'}.get(ip), 'macs': [], 'hw': None}
 
     with TestClient(app) as a:
         ok(a.post('/api/auth/login', json={'username': 'admin@test', 'password': 'admin-sifre-1'}))
@@ -85,6 +88,27 @@ def main():
         assert a.post(f'/api/orders/{oid}/parts/{part2}/send-to-printer', json={'printer_id': prn}).status_code == 409
         # zaten üretimdeki parça tekrar gönderilemez
         assert a.post(f'/api/orders/{oid}/parts/{part}/send-to-printer', json={'printer_id': prn2}).status_code == 400
+        assert tails == [b''], 'ayar kapalıyken dosyaya ek yapılmaz'
+        # Baskı sonu tabla konumu açık: gönderilen kopyanın sonuna tabla hareketi eklenir, denetim kaydına yazılır
+        (db.config.UPLOAD_DIR / 'gcode' / 'park.gcode').write_bytes(
+            b'; max_z_height: 42.5\nG28\nEND_PRINT\n; printer_model = Creality K2 Plus\n')
+        with db.connect() as conn:
+            conn.execute("UPDATE products SET gcode_file = 'gcode/park.gcode' WHERE schema = ?", (f'part-{part2}',))
+            conn.commit()
+        with db.connect() as conn:   # ayar ucu yalnız MASTER'a açık (tests/test_bedpark.py); burada doğrudan açılır
+            bedpark.save(conn, True, 310, 350, [])
+            conn.commit()
+        ok(a.post(f'/api/orders/{oid}/parts/{part2}/send-to-printer', json={'printer_id': prn2}))
+        for _ in range(80):
+            st = ok(a.get(f'/api/orders/{oid}/parts/{part2}/send-progress'))
+            if st['status'] in ('done', 'error'):
+                break
+            time.sleep(0.05)
+        assert st['status'] == 'done', st
+        assert len(tails) == 2 and tails[1].decode().splitlines()[-2:] == ['G90', 'G1 Z310 F600'], tails
+        with db.connect() as conn:
+            details = [r[0] for r in conn.execute("SELECT detail FROM audit_logs WHERE action LIKE 'G-code yazıcıya gönderildi%' ORDER BY id")]
+        assert len(details) == 2 and 'tabla' not in details[0] and details[1].endswith('→ K2-10 · baskı sonu tabla Z310'), details
     print('Yazıcıya gönderme testleri geçti.')
 
 

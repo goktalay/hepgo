@@ -10,8 +10,9 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security.utils import get_authorization_scheme_param
+from pydantic import BaseModel
 
-from .. import auth, db, printer_layout, production, robotkeys
+from .. import auth, bedpark, db, printer_layout, production, robotkeys
 from ..printer_driver import DONE, ERROR, IDLE, OFFLINE, PAUSED, PRINTING
 
 router = APIRouter(prefix='/api/robot/v1')
@@ -165,3 +166,44 @@ def access_revoke(user=Depends(_master), conn=db.DB):
     if robotkeys.revoke(conn):
         db.audit(conn, user['id'], 'Robot erişim anahtarını iptal etti', 'settings', None, None)
     return _status(conn)
+
+
+# --- Baskı sonu tabla konumu (app/bedpark.py). YALNIZCA MASTER; varsayılan kapalı ---
+class BedParkIn(BaseModel):
+    enabled: bool
+    park_z: float
+    bottom_z: float
+    printer_names: list[str] = []   # boş = tüm yazıcılar
+
+
+def _bed_park(conn, cfg=None):
+    cfg = cfg or bedpark.load(conn)
+    names = {r[0]: r[1] for r in conn.execute('SELECT id, name FROM printers')}
+    return {'enabled': cfg['enabled'], 'park_z': cfg['park_z'], 'bottom_z': cfg['bottom_z'],
+            'printer_names': sorted((names[i] for i in cfg['printer_ids'] if i in names), key=printer_layout.name_key),
+            'clearance': bedpark.CLEARANCE, 'z_limit': bedpark.Z_LIMIT, 'model': bedpark.MODEL,
+            'max_robot_height': round(cfg['park_z'] - bedpark.CLEARANCE, 1)}
+
+
+@admin_router.get('/bed-park')
+def bed_park_status(user=Depends(_master), conn=db.DB):
+    """Baskı bitince tablanın bırakılacağı yer ayarı (gönderilen G-code'un sonuna eklenen tabla hareketi)."""
+    return _bed_park(conn)
+
+
+@admin_router.put('/bed-park')
+def bed_park_save(body: BedParkIn, user=Depends(_master), conn=db.DB):
+    """Ayarı kaydeder. Yalnız bundan SONRA gönderilen işleri etkiler; süren baskılara dokunmaz."""
+    ids = {r[1]: r[0] for r in conn.execute('SELECT id, name FROM printers')}
+    wanted = [n.strip() for n in body.printer_names if n.strip()]
+    unknown = [n for n in wanted if n not in ids]
+    if unknown:
+        raise HTTPException(400, 'Bu adda yazıcı yok: ' + ', '.join(unknown))
+    try:
+        cfg = bedpark.save(conn, body.enabled, body.park_z, body.bottom_z, [ids[n] for n in wanted])
+    except ValueError as err:
+        raise HTTPException(400, str(err)) from None
+    db.audit(conn, user['id'], 'Baskı sonu tabla konumu ayarını değiştirdi', 'settings', None,
+             f"{'açık' if cfg['enabled'] else 'kapalı'} · hedef Z{cfg['park_z']:g} · en alt Z{cfg['bottom_z']:g} · "
+             f"yazıcılar: {', '.join(wanted) if wanted else 'tümü'}")
+    return _bed_park(conn, cfg)

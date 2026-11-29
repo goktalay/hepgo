@@ -4,7 +4,8 @@ Fabrikada gezen robotun (ROBODİ) 3B yazıcıların durumunu HEPGO'dan okuduğu 
 sözleşmedir: şema, hata kodları, anahtar yönetimi ve henüz AÇILMAMIŞ yazma uçlarının tasarımı. Uçları değiştiren
 bu dosyayı da günceller.
 
-Kod: `app/routers/robot.py` (uçlar), `app/robotkeys.py` (anahtar deposu), `tests/test_robot_api.py`.
+Kod: `app/routers/robot.py` (uçlar), `app/robotkeys.py` (anahtar deposu), `tests/test_robot_api.py`;
+baskı sonu tabla konumu (§7): `app/bedpark.py`, `app/printer_send.py`, `tests/test_bedpark.py`.
 
 ## 1. İlkeler
 
@@ -152,3 +153,58 @@ açılması ayrı bir karar ve ayrı bir anahtar üretimi gerektirir.
 
 Ortak: `robot:write` ayrı kapsamdır, `robot:read` anahtarı bu uçlarda 403 alır; uçlar bir ayar bayrağıyla
 kapatılabilir olmalıdır (acil durdurma).
+
+## 7. Baskı sonu tabla konumu (robotun tablayı alabilmesi için)
+
+Robot tablayı kızakla öne çeker; bunun için tabla her yazıcıda **aynı yükseklikte** durmalıdır. HEPGO'nun kendi
+davranışı değil, yazıcının `END_PRINT` makrosu tablayı bırakır ve yer parçaya göre değişir (ölçüm, 2026-11-29: baskısı
+bitmiş 24 yazıcıda Z 173–348 mm; alçak parçada ≈ 175 mm, yüksek parçada son katmanın 2–4 mm altı). K2 Plus'ta Z ekseni
+tabladır: Z büyüdükçe tabla aşağı iner. Makronun üst sınırı Z = 350 mm, yazıcının yazılım sınırı Z = 360 mm'dir.
+
+**Ne yapılır.** Ayar açıkken HEPGO, yazıcıya gönderdiği G-code'un SONUNA (`END_PRINT`'ten sonra) şunu ekler:
+
+```gcode
+; HEPGO: baskı sonu tabla konumu (robot alabilir)
+G90
+G1 Z310 F600
+```
+
+Sunucudaki dosya ve yazıcının makroları değişmez. Ek yalnız gönderim anında, yazıcıya giden kopyaya yapılır.
+
+**Kural** (tabla hiçbir zaman parçayı kafaya doğru kaldırmaz; `h` = dosyadaki `; max_z_height`):
+
+| Koşul | Tabla | Robot |
+|---|---|---|
+| `h + 5 mm <= hedef` | hedef konuma (varsayılan Z 310) | alabilir |
+| değilse, `h <= en alt` | en alt konuma (varsayılan Z 350) | alamaz — parçayı insan alır |
+| yükseklik bilinmiyor / dosya K2 Plus için dilimlenmemiş / ayar kapalı / yazıcı listede değil | ek yapılmaz (makro ne bırakırsa) | bilinmez |
+
+Varsayılan değerlerle robotun alabileceği en yüksek parça 305 mm'dir.
+
+**Ayar.** Program Ayarları › Entegrasyonlar › Yazıcılar › **Baskı sonu tabla konumu** (yalnız MASTER).
+**VARSAYILAN KAPALIDIR**: üretim yazıcılarının fiziksel davranışını değiştirdiği için açılması bilinçli bir karardır.
+
+| Uç | İşlev |
+|---|---|
+| `GET /api/system/robot-access/bed-park` | `enabled`, `park_z`, `bottom_z`, `printer_names`, `clearance`, `z_limit`, `model`, `max_robot_height`. |
+| `PUT /api/system/robot-access/bed-park` | Gövde: `enabled`, `park_z`, `bottom_z`, `printer_names` (boş = tüm yazıcılar). Denetim kaydına yazılır. |
+
+Sınırlar: `50 <= park_z <= bottom_z <= 360`; bilinmeyen yazıcı adı 400 döner. `printer_names` önce tek yazıcıda
+denemek içindir.
+
+**Devreye alma sırası** (yerinde, insan gözetiminde):
+1. "En alt" ölçüsünün hangi Z'de alındığını doğrula (makronun bıraktığı en alt Z 350'dir; ön kapak eşiği o konumda
+   tabladan 30 mm yukarıdaysa hedef Z 310, tabla üstü eşikten 10 mm yukarıda kalır).
+2. Ayarı **tek yazıcı** adıyla aç, o yazıcıya alçak bir parça gönder, baskı sonunda tablanın hedefe indiğini ve
+   yazıcının `TAMAMLANDI`'ya geçtiğini izle. Sonra yüksek (> 305 mm) bir parçayla en alt konumu doğrula.
+3. Sorun yoksa yazıcı listesini boşalt (tümü).
+
+**Sınırlar / bilinenler.**
+- Yalnız ayar açıldıktan SONRA HEPGO'dan gönderilen işler etkilenir; süren baskılar ve yazıcının ekranından / başka
+  araçtan başlatılan baskılar eski davranıştadır. Robot bu yüzden tabla konumunu varsayım olarak değil, ileride
+  eklenecek alanla (aşağıda) okumalıdır.
+- Hareket `END_PRINT` bittikten sonra çalışır; makro motorları kapatmadığı için eksenler konumludur. Baskı iptal
+  edilirse dosyanın sonu çalışmaz, tabla iptal anındaki yerde kalır.
+- Tabla hareketi tamamlanmadan yazıcı `TAMAMLANDI` görünmez (hareket dosyanın parçasıdır; F600 ile en çok ~20 sn).
+- `/api/robot/v1/printers` yanıtında tabla konumu / "robot alabilir" alanı HENÜZ YOKTUR. Ayar sahada doğrulandıktan
+  sonra `job` altına eklenecek (`v1`'e alan ekleme kuralıyla; istemci tanımadığı alanı yok sayar).

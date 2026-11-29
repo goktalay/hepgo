@@ -370,6 +370,52 @@ function downloadPanel(it, agentData, cat) {
     h('div', { class: 'integ-dl-acts' }, genBtn, dlLinks()),
     keyBox);
 }
+// Robot erişimi (Yazıcılar entegrasyonu, yalnız MASTER): fabrikada gezen robotun yazıcı durumlarını okuduğu makine
+// anahtarı (/api/robot/v1, docs/robot-api.md). Anahtar üretilince bir kez gösterilir; sunucuda yalnız özeti durur.
+function robotAccessCard() {
+  const body = h('div', null, h('div', { class: 'loading' }, 'Yükleniyor…'));
+  const keyBox = h('div', { class: 'fab-keybox' });
+  const base = p => `${location.origin}${p}`;
+  const draw = st => {
+    const genBtn = h('button', { class: 'btn', type: 'button' }, st.key_set ? '🔑 Robot anahtarını yeniden üret' : '🔑 Robot anahtarı üret');
+    genBtn.addEventListener('click', async () => {
+      if (st.key_set && !await confirmDialog('Robot anahtarını yeniden üret',
+        'Yeni anahtar üretilince eski anahtar geçersiz olur; robotun ayarına yeni anahtarın girilmesi gerekir. Devam edilsin mi?',
+        { okLabel: 'Yeniden üret', danger: true })) return;
+      genBtn.disabled = true;
+      try {
+        const r = await api.post('/api/system/robot-access/genkey', {});
+        draw(r);
+        clear(keyBox, h('div', { class: 'fab-key new' },
+          h('b', null, 'Robot anahtarı (yalnızca bir kez gösterilir):'),
+          h('div', { class: 'fab-key-row' }, h('code', { class: 'fab-key-val' }, r.key),
+            h('button', { class: 'btn xs', type: 'button', onclick: () => { navigator.clipboard?.writeText(r.key); toast('Anahtar kopyalandı'); } }, 'Kopyala')),
+          h('p', { class: 'small warn-text' }, 'Bu anahtarı robotun ayarına girin (HEPGO_ROBOT_TOKEN); sayfadan ayrıldığınızda bir daha gösterilmez. Sunucuda yalnızca özeti saklanır.')));
+      } catch (err) { toastError(err); genBtn.disabled = false; }
+    });
+    const revokeBtn = st.key_set ? h('button', { class: 'btn danger', type: 'button' }, 'Anahtarı iptal et') : null;
+    revokeBtn?.addEventListener('click', async () => {
+      if (!await confirmDialog('Robot anahtarını iptal et',
+        'Anahtar iptal edilince robot yazıcı durumlarını okuyamaz; yeniden erişmesi için yeni anahtar üretilmelidir. Devam edilsin mi?',
+        { okLabel: 'İptal et', danger: true })) return;
+      revokeBtn.disabled = true;
+      try { const r = await api.del('/api/system/robot-access'); clear(keyBox); draw(r); toast('Robot anahtarı iptal edildi'); }
+      catch (err) { toastError(err); revokeBtn.disabled = false; }
+    });
+    clear(body,
+      h('p', { class: 'small muted' }, t('Adres: {u}', { u: base(st.base_path) })),
+      st.key_set
+        ? h('p', { class: 'small' }, h('span', { class: 'sc-f-ok' }, 'Anahtar tanımlı'),
+            t(' · üretildi: {a} · son kullanım: {b}', { a: fmtDateTime(st.created_at), b: st.last_used_at ? fmtDateTime(st.last_used_at) : 'henüz kullanılmadı' }))
+        : h('p', { class: 'small' }, h('span', { class: 'sc-f-empty' }, 'Anahtar üretilmedi'), ' · robot şu anda erişemez'),
+      h('div', { class: 'integ-dl-acts' }, genBtn, revokeBtn));
+  };
+  api.get('/api/system/robot-access').then(draw).catch(err => clear(body, h('p', { class: 'small warn-text' }, err.message)));
+  return h('section', { class: 'card card-pad integ-dl' },
+    h('h3', { style: { marginTop: 0 } }, 'Robot erişimi'),
+    h('p', { class: 'small muted' }, 'Fabrikada gezen robot, yazıcıların durumunu (hazır / yazdırıyor / tamamlandı, raf yeri, bağlı iş) bu anahtarla okur. Anahtar yalnızca okuma içindir: oturum açmaz, yazıcıya iş gönderemez, başka hiçbir bilgiye erişemez.'),
+    body, keyBox);
+}
 // Entegrasyon durumu: ayarlı mı + (denetleniyorsa) son denemesi başarılı mı. "Bağlı" yalnız gerçekten ulaşılabiliyorsa.
 const integState = g => !g.configured ? ['', 'Ayarlanmadı']
   : g.checked && !g.health ? ['wait', 'Denetleniyor…']
@@ -752,6 +798,7 @@ function integrationsBody(view, ctx) {
       clear(wrap, back, hero, infoSec,
         grp ? integEnableCard(grp, () => reload()) : null,
         downloadPanel(it, agentData, cat),
+        it.key === 'printer' && cat.master ? robotAccessCard() : null,
         it.connected && grp && grp.checked ? integHealthCard(grp, () => reload()) : null,
         settings,
         it.connected && it.key === 'face' ? faceLiveTestCard() : null,
@@ -764,6 +811,7 @@ function integrationsBody(view, ctx) {
       grp ? integEnableCard(grp, () => reload()) : null,
       grp && grp.checked ? integHealthCard(grp, () => reload()) : null,
       grp ? h('div', { class: 'integ-form' }, h('h3', null, 'API kodu / bağlantı bilgileri'), card(grp)) : null,
+      it.key === 'printer' && cat.master ? robotAccessCard() : null,
       grp && (['pdks', 'mikro'].includes(grp.key) ? syncBox(grp.key) : null),
       grp && grp.key === 'nvr' ? nvrPanel() : null,
       grp && grp.key === 'nvr' ? shiftCard() : null,

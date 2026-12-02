@@ -139,12 +139,20 @@ SCHEMAS.update({f'semi-v4-{code.lower()}': {'module': SemiSchema(sec, plane_v4),
                 for code, (sec, name) in SEMIS.items()})
 SCHEMAS.update({f'{PART_PREFIX}{p["id"]}': {'module': PartSchema(p['id'], plane_v4), 'title': f'CAYMAZ V4 parçası {p["id"]}'}
                 for p in plane_v4.build() if f'{PART_PREFIX}{p["id"]}' not in SCHEMAS})
-# CAYMAZ V4'ün dondurulmuş ilk revizyonu (Servo Kapak V2): servo kapağı değişmeden önce verilen siparişler bununla sürer
-# (orders.schema_rev; bkz. catalogs.REVISIONS). 'frozen': yeni ürüne şema olarak seçilemez.
+# CAYMAZ V4'ün dondurulmuş revizyonları (R1: gövdede Servo Kapak V2, R2: Servo Kapak V3; ikisinde de ilk kanat çizimi
+# ve flap kapağı): tasarım değişmeden önce verilen siparişler bunlarla sürer (orders.schema_rev; bkz. catalogs.REVISIONS).
+# 'frozen': yeni ürüne şema olarak seçilemez.
 SCHEMAS['semi-v4r1-gvd'] = {'module': SemiSchema('GOVDE', plane_v4.R1), 'frozen': True,
                             'title': 'CAYMAZ V4 Gövde (yarı mamul · Servo Kapak V2 revizyonu)'}
-SCHEMAS.update({f'{PART_PREFIX}{p["id"]}': {'module': PartSchema(p['id'], plane_v4.R1), 'title': f'CAYMAZ V4 parçası {p["id"]}'}
-                for p in plane_v4.R1.build() if f'{PART_PREFIX}{p["id"]}' not in SCHEMAS})
+SCHEMAS['semi-v4r2-gvd'] = {'module': SemiSchema('GOVDE', plane_v4.R2), 'frozen': True,
+                            'title': 'CAYMAZ V4 Gövde (yarı mamul · Servo Kapak V3 revizyonu)'}
+SCHEMAS['semi-v4r2-slk'] = {'module': SemiSchema('SOL_KANAT', plane_v4.R2), 'frozen': True,
+                            'title': 'CAYMAZ V4 Sol Kanat (yarı mamul · ilk kanat çizimi)'}
+SCHEMAS['semi-v4r2-sgk'] = {'module': SemiSchema('SAG_KANAT', plane_v4.R2), 'frozen': True,
+                            'title': 'CAYMAZ V4 Sağ Kanat (yarı mamul · ilk kanat çizimi)'}
+for _rev in (plane_v4.R1, plane_v4.R2):
+    SCHEMAS.update({f'{PART_PREFIX}{p["id"]}': {'module': PartSchema(p['id'], _rev), 'title': f'CAYMAZ V4 parçası {p["id"]}'}
+                    for p in _rev.build() if f'{PART_PREFIX}{p["id"]}' not in SCHEMAS})
 # yarı mamul kodu → montaj bölümü (sürümlü yarı mamuller kod sonunda sürüm: SLK2, SGK3, GVD4, ELK2 …)
 SEMI_SECTIONS = {**{c: v[0] for c, v in SEMIS.items()},
                  **{f'{c}{v}': sec for v in ('2', '3', '4') for c, (sec, _) in SEMIS.items()}}
@@ -222,7 +230,10 @@ V3_DESCRIPTION = ('CAYMAZ V2 ile aynı yapı; L4, R4 kanat parçaları ve gövde
                   '(CAYMAZ - L4V3, CAYMAZ - R4V3, CAYMAZ O1 - V3).')
 V4_DESCRIPTION_R1 = ('CAYMAZ V2 ile aynı yapı; L2, L3, R2, R3 kanat parçaları ile gövde O8, O9 parçaları ve servo kapağı '
                      'yeniden çizildi (L2 - V3, L3 - V3, R2 - V3, R3 - V3, O8 - V3, O9 - V3 çizimleri; SERVO KAPAK - V2).')
-V4_DESCRIPTION = V4_DESCRIPTION_R1.replace('SERVO KAPAK - V2', 'SERVO KAPAK - V3')
+V4_DESCRIPTION_R2 = V4_DESCRIPTION_R1.replace('SERVO KAPAK - V2', 'SERVO KAPAK - V3')
+V4_DESCRIPTION = ('CAYMAZ V2 ile aynı yapı; L2, L3, R2, R3 kanat parçaları ile gövde O8, O9 parçaları yeniden çizildi; servolar '
+                  'kanada alındı, flap kapağının yerine servo kapağı geldi (L2 / L3 / R2 / R3 - V4 - GUNCEL SERVO, '
+                  'O8 - V3, O9 - V3 çizimleri; SERVO KAPAK_V2GÜNCEL).')
 # sürüm: (mamul kodu, ad, seri, açıklama, şema anahtarı, parça şeması modülü, montaj sarfı kopyalanacak önceki sürüm eki)
 VERSIONS = {
     '2': ('CYZ2', 'CAYMAZ V2', 'CYZ-S2', V2_DESCRIPTION, 'caymaz-v2', plane_v2, ''),
@@ -249,11 +260,24 @@ def _add_part(conn, part, vname, semi_id, plane_mod):
 
 def replace_parts(conn, ver):
     """Sürümün şemasında sonradan değişen parça (plane.REPLACED: {eski kod: yeni kod}): yeni parçanın parça yedeği açılır
-    ve ana yapının ürün ağacında eskisinin yerine geçer (adet ve sıra korunur). Eski parça yedeği durur — dondurulmuş
-    siparişler (orders.schema_rev) onunla üretilir. İdempotent: ağaç sonradan elle düzenlenirse yeniden dokunmaz."""
+    ve ana yapının ürün ağacında eskisinin yerine geçer (adet ve sıra korunur). Tasarımdan çıkan parça (plane.REMOVED)
+    ürün ağacından kalkar. Eski parça yedeği durur — dondurulmuş siparişler (orders.schema_rev) onunla üretilir; başka
+    sürümlerle ortak parça (flap kapağı) o sürümlerin ağacında kalır. İdempotent: ağaç sonradan elle düzenlenirse
+    yeniden dokunmaz."""
     _, vname, _, desc, schema_key, plane_mod, _ = VERSIONS[ver]
+    own = f'{vname} parçası · mamul siparişiyle üretilir'   # sürüme özgü parçanın ilk açıklaması
+    for old in getattr(plane_mod, 'REMOVED', []):
+        # açıklaması hâlâ ilk haliyse henüz kaldırılmamıştır (bir kez): sonra elle ağaca geri eklenirse dokunulmaz
+        row = conn.execute('SELECT id FROM products WHERE schema = ? AND description = ?', (f'{PART_PREFIX}{old}', own)).fetchone()
+        if row:
+            conn.execute('DELETE FROM product_bom WHERE child_id = ? AND parent_id IN (SELECT id FROM products WHERE schema LIKE ?)',
+                         (row[0], f'semi-v{ver}-%'))
+            conn.execute('UPDATE products SET description = ? WHERE id = ?',
+                         (f'{vname} parçası · tasarımdan çıkarıldı; yalnız önceki siparişlerde üretilir', row[0]))
     for old, new in getattr(plane_mod, 'REPLACED', {}).items():
-        part = next(p for p in plane_mod.build() if p['id'] == new)
+        part = next((p for p in plane_mod.build() if p['id'] == new), None)
+        if not part:
+            continue
         semi_ids = [r[0] for r in conn.execute('SELECT id FROM products WHERE schema = ?',
                                                (f'semi-v{ver}-{semi_of(part).lower()}',)).fetchall()]
         if not semi_ids:
@@ -272,9 +296,10 @@ def replace_parts(conn, ver):
         if old_row:   # eski parça: açıklaması elle değiştirilmediyse yerine geçeni söyler
             conn.execute('UPDATE products SET description = ? WHERE id = ? AND description = ?',
                          (f'{vname} parçası · {part_name(part)} ile değiştirildi; yalnız önceki siparişlerde üretilir',
-                          old_row[0], f'{vname} parçası · mamul siparişiyle üretilir'))
-    if ver == '4':   # mamul açıklaması elle değiştirilmediyse güncel kapağı anar
-        conn.execute('UPDATE products SET description = ? WHERE schema = ? AND description = ?', (desc, schema_key, V4_DESCRIPTION_R1))
+                          old_row[0], own))
+    if ver == '4':   # mamul açıklaması elle değiştirilmediyse güncel tasarımı anlatır
+        conn.execute('UPDATE products SET description = ? WHERE schema = ? AND description IN (?, ?)',
+                     (desc, schema_key, V4_DESCRIPTION_R1, V4_DESCRIPTION_R2))
     conn.commit()
 
 

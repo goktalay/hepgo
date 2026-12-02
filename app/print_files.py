@@ -101,7 +101,13 @@ PRINT_FILES = {
     'SERVO-KAPAK-V2': ('SERVO KAPAK - V2_ABS_7h0m', 420),
     # CAYMAZ V4 servo kapağı revizyonu (2026-11-12): yeni siparişler Servo Kapak V3 ile üretilir
     'SERVO-KAPAK-V3': ('SERVO KAPAK - V3_ABS_7h32m', 452),
+    # CAYMAZ V4, servolar kanatta (2026-12-02): servo yuvalı kanat parçaları ve flap kapağının yerine geçen servo kapağı
+    'L2-V4G': ('L2 - V4 - GUNCEL SERVO_ABS_10h12m', 612),
+    'L3-V4G': ('L3 - V4 - GUNCEL SERVO_ABS_9h36m', 576),
+    'R2-V4G': ('R2 - V4 - GUNCEL SERVO_ABS_10h17m', 617),
+    'R3-V4G': ('R3 - V4 - GUNCEL SERVO_ABS_9h30m', 570),
+    'SERVO-KAPAK-V2G': ('SERVO KAPAK_V2GÜNCEL__ABS_7h32m', 452),
 }
 
 # Bir baskıda birden çok adet çıkan parçalar (parça yedeği açılırken per_print; yazılmayan 1)
-PER_PRINT = {'SERVO-KAPAK-V3': 4}
+PER_PRINT = {'SERVO-KAPAK-V3': 4, 'SERVO-KAPAK-V2G': 4}

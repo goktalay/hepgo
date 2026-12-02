@@ -42,6 +42,7 @@ EVENT_TEXT = {
     'MONTAJ_HATASI': 'Montajda hatalı bulundu, yeniden üretime alındı',
     'URETIME_BASLADI': 'Üretime başladı',
     'YAZICIYA_GONDERILDI': 'G-code yazıcıya gönderildi, baskı başlatıldı',
+    'TASARIM_DEGISTI': 'Sipariş güncel tasarıma çevrildi',
     'DOGRUDAN_DEPO': 'Doğrudan depoya eklendi (Sistem Yöneticisi onayıyla, basılmış)',
     'DOGRUDAN_TALEP': 'Doğrudan depoya ekleme talebi (onay bekliyor)',
     'URETIM_TAMAMLANDI': 'Üretim tamamlandı, depoya teslim edildi',
@@ -85,6 +86,65 @@ def freeze_revisions(conn):
                      AND product_id IN (SELECT id FROM products WHERE schema = ?)
                      AND EXISTS (SELECT 1 FROM order_parts op WHERE op.order_id = orders.id AND op.part_id = ?)''',
                 (rev, key, part_id)).rowcount
+    return n
+
+
+def convert_to_current(conn, order_id, user_id=None):
+    """Dondurulmuş revizyondaki siparişi ürünün güncel tasarımına çevirir (catalogs.CONVERSIONS). Yeniden çizilen parça
+    güncel koduna geçer ve üretilmemiş sayılır (basılmış olsa da: eski çizim takılmaz; sürmekte olan baskısı siparişten
+    ayrılır); baskısı aynı olan parça durumunu korur; kalkan parçanın satırı silinir, geçmişi yerine geçen parçaya taşınır.
+    Montaja alınmış sipariş çevrilmez. Değişen parça satırı sayısını döner; uygun değilse ValueError."""
+    o = db.row(conn.execute('SELECT o.id, o.code, o.status, o.schema_rev, p.schema FROM orders o '
+                            'JOIN products p ON p.id = o.product_id WHERE o.id = ?', (order_id,)))
+    rule = catalogs.CONVERSIONS.get(o and o['schema_rev'])
+    if not rule:
+        raise ValueError('Bu sipariş güncel tasarıma çevrilemez (zaten güncel ya da çevirme kuralı yok)')
+    if o['status'] in IN_ASSEMBLY or o['status'] in AFTER_ASSEMBLY:
+        raise ValueError('Montaja alınmış sipariş çevrilemez')
+    now, n, renew = db.now(), 0, dict(rule['renew'])
+
+    def row(part_id):
+        return db.row(conn.execute('SELECT id, state FROM order_parts WHERE order_id = ? AND part_id = ?', (order_id, part_id)))
+
+    def olay(opid, note):
+        conn.execute('INSERT INTO part_events (order_part_id, event, user_id, note, at) VALUES (?,?,?,?,?)',
+                     (opid, 'TASARIM_DEGISTI', user_id, note, now))
+
+    for old, new in rule['same'].items():
+        r = row(old)
+        if r:
+            conn.execute('UPDATE order_parts SET part_id = ?, updated_at = ? WHERE id = ?', (new, now, r['id']))
+            olay(r['id'], f'{old} → {new} (aynı baskı; durumu korundu)')
+            n += 1
+    for old, new in rule['drop'].items():
+        r, hedef = row(old), row(new)
+        if r and hedef:
+            for t in ('part_events', 'direct_part_requests'):
+                conn.execute(f'UPDATE {t} SET order_part_id = ? WHERE order_part_id = ?', (hedef['id'], r['id']))
+            conn.execute('UPDATE printers SET current_part_id = NULL WHERE current_part_id = ?', (r['id'],))
+            conn.execute('DELETE FROM order_parts WHERE id = ?', (r['id'],))
+            olay(hedef['id'], f'{old} tasarımdan çıktı (durumu: {r["state"]}); yerine {new}')
+            n += 1
+        elif r:
+            renew[old] = new   # yerine geçenin satırı yok: bu satır ona dönüşür
+    for old, new in renew.items():
+        r = row(old)
+        if not r:
+            continue
+        conn.execute('UPDATE printers SET current_part_id = NULL WHERE current_part_id = ?', (r['id'],))
+        conn.execute("""UPDATE order_parts SET part_id = ?, state = ?, printer_id = NULL, started_at = NULL, finished_at = NULL,
+                               delivered_to = NULL, approved_by = NULL, approved_at = NULL, printer_started_at = NULL,
+                               printer_done_at = NULL, print_seconds = NULL, updated_at = ? WHERE id = ?""", (new, WAITING, now, r['id']))
+        olay(r['id'], f'{old} → {new} (yeni çizim; yeniden üretilecek, önceki durumu: {r["state"]})')
+        n += 1
+    conn.execute('UPDATE orders SET schema_rev = NULL WHERE id = ?', (order_id,))
+    have = {r[0] for r in conn.execute('SELECT part_id FROM order_parts WHERE order_id = ?', (order_id,))}
+    want = set(catalogs.part_ids(o['schema']))
+    if have != want:
+        raise ValueError(f'Çevirme sonrası parça listesi güncel tasarımla uyuşmuyor: {sorted(have ^ want)}')
+    recompute(conn, order_id)
+    db.audit(conn, user_id, 'Siparişi güncel tasarıma çevirdi', 'order', order_id,
+             f'{o["code"]}: {o["schema_rev"]} → {o["schema"]}, {n} parça')
     return n
 
 

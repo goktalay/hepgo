@@ -52,6 +52,8 @@ REVISIONS = {
     'semi-v4-slk': [('semi-v4r2-slk', 'L2-V4')],   # kanatlar R1 ve R2'de aynıdır (ilk çizim)
     'semi-v4-sgk': [('semi-v4r2-sgk', 'R2-V4')],
 }
+# Dondurulmuş revizyondaki siparişi güncel tasarıma çevirme kuralları: revizyon anahtarı → parça eşlemesi
+CONVERSIONS = {'caymaz-v4-r2': plane_v4.CONVERT_R2}
 # SQL: siparişin şeması (o = orders, p = products)
 ORDER_SCHEMA = 'COALESCE(o.schema_rev, p.schema)'
 

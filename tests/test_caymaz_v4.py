@@ -318,6 +318,66 @@ def design_revision(a, m, o, products):
         if key == 'caymaz-v4' and GUNCEL_SRC.is_dir() and GCODE_SRC.is_dir():
             assert var <= {p['id'] for p in a3['parts']}, key   # güncel parçaların hepsi G-code'lu: yerleşir
 
+    convert(a, m, o['id'], o1)
+
+
+def convert(a, m, oid, o1):
+    """Eski tasarımdaki (R2) siparişi güncel tasarıma çevirme: kanat parçaları yeni koda geçip yeniden üretilecek olur
+    (basılmış / basılmakta olan dahil; süren baskı siparişten ayrılır), basılmış Servo Kapak V3 aynı baskı olduğundan
+    yeni kapak olarak durumunu korur, flap kapağının satırı kalkar ve geçmişi kapağa taşınır. R1 siparişi çevrilmez."""
+    pr = ok(a.post('/api/printers', json={'name': 'K2-1', 'ip': '10.9.9.1'}))
+    with db.connect() as conn:
+        sat = {r[0]: r[1] for r in conn.execute('SELECT part_id, id FROM order_parts WHERE order_id = ?', (oid,))}
+        conn.execute("UPDATE order_parts SET state = 'DEPO', printer_id = ?, approved_at = ?, printer_done_at = ? WHERE id = ?",
+                     (pr['id'], db.now(), db.now(), sat[V3K]))
+        conn.execute("UPDATE order_parts SET printer_id = ?, printer_started_at = ? WHERE id = ?", (pr['id'], db.now(), sat['R3-V4']))
+        conn.execute('UPDATE printers SET current_part_id = ? WHERE id = ?', (sat['R3-V4'], pr['id']))
+        conn.execute("UPDATE order_parts SET state = 'HATA' WHERE id = ?", (sat['FLAP-KAPAK'],))
+        conn.execute("INSERT INTO part_events (order_part_id, event, at) VALUES (?, 'HATA', ?)", (sat['FLAP-KAPAK'], db.now()))
+        diger = {r[0]: tuple(r) for r in conn.execute('SELECT part_id, id, state, approved_at FROM order_parts WHERE order_id = ?', (oid,))
+                 if r[0] not in (*WINGS, V3K, 'FLAP-KAPAK')}
+        r1_once = [tuple(r) for r in conn.execute('SELECT id, part_id, state FROM order_parts WHERE order_id = ? ORDER BY id', (o1,))]
+        conn.commit()
+        for bad, msg in ((o1, 'çevrilemez'), (999999, 'çevrilemez')):   # R1'in kuralı yok; olmayan sipariş
+            try:
+                production.convert_to_current(conn, bad)
+                raise AssertionError('çevrilmemeliydi')
+            except ValueError as e:
+                assert msg in str(e)
+        assert production.convert_to_current(conn, oid, None) == 6   # 4 kanat + kapak + flap kapağı
+        conn.commit()
+        try:   # ikinci kez: artık güncel
+            production.convert_to_current(conn, oid)
+            raise AssertionError('ikinci kez çevrilmemeliydi')
+        except ValueError:
+            pass
+        rows = {r[0]: r for r in conn.execute('SELECT part_id, id, state, printer_id, approved_at, printer_started_at '
+                                              'FROM order_parts WHERE order_id = ?', (oid,))}
+        assert set(rows) == set(plane_v4.part_ids()) and len(rows) == 63
+        for old, new in WINGS.items():   # aynı satır, yeni kod, üretilmemiş
+            assert tuple(rows[new]) == (new, sat[old], 'BEKLIYOR', None, None, None), new
+        assert tuple(rows[KK])[:4] == (KK, sat[V3K], 'DEPO', pr['id']) and rows[KK][4]   # basılmış kapak: durumu korundu
+        for k, v in diger.items():   # diğer parçalara dokunulmadı
+            assert tuple(rows[k])[:3] == v[:3] and rows[k][4] == v[3], k
+        assert conn.execute('SELECT current_part_id FROM printers WHERE id = ?', (pr['id'],)).fetchone()[0] is None
+        assert not conn.execute('SELECT 1 FROM order_parts WHERE id = ?', (sat['FLAP-KAPAK'],)).fetchone()
+        ev = [tuple(r) for r in conn.execute('SELECT event, note FROM part_events WHERE order_part_id = ? ORDER BY id', (sat[V3K],))]
+        assert [e[0] for e in ev] == ['HATA', 'TASARIM_DEGISTI', 'TASARIM_DEGISTI']   # flap kapağının hata kaydı kapağa taşındı
+        assert 'aynı baskı' in ev[1][1] and 'FLAP-KAPAK tasarımdan çıktı (durumu: HATA)' in ev[2][1]
+        assert 'yeniden üretilecek, önceki durumu: DEPO' in conn.execute(
+            "SELECT note FROM part_events WHERE order_part_id = ? AND event = 'TASARIM_DEGISTI'", (sat['R2-V4'],)).fetchone()[0]
+        assert conn.execute('SELECT schema_rev, status FROM orders WHERE id = ?', (oid,)).fetchone()[0] is None
+        assert [tuple(r) for r in conn.execute('SELECT id, part_id, state FROM order_parts WHERE order_id = ? ORDER BY id', (o1,))] == r1_once
+        assert conn.execute("SELECT detail FROM audit_logs WHERE action = 'Siparişi güncel tasarıma çevirdi'").fetchone()[0].endswith(
+            'caymaz-v4-r2 → caymaz-v4, 6 parça')
+        assert production.freeze_revisions(conn) == 0 and production.sync_catalog_parts(conn) == 0   # yeniden sabitlenmez
+    d = ok(a.get(f'/api/orders/{oid}'))
+    assert d['schema_rev'] is None and len(d['parts']) == 63 and d['status'] != 'HATA'
+    pl = ok(a.get(f'/api/products/{m["id"]}/plane', params={'order': oid}))
+    assert pl['schema'] == 'caymaz-v4' and {p['id'] for p in pl['parts']} == set(plane_v4.part_ids())
+    olaylar = ok(a.get(f'/api/orders/{oid}/parts/L2-V4G'))
+    assert 'Sipariş güncel tasarıma çevrildi' in json.dumps(olaylar, ensure_ascii=False)
+
 
 def db_init_seed(conn):
     """Başlangıçtaki yarı mamul tohumlaması (db.init içindeki semis.seed): katalogdan çıkan parçayı temizler —

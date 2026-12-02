@@ -36,6 +36,12 @@ NEW_PARTS = list(CHANGED.values())
 # sonradan değişen parça: eski kod → yerine geçen kod (ürün ağacında yer değiştirir; semis.replace_parts)
 REPLACED = {'L2-V4': 'L2-V4G', 'L3-V4': 'L3-V4G', 'R2-V4': 'R2-V4G', 'R3-V4': 'R3-V4G', 'FLAP-KAPAK': WING_COVER}
 REMOVED = [BODY_COVER_R2]   # tasarımdan çıkan parça: ürün ağacından kalkar, yerine geçen yok
+# R2 revizyonundaki siparişi güncel tasarıma çevirme (production.convert_to_current):
+#   renew: yeni çizim — parça yeniden üretilir;  same: baskısı aynı, yalnız adı / yeri değişti — durumu korunur
+#   ('SERVO KAPAK - V3' ile 'SERVO KAPAK_V2GÜNCEL' G-code'ları aynı dosyadır);  drop: kalkar, geçmişi yerine geçene taşınır
+CONVERT_R2 = {'renew': {k: v for k, v in REPLACED.items() if v != WING_COVER},
+              'same': {BODY_COVER_R2: WING_COVER},
+              'drop': {'FLAP-KAPAK': WING_COVER}}
 
 
 def v4(pid):

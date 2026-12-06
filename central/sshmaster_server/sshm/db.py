@@ -1,5 +1,5 @@
 """Mastertool hesap veritabanı (data/sshm.db, stdlib sqlite3): tek kullanıcı hesabı, uygulama bazında lisans / kütüphane / sürüm.
-Uygulama kodları: sm = SSH Master, fm = FTP Masters; oyunlar vf = VOLFAI, sv = SIMUMAV; web uygulaması mw = MASTERWORLD (<kod>_profiles;
+Uygulama kodları: sm = SSH Master, fm = FTP Masters; oyunlar vf = VOLFAI, sv = SIMUMAV; web uygulamaları mw = MASTERWORLD, mm = Mail Masters (<kod>_profiles;
 mw ayrıca canlı veri kaynak kaydı mw_sources + mw_points — docs/masterworld.md §3). Kütüphane blob'u uçtan uca şifrelidir: sunucu okuyamaz.
 Eski SSH Master şeması (uygulama sütunsuz) init() içinde yerinde taşınır; mevcut veriler sm'e bağlanır."""
 import os
@@ -118,6 +118,11 @@ CREATE TABLE IF NOT EXISTS sv_profiles (            -- SIMUMAV (simumav.com, uyg
     updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS mw_profiles (            -- MASTERWORLD (masterworld.app, uygulama kodu mw): üyenin küre ayarları (katmanlar, görünüm …)
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    profile TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mm_profiles (            -- Mail Masters (mailmasters.app, uygulama kodu mm): üyenin ayar kaydı (posta verisi burada DEĞİL, Mail Masters sunucusunda)
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     profile TEXT NOT NULL,
     updated_at TEXT NOT NULL

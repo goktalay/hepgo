@@ -11,7 +11,8 @@ const APPS = [['sm', 'SSH Master'], ['fm', 'FTP Masters'], ['sq', 'SQL Master'],
 // Oyunlar (hesap servisi GAMES): aynı Mastertool hesabı; kullanım özeti sv_profiles / vf_profiles'tan gelir (SIMUMAV sunucusu uçuş bitiminde ve
 // giriş/çıkışta yazar; VOLFAI tarayıcıdan; MASTERWORLD web uygulaması: yalnız ayar kaydı). Tabloda araçlarla birlikte 9 sütun 1920 px'e sığmaz
 // → sütun grupları sekmeli ("Araçlar | Oyunlar").
-const GAMES = [['sv', 'SIMUMAV'], ['vf', 'VOLFAI'], ['mw', 'MASTERWORLD']];
+const GAMES = [['sv', 'SIMUMAV'], ['vf', 'VOLFAI'], ['mw', 'MASTERWORLD'], ['mm', 'Mail Masters']];
+const WEB_APPS = new Set(['mw', 'mm']);   // oyun değil: kendi sitesindeki web uygulaması (ayar kaydı; skor / bölüm yok)
 const GROUPS = [['tools', 'Araçlar'], ['games', 'Oyunlar']];
 const APPN = Object.fromEntries([...APPS, ...GAMES]);
 const GAMEN = Object.fromEntries(GAMES);
@@ -23,7 +24,7 @@ const played = g => g && g.has_profile;
 const hours = v => (v >= 10 ? Math.round(v) : (Math.round((v || 0) * 10) / 10)).toLocaleString('tr-TR');
 // Oyun hücresi / Excel metni: sv "N uçuş · H sa · P pilot", vf "Skor S · P parkur"
 const gameText = (k, g) => (k === 'sv' ? `${g.flights || 0} uçuş · ${hours(g.hours)} sa · ${g.pilots || 0} pilot`
-  : k === 'mw' ? 'Ayarlar kayıtlı' : `Skor ${(g.hi_score || 0).toLocaleString('tr-TR')} · ${g.parkurs || 0} parkur`);
+  : WEB_APPS.has(k) ? 'Ayarlar kayıtlı' : `Skor ${(g.hi_score || 0).toLocaleString('tr-TR')} · ${g.parkurs || 0} parkur`);
 const gameLast = (k, g) => (k === 'sv' && g.last_flight_at) || g.last_at;
 
 export async function render(view, params) {
@@ -47,7 +48,7 @@ function gameCell(k, g) {
   if (!played(g)) return h('td', { class: 'small' }, h('span', { class: 'muted' }, 'Kullanmadı'));
   const last = gameLast(k, g);
   return h('td', { class: 'small' }, gameText(k, g),
-    h('div', { class: 'muted' }, last ? `Son ${k === 'sv' ? 'uçuş' : k === 'mw' ? 'güncelleme' : 'kayıt'} ${fmtDateTime(last)}` : '—', k === 'sv' && g.last_version ? ` · v${g.last_version}` : ''));
+    h('div', { class: 'muted' }, last ? `Son ${k === 'sv' ? 'uçuş' : WEB_APPS.has(k) ? 'güncelleme' : 'kayıt'} ${fmtDateTime(last)}` : '—', k === 'sv' && g.last_version ? ` · v${g.last_version}` : ''));
 }
 
 async function usersView(view) {
@@ -56,7 +57,7 @@ async function usersView(view) {
   const st = h('select', { class: 'input' }, h('option', { value: '' }, 'Tüm durumlar'), Object.entries(ST).map(([k, [, l]]) => h('option', { value: k }, l)));
   const ap = h('select', { class: 'input' }, h('option', { value: '' }, 'Tüm uygulamalar'),
     h('optgroup', { label: 'Araçlar' }, APPS.map(([k, l]) => h('option', { value: k }, `${l} kullananlar`))),
-    h('optgroup', { label: 'Oyunlar' }, GAMES.map(([k, l]) => h('option', { value: k }, `${l} ${k === 'mw' ? 'kullananlar' : 'oynayanlar'}`))));
+    h('optgroup', { label: 'Oyunlar' }, GAMES.map(([k, l]) => h('option', { value: k }, `${l} ${WEB_APPS.has(k) ? 'kullananlar' : 'oynayanlar'}`))));
   let grp = sessionStorage.getItem('mt-col-grp') === 'games' ? 'games' : 'tools';
   const list = h('div');
   let rows = [];
@@ -92,7 +93,7 @@ async function usersView(view) {
         sub: `${g.sv?.users || 0} kullanıcı · ${g.sv?.flights || 0} uçuş` },
       // 10 kart tek satıra sığar: MASTERWORLD (ayar kaydı olan kullanıcı) VOLFAI kartının alt satırında; ayrıntı "Oyunlar" sütununda ve MASTERWORLD sekmesinde
       { icon: 'apps', label: 'VOLFAI', key: 'vf', value: g.vf?.users || 0, onClick: () => { setGrp('games'); draw(); },
-        sub: `kullanıcı · MASTERWORLD ${g.mw?.users || 0}` },
+        sub: `kullanıcı · MASTERWORLD ${g.mw?.users || 0} · Mail Masters ${g.mm?.users || 0}` },
     ]);
     draw();
   };
@@ -150,7 +151,7 @@ async function userModal(uid, reload) {
             h('span', { class: `badge ${played(g) ? 'green' : ''}` }, played(g) ? 'Kullanıyor' : 'Kullanmadı'),
             k === 'sv' && g?.last_version ? h('span', { class: 'small muted' }, `v${g.last_version}`) : null),
           played(g) ? h('div', { class: 'small muted' }, gameText(k, g)
-            + (k === 'sv' ? ` · ${g.drones || 0} dron${g.pilot ? ` · pilot ${g.pilot}` : ''}` : k === 'mw' ? '' : ` · ${g.levels || 0} bölüm`)
+            + (k === 'sv' ? ` · ${g.drones || 0} dron${g.pilot ? ` · pilot ${g.pilot}` : ''}` : WEB_APPS.has(k) ? '' : ` · ${g.levels || 0} bölüm`)
             + (last ? ` · son ${k === 'sv' ? 'uçuş' : 'kayıt'} ${fmtDateTime(last)}` : '')) : null);
       }),
       h('h3', null, 'Oturumlar'),

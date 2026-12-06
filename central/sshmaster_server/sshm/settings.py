@@ -61,7 +61,8 @@ RELEASE_KEYS = {'sm': os.environ.get('SSHM_RELEASE_KEY', ''), 'fm': os.environ.g
                 'md': os.environ.get('MASTERDOWNLOAD_RELEASE_KEY', '') or os.environ.get('MD_RELEASE_KEY', ''),
                 'vm': os.environ.get('VIDEOMASTER_RELEASE_KEY', '') or os.environ.get('VIDEOM_RELEASE_KEY', ''),
                 'sv': os.environ.get('SIMUMAV_RELEASE_KEY', ''),   # mt = Master Tool masaüstü (başlatıcı); sv = SIMUMAV web paketi (/api/sv/web-releases)
-                'mw': os.environ.get('MASTERWORLD_RELEASE_KEY', '')}   # mw = MASTERWORLD web paketi (/api/mw/web-releases)
+                'mw': os.environ.get('MASTERWORLD_RELEASE_KEY', ''),
+                'mm': os.environ.get('MAILMASTERS_RELEASE_KEY', '')}   # mw = MASTERWORLD web paketi (/api/mw/web-releases)
 # Destek talepleri Merkez'in talep ekranına düşer: Merkez aynı sunucuda UNIX soketinde (ya da MT_MERKEZ_URL) iç anahtarla çağrılır
 MERKEZ_UDS = os.environ.get('MT_MERKEZ_UDS', '/run/hepgo/merkez.sock')
 MERKEZ_URL = os.environ.get('MT_MERKEZ_URL', 'http://merkez').rstrip('/')
@@ -75,6 +76,8 @@ SIMUMAV_SITE = os.environ.get('SIMUMAV_PUBLIC_URL', 'https://simumav.com').rstri
 # (X-Masterworld-Secret; masterworld .env'deki MASTERWORLD_MT_SHARED_SECRET ile aynı) ve CORS'a izinli site kökeni
 MASTERWORLD_SHARED_SECRET = os.environ.get('MASTERWORLD_MT_SHARED_SECRET', '')
 MASTERWORLD_SITE = os.environ.get('MASTERWORLD_PUBLIC_URL', 'https://masterworld.app').rstrip('/')
+# Mail Masters (mailmasters.app): kendi sitesinde çalışan web uygulaması; CORS'a izinli site kökeni
+MAILMASTERS_SITE = os.environ.get('MAILMASTERS_PUBLIC_URL', 'https://mailmasters.app').rstrip('/')
 WEB_RELEASE_MAX = 95 * 1024 * 1024   # Cloudflare tek istek sınırı altında
 TOKEN_DAYS = 30            # uygulama/web oturumu: bu kadar gün kullanılmazsa düşer (her istekte uzar)
 VERIFY_HOURS = 24          # e-posta doğrulama bağlantısı

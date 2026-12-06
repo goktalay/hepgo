@@ -114,7 +114,10 @@ GAMES = {'vf': {'name': 'VOLFAI', 'slug': 'volfai', 'icon': 'volfai'},
          'sv': {'name': 'SIMUMAV', 'slug': 'simumav', 'icon': 'simumav', 'site': settings.SIMUMAV_SITE, 'promo': settings.SIMUMAV_SITE + '/'},
          # MASTERWORLD: kendi sitesinde çalışan web UYGULAMASI (oyun değil: group 'apps'); üyelik isteğe bağlı, ayarlar mw_profiles (docs/masterworld.md §7)
          'mw': {'name': 'MASTERWORLD', 'slug': 'masterworld', 'icon': 'masterworld', 'site': settings.MASTERWORLD_SITE,
-                'promo': settings.MASTERWORLD_SITE + '/', 'group': 'apps'}}
+                'promo': settings.MASTERWORLD_SITE + '/', 'group': 'apps'},
+         # Mail Masters: kendi sitesinde çalışan web uygulaması (group 'apps'); giriş zorunlu, posta verisi Mail Masters sunucusunda, burada yalnız mm_profiles
+         'mm': {'name': 'Mail Masters', 'slug': 'mailmasters', 'icon': 'mailmasters', 'site': settings.MAILMASTERS_SITE,
+                'promo': settings.MAILMASTERS_SITE + '/', 'group': 'apps'}}
 GAMES['vf']['desc'] = {'tr': "Volfied'in dokunmatik yeniden doğuşu: alanı ele geçir, uzaylıları kuşat", 'en': 'A touch-first rebirth of Volfied: claim the field, trap the aliens',
                        'fr': "Renaissance tactile de Volfied : conquérez le terrain, encerclez les aliens", 'de': 'Volfied neu für Touch: Fläche erobern, Aliens einkesseln',
                        'es': 'El renacer táctil de Volfied: conquista el campo, acorrala a los aliens', 'ar': 'ولادة جديدة للمس للعبة Volfied: استولِ على الساحة وحاصر الفضائيين',
@@ -135,6 +138,14 @@ GAMES['mw']['desc'] = {'tr': 'Uçak, gemi, uydu, deprem, kamera ve radyo gibi ka
                        'ar': 'تطبيق ويب يعرض البيانات الحية العامة مثل الطائرات والسفن والأقمار الصناعية والزلازل والكاميرات والراديو على كرة أرضية ثلاثية الأبعاد بملء الشاشة',
                        'zh': '在全屏 3D 地球上展示飞机、船舶、卫星、地震、摄像头和电台等公开实时数据的网页应用',
                        'ru': 'Веб-приложение, показывающее на полноэкранном 3D-глобусе открытые данные в реальном времени: самолёты, суда, спутники, землетрясения, камеры и радио'}
+GAMES['mm']['desc'] = {'tr': 'Gmail dahil tüm e-posta hesaplarınızı tek yerde toplayan web uygulaması: kendi klasörleriniz, kişiler, dosyalar, takvim ve tam metin arama',
+                       'en': 'A web app that brings all your email accounts, Gmail included, into one place: your own folders, contacts, files, calendar and full-text search',
+                       'fr': 'Application web qui réunit tous vos comptes e-mail, Gmail compris : vos propres dossiers, contacts, fichiers, calendrier et recherche plein texte',
+                       'de': 'Web-App, die alle Ihre E-Mail-Konten einschließlich Gmail an einem Ort bündelt: eigene Ordner, Kontakte, Dateien, Kalender und Volltextsuche',
+                       'es': 'Aplicación web que reúne todas tus cuentas de correo, incluido Gmail: tus propias carpetas, contactos, archivos, calendario y búsqueda de texto completo',
+                       'ar': 'تطبيق ويب يجمع كل حسابات بريدك الإلكتروني، ومنها Gmail، في مكان واحد: مجلداتك الخاصة وجهات الاتصال والملفات والتقويم والبحث في النص الكامل',
+                       'zh': '将包括 Gmail 在内的所有邮箱账户集中到一处的网页应用：自定义文件夹、联系人、文件、日历和全文搜索',
+                       'ru': 'Веб-приложение, объединяющее все ваши почтовые ящики, включая Gmail: собственные папки, контакты, файлы, календарь и полнотекстовый поиск'}
 GAME_FILE_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')          # oyun dizinindeki yol parçaları (gizli dosya ve .. yok)
 GAME_MIME = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
              '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.map': 'application/json',
@@ -197,8 +208,9 @@ def _site_origins(site):
 
 SV_CORS_ORIGINS = _site_origins(settings.SIMUMAV_SITE)
 MW_CORS_ORIGINS = _site_origins(settings.MASTERWORLD_SITE)
-# yol öneki → izinli kökenler: her site YALNIZ kendi önekinde (simumav.com /api/sv/*, masterworld.app /api/mw/*). Sunucular arası iç uçlar hariç.
-CORS_SITES = (('/api/sv/', SV_CORS_ORIGINS), ('/api/mw/', MW_CORS_ORIGINS))
+MM_CORS_ORIGINS = _site_origins(settings.MAILMASTERS_SITE)
+# yol öneki → izinli kökenler: her site YALNIZ kendi önekinde (simumav.com /api/sv/*, masterworld.app /api/mw/*, mailmasters.app /api/mm/*). Sunucular arası iç uçlar hariç.
+CORS_SITES = (('/api/sv/', SV_CORS_ORIGINS), ('/api/mw/', MW_CORS_ORIGINS), ('/api/mm/', MM_CORS_ORIGINS))
 CORS_EXCLUDE = ('/api/mw/internal/',)
 
 
@@ -1233,7 +1245,7 @@ async def release_part(a: str, version: str, kind: str, request: Request, file: 
 
 
 # ---------------- web uygulaması paketleri (SIMUMAV: GitHub Actions → tar.gz; sunucudaki root yayın birimi `latest` dosyasını izler) ----------------
-WEB_RELEASE_APPS = {'sv': 'simumav', 'mw': 'masterworld'}   # kod → paket adı öneki (simumav-<v>.tar.gz, masterworld-<v>.tar.gz)
+WEB_RELEASE_APPS = {'sv': 'simumav', 'mw': 'masterworld', 'mm': 'mailmasters'}   # kod → paket adı öneki (simumav-<v>.tar.gz, masterworld-<v>.tar.gz, mailmasters-<v>.tar.gz)
 TAR_MAX_UYE = 20000
 
 
@@ -1490,7 +1502,7 @@ def _admin_games(conn, uid):
             p = {}
         p = p if isinstance(p, dict) else {}
         g = {'has_profile': bool(r), 'last_at': r['updated_at'] if r else None}
-        if k == 'mw':   # MASTERWORLD: ayarlar (katman seçimi, görünüm); yalnız var mı + son güncelleme
+        if k in ('mw', 'mm'):   # web uygulamaları (MASTERWORLD, Mail Masters): ayar kaydı; yalnız var mı + son güncelleme
             pass
         elif k == 'sv':
             g |= {'flights': _num(p.get('flights'), int), 'hours': round(_num(p.get('hours')), 2), 'pilots': _num(p.get('pilots'), int),
@@ -1513,7 +1525,8 @@ def _games_stats(conn, users):
     return {'sv': {'name': GAMES['sv']['name'], 'users': len(sv), 'flights': sum(x['flights'] for x in sv), 'hours': round(sum(x['hours'] for x in sv), 1),
                    'release': rel('sv')},
             'vf': {'name': GAMES['vf']['name'], 'users': sum(1 for u in users if u['games']['vf']['has_profile']), 'release': None},
-            'mw': {'name': GAMES['mw']['name'], 'users': sum(1 for u in users if u['games']['mw']['has_profile']), 'release': rel('mw')}}
+            'mw': {'name': GAMES['mw']['name'], 'users': sum(1 for u in users if u['games']['mw']['has_profile']), 'release': rel('mw')},
+            'mm': {'name': GAMES['mm']['name'], 'users': sum(1 for u in users if u['games']['mm']['has_profile']), 'release': rel('mm')}}
 
 
 @app.get('/api/sm/admin/users')

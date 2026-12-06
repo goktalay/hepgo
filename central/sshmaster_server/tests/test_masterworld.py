@@ -224,7 +224,7 @@ def main():
     assert set(mw['description']) == {'tr', 'en', 'fr', 'de', 'es', 'ar', 'zh', 'ru'} and mw['icon_svg'] == '/brand/mw.svg'
     assert next(a for a in cat if a['app'] == 'sv')['group'] == 'games' and next(a for a in cat if a['app'] == 'vf')['group'] == 'games'
     acc = w.get('/api/mt/account').json()
-    assert [(x['app'], x['group'], x['has_profile']) for x in acc['games']][-1] == ('mw', 'apps', True)
+    assert [(x['app'], x['group'], x['has_profile']) for x in acc['games']][-2] == ('mw', 'apps', True)
     au = c.get('/api/sm/admin/users', headers=ADMIN).json()
     ku = next(u for u in au['users'] if u['email'] == 'kure@test.com')
     assert set(ku['games']['mw']) == {'has_profile', 'last_at'} and ku['games']['mw']['has_profile'] is True and ku['games']['mw']['last_at']

@@ -13,8 +13,8 @@ view.setAttribute('data-noi18n', '');
 const SITE = document.body.dataset.site || 'sm';
 const BRAND = document.body.dataset.brand || SITE;
 const NAMES = { sm: 'SSH Master', fm: 'FTP Masters', sq: 'SQL Master', np: 'Notepad Master', cv: 'Convert Master', mt: 'Mastertool' };
-const GAME_URLS = { vf: '/oyunlar/volfai/', sv: 'https://simumav.com/', mw: 'https://masterworld.app/' };   // web oyunları / web uygulamaları: ?app=vf|sv|mw ile gelen giriş / kayıt sonrası dönüş adresi (sv, mw kendi sitesinde)
-const WEB_APP_CODES = new Set(['mw']);   // oyun değil, kendi sitesindeki web uygulaması (MASTERWORLD): metinler 'uygulama' der
+const GAME_URLS = { vf: '/oyunlar/volfai/', sv: 'https://simumav.com/', mw: 'https://masterworld.app/', mm: 'https://mailmasters.app/' };   // web oyunları / web uygulamaları: ?app=vf|sv|mw ile gelen giriş / kayıt sonrası dönüş adresi (sv, mw kendi sitesinde)
+const WEB_APP_CODES = new Set(['mw', 'mm']);   // oyun değil, kendi sitesindeki web uygulaması (MASTERWORLD): metinler 'uygulama' der
 const SNAME = NAMES[SITE] || 'Mastertool';
 const PORTAL = document.body.dataset.portal || 'https://mastertool.download';
 const WEB = document.body.dataset.web || '';   // sunucu üretir: /web/<slug>/ ya da bilinen ürün sitesi adresi

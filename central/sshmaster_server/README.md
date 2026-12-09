@@ -25,6 +25,9 @@ Testler: `cd central/sshmaster_server && ../../.venv/bin/python -m tests.test_ss
   uygulamalarla aynı (`/api/vm/auth/*`, `/api/vm/me`, `/api/vm/library`, `/api/vm/releases/*`); kütüphane öğe türleri `connection`, `folder`, `settings`
   (uçtan uca şifreli, sunucu içeriği görmez). Ortam: `VIDEOMASTER_RELEASE_KEY` (GitHub'da goktalay/videomaster secret'ı `VIDEOM_RELEASE_KEY` ile aynı değer).
   Görüntüleri yenileme: `../../.venv/bin/python -I tools/shots.py mt:vm <videomaster>/docs/screenshots vm-04-akis-penceresi-gece,vm-04-akis-penceresi-gunduz <videomaster>/docs/screenshots/en video-master`.
+- Mail Masters (`mm`, docs/mailmasters.md): kendi sitesinde çalışan web uygulaması (`GAMES['mm']`, `group:'apps'`, `mm_profiles`); tarayıcı
+  mailmasters.app'ten `/api/mm/auth/*` ile giriş yapar (CORS yalnız o köken), Mail Masters sunucusu belirteci `/api/mm/me` ile doğrular.
+  Web paketi `/api/mm/web-releases` (`MAILMASTERS_RELEASE_KEY`, `run-mailmasters.sh`). Ortam: `MAILMASTERS_PUBLIC_URL` (vars. https://mailmasters.app).
 - MASTERWORLD (`mw`, docs/masterworld.md): web uygulaması (`GAMES['mw']`, `group:'apps'`, ayarlar `mw_profiles`), canlı veri kaynak kaydı
   `mw_sources` + `mw_points` (`sshm/mw_catalog.py`; Excel içe aktarma `python -m sshm.mw_catalog <xlsx>`, önce DB yedeği), yönetici uçları
   `/api/sm/admin/mw/*`, iç uç `/api/mw/internal/sources` (`X-Masterworld-Secret`). Ortam: `MASTERWORLD_MT_SHARED_SECRET`, `MASTERWORLD_RELEASE_KEY`,

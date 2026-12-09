@@ -10,7 +10,7 @@ mkdir -p "$STATE"
 SERVICES="caymaz:uds:/run/hepgo/caymaz.sock turkbey:uds:/run/hepgo/turkbey.sock merkez:uds:/run/hepgo/merkez.sock
 bakkal-demo:uds:/run/hepgo/bakkal-demo.sock berber-demo:uds:/run/hepgo/berber-demo.sock lokanta-demo:uds:/run/hepgo/lokanta-demo.sock
 hepgo-demo:uds:/run/hepgo/hepgo-demo.sock mtweb:uds:/run/hepgo/mtweb.sock veilox:uds:/run/hepgo/veilox.sock
-simumav:uds:/run/hepgo/simumav.sock masterworld:uds:/run/hepgo/masterworld.sock appgw:uds:/run/hepgo/appgw.sock
+simumav:uds:/run/hepgo/simumav.sock masterworld:uds:/run/hepgo/masterworld.sock mailmasters:uds:/run/hepgo/mailmasters.sock appgw:uds:/run/hepgo/appgw.sock
 sshmasters:tcp:127.0.0.1:8095"
 now=$(date +%s)
 for item in $SERVICES; do

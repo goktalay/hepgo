@@ -199,7 +199,7 @@ def mw_point_delete(pid: int, user=Depends(sshm_user), conn=db.DB):
 # e-postasıyla açılmış talepleri görür. İç notlar ve atanan kişi bilgisi dışarı verilmez.
 SLUG = 'mastertool'
 TICKET_APPS = {'sm': 'SSH Master', 'fm': 'FTP Masters', 'sq': 'SQL Master', 'np': 'Notepad Master', 'cv': 'Convert Master', 'mt': 'Hesap / genel',
-               'sv': 'SIMUMAV', 'mw': 'MASTERWORLD'}   # mw: masterworld.app (henüz talep köprüsü yok; Hesabım › Destek'ten açılabilir) · sv: simumav.com oyunu — talep SIMUMAV sunucusu → hesap servisi (/api/sv/tickets, X-Simumav-Secret) → buraya (docs/simumav.md §9)
+               'sv': 'SIMUMAV', 'mw': 'MASTERWORLD', 'mm': 'Mail Masters'}   # mw: masterworld.app (henüz talep köprüsü yok; Hesabım › Destek'ten açılabilir) · sv: simumav.com oyunu — talep SIMUMAV sunucusu → hesap servisi (/api/sv/tickets, X-Simumav-Secret) → buraya (docs/simumav.md §9)
 _APP_OF = {v: k for k, v in TICKET_APPS.items()}
 
 

@@ -85,15 +85,49 @@ class VBridge:
         self.closing = False
 
 
+PUBLIC_STATES = ('bekliyor', 'basliyor', 'canli', 'kare_yok', 'hata', 'h265', 'durdu', 'kopru_cevrimdisi')
+
+
+def public_text(txt):
+    """Dış izleyiciye (canlı izleme linki) giden metin iletisi: yalnız oynatıcının gerek duyduğu alanlar. Köprü ayrıntısı
+    (detail), akış ölçümleri (stat), kamera türü / kodeği gibi sistem bilgileri çıkarılır; tanınmayan ileti hiç gitmez."""
+    try:
+        m = json.loads(txt)
+    except ValueError:
+        return None
+    t = m.get('t')
+    state = m.get('state') if m.get('state') in PUBLIC_STATES else 'bekliyor'
+    if t == 'hello':
+        out = {'t': 'hello', 'bridge_online': bool(m.get('bridge_online')), 'state': state, 'mime': m.get('mime')}
+    elif t == 'state':
+        out = {'t': 'state', 'state': state, 'mime': m.get('mime')}
+    elif t == 'init':
+        out = {'t': 'init', 'mime': m.get('mime')}
+    elif t == 'stat':
+        out = {'t': 'stat', 'age': m.get('age')}
+    elif t == 'pong':
+        out = {'t': 'pong', 'age': m.get('age'), 'ms': m.get('ms'), 'c': m.get('c')}
+    elif t == 'error':
+        out = {'t': 'error', 'error': 'Görüntü şu anda izlenemiyor', **({'limit_pm': m['limit_pm']} if m.get('limit_pm') else {})}
+    else:
+        return None
+    return json.dumps(out, ensure_ascii=False)
+
+
 class VViewer:
-    def __init__(self, ws, user, cam_id):
+    def __init__(self, ws, user, cam_id, public=False):
         self.ws, self.user, self.cam_id = ws, user, cam_id
+        self.public = public       # dış izleyici: metin iletileri public_text ile süzülür
         self.q = asyncio.Queue()
         self.pending = 0           # kuyruktaki bayt
         self.need_key = True       # init gönderildikten sonra ilk anahtar parçayı bekler
         self.dropped = 0
 
     def put(self, item, size=0):
+        if self.public and isinstance(item, str):
+            item = public_text(item)
+            if item is None:
+                return
         self.pending += size
         self.q.put_nowait((item, size))
 
@@ -522,6 +556,14 @@ async def ws_video_watch(ws: WebSocket):
         cam_id = int(ws.query_params.get('camera_id') or 0)
     except ValueError:
         cam_id = 0
+    await serve_watch(ws, user, cam_id)
+
+
+async def serve_watch(ws, user, cam_id, reserve=0, public=False):
+    """Kabul edilmiş izleyici WebSocket'ine kameranın canlı akışını verir (kimlik denetimi çağıranda). reserve: dış izleyici
+    (canlı izleme linki, app/live_share.py) için kamera başına izleyici sınırından içeridekilere ayrılan pay."""
+    global _loop
+    _loop = asyncio.get_running_loop()
     cam = await asyncio.to_thread(_camera_row, cam_id) if cam_id else None
     if not cam or not cam['active']:
         await _send(ws, {'t': 'error', 'error': 'Kamera bulunamadı ya da pasif'})
@@ -533,11 +575,11 @@ async def ws_video_watch(ws: WebSocket):
         await ws.close(code=4430)
         return
     st = stream(cam_id)
-    if len(st.viewers) >= VIEWERS_PER_CAM:
+    if len(st.viewers) >= VIEWERS_PER_CAM - reserve:
         await _send(ws, {'t': 'error', 'error': 'Bu kamerayı izleyen kişi sayısı sınırda; biraz sonra deneyin'})
         await ws.close(code=4429)
         return
-    v = VViewer(ws, user, cam_id)
+    v = VViewer(ws, user, cam_id, public=public)
     first = not st.viewers
     st.viewers.add(v)
     if st.off_task is not None:

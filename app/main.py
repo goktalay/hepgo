@@ -228,6 +228,10 @@ app.include_router(holiday_router.router)
 from .routers import worksafety as worksafety_router  # noqa: E402 — İş Güvenliği (kamera tabanlı kural denetimi; app/worksafety*.py)
 app.include_router(worksafety_router.router)
 
+from . import live_share  # noqa: E402 — Canlı izleme linki (dış izleyici, şifreli; /izle/<token>)
+app.include_router(live_share.router)
+app.include_router(live_share.ws_router)
+
 app.mount('/static', StaticFiles(directory=config.STATIC_DIR), name='static')
 
 
@@ -477,6 +481,20 @@ def meeting_join_page(code: str, request: Request):
     except Exception:   # noqa: BLE001 — önizleme metni için; sayfa yine açılır
         pass
     return _spa(request, title, desc)
+
+
+# Canlı izleme linki: dış izleyici sayfası. Uygulama kabuğu (index.html, app.js, menü) YÜKLENMEZ; sayfa yalnız static/izle/ ve Leaflet'i
+# kullanır, veriyi /api/pub/izle + /ws/pub/izle'den şifre girildikten sonra alır. Token geçerli olsun olmasın aynı sayfa döner.
+_IZLE_CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; "
+             "connect-src 'self'; font-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+
+
+@app.get('/izle/{token}')
+def live_share_page(token: str):
+    html = (config.STATIC_DIR / 'izle' / 'index.html').read_text(encoding='utf-8')
+    html = html.replace('{{VER}}', asset_version()).replace('{{COMPANY}}', htmlmod.escape(config.COMPANY_NAME or ''))
+    return HTMLResponse(html, headers={'Cache-Control': 'no-store', 'Content-Security-Policy': _IZLE_CSP, 'Referrer-Policy': 'no-referrer',
+                                       'X-Robots-Tag': 'noindex, nofollow', 'X-Frame-Options': 'DENY'})
 
 
 # Herkese açık yasal sayfalar (Google / Microsoft OAuth onay ekranı bunlara bağlantı ister): oturum gerektirmez.

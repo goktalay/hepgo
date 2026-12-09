@@ -1651,6 +1651,24 @@ CREATE TABLE IF NOT EXISTS field_task_cameras (
     UNIQUE (task_id, camera_id)
 );
 CREATE INDEX IF NOT EXISTS ix_field_task_cameras_camera ON field_task_cameras(camera_id);
+-- Canlı izleme linki (dış izleyici): saha görevinin seçilen dronları ve kameraları şifreyle, oturumsuz izlenir (/izle/<token>).
+-- Şifrenin yalnız özeti saklanır; link görev açıkken (BASLANGIC/GOREVDE) ve süresi dolmadan çalışır. app/live_share.py
+CREATE TABLE IF NOT EXISTS field_live_shares (
+    id          INTEGER PRIMARY KEY,
+    token       TEXT NOT NULL UNIQUE,
+    task_id     INTEGER NOT NULL REFERENCES field_tasks(id) ON DELETE CASCADE,
+    title       TEXT,
+    flight_ids  TEXT NOT NULL DEFAULT '[]',               -- JSON: field_flights.id listesi
+    camera_ids  TEXT NOT NULL DEFAULT '[]',               -- JSON: drone_cameras.id listesi
+    pw_hash     TEXT NOT NULL,
+    expires_at  TEXT,                                     -- NULL: görev bitene kadar
+    revoked_at  TEXT,
+    views       INTEGER NOT NULL DEFAULT 0,               -- başarılı şifre girişi sayısı
+    last_view   TEXT,
+    created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_field_live_shares_task ON field_live_shares(task_id);
 -- Dron Yönetimi › Veri Paketleri: uydu / ücretli hat veri paketleri (ör. Certus 100 Aviation). Uçuş bağlantısı
 -- (field_flights.link.package_id) pakete bağlanır; ölçülen tüketim data_usage'a yazılır, paketin GEÇERLİ döneminden düşer.
 -- period: AYLIK | 3_AYLIK | 6_AYLIK | YILLIK. Otomatik yenilemede dönem başlangıçtan itibaren period aralıklarıyla döner.

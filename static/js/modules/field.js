@@ -310,6 +310,13 @@ async function renderTask(view, id, ctx) {
       ? h('a', { class: 'btn', href: `#/field/live?task=${id}`, title: 'Bu görevin uçakları ve dronları için canlı uçuş (harekât ekranı)' }, ico(I.live, 'ic-pri'), 'Canlı Uçuş')
       : h('button', { class: 'btn', type: 'button', disabled: true,
         title: t.status === 'IPTAL' ? 'İptal edilmiş görevde canlı uçuş açılmaz' : 'Göreve uçak ya da dron eklenince canlı uçuş açılır' }, ico(I.live), 'Canlı Uçuş'));
+    // Canlı izleme linki: dışarıdan kişiler seçilen dron(lar)ı ve kamera(lar)ı şifreyle, hesap açmadan izler (/izle/<token>)
+    if (ctx.user.modules.includes('field.live')) {
+      I.share = '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.7l6.8-4M8.6 13.3l6.8 4"/>';
+      actions.push(h('button', { class: 'btn', type: 'button', disabled: !t.flights.length,
+        title: t.flights.length ? 'Dışarıdan kişilerin uçuşu şifreyle canlı izlemesi için link' : 'Göreve uçak ya da dron eklenince izleme linki oluşturulur',
+        onclick: () => shareModal(t) }, ico(I.share), 'İzleme Linki'));
+    }
     clear(head, pageHead(tr('Saha görevi {code}', { code: t.code }), {
       back: '#/field',
       sub: h('span', null, badge(TASK_STATES, t.status), '  ', tr('Saha sorumlusu: {name}', { name: t.lead_name || '—' })),
@@ -437,6 +444,82 @@ async function renderTask(view, id, ctx) {
         toast('Göreve eklendi');
         await load();
       } }],
+    });
+  }
+
+  // Canlı izleme linki penceresi: mevcut linkler (kopyala / iptal) + yeni link (dron, kamera, şifre, süre)
+  async function shareModal(t) {
+    const d = await api.get(`/api/field/tasks/${t.id}/shares`);
+    const abs = path => `${location.origin}${path}`;
+    const copy = async (txt, what) => { try { await navigator.clipboard.writeText(txt); toast(what); } catch { toast('Kopyalanamadı; metni elle seçin', 'err'); } };
+    const STATE = { ETKIN: ['green', 'Etkin'], IPTAL: ['gray', 'İptal edildi'], SURESI_DOLDU: ['gray', 'Süresi doldu'] };
+    const listEl = h('div');
+    const drawList = shares => clear(listEl, shares.length ? h('div', { class: 'pick-list', style: { maxHeight: '32vh' } }, shares.map(s => {
+      const live = s.state === 'ETKIN';
+      return h('div', { class: 'pick', style: { cursor: 'default', alignItems: 'flex-start' } },
+        h('div', { class: 'grow', style: { minWidth: '0' } },
+          h('b', null, s.title || s.drones.join(', ')),
+          h('div', { class: 'small muted' }, [s.drones.join(', '), s.cameras.length ? s.cameras.join(', ') : 'Kamera yok'].join(' · ')),
+          h('div', { class: 'small muted' }, [s.expires_at ? tr('{d} tarihine kadar', { d: fmtDateTime(s.expires_at) }) : 'Görev bitene kadar',
+            tr('{n} giriş', { n: s.views }), s.watching ? tr('{n} kişi izliyor', { n: s.watching }) : null].filter(Boolean).join(' · ')),
+          live ? h('div', { class: 'small mono', style: { wordBreak: 'break-all', userSelect: 'all' } }, abs(s.path)) : null),
+        h('span', { class: `badge ${STATE[s.state][0]}` }, STATE[s.state][1]),
+        live ? h('button', { class: 'btn small', type: 'button', onclick: () => copy(abs(s.path), 'Link kopyalandı') }, 'Kopyala') : null,
+        live && d.can_edit ? h('button', { class: 'btn small', type: 'button', title: 'Link hemen çalışmaz olur; izleyenlerin yayını kesilir', onclick: async () => {
+          if (!await confirmDialog('İzleme linki iptal edilsin mi?', 'Link hemen çalışmaz olur ve şu an izleyenlerin yayını kesilir.', { okLabel: 'İptal Et', danger: true })) return;
+          try { await api.del(`/api/field/shares/${s.id}`); toast('İzleme linki iptal edildi'); drawList((await api.get(`/api/field/tasks/${t.id}/shares`)).shares); }
+          catch (err) { toastError(err); }
+        } }, 'İptal Et') : null);
+    })) : h('div', { class: 'empty small' }, 'Bu görev için henüz izleme linki yok.'));
+    drawList(d.shares);
+
+    const pickF = new Set(d.drones.length === 1 ? [d.drones[0].id] : []), pickC = new Set();
+    const picker = (items, set, label) => h('div', { class: 'pick-list multi', style: { maxHeight: '150px' } }, items.map(it => {
+      const cb = h('input', { type: 'checkbox', checked: set.has(it.id) });
+      const el = h('label', { class: `pick ${set.has(it.id) ? 'on' : ''}` }, cb, h('div', { class: 'grow' }, label(it)));
+      cb.addEventListener('change', () => { cb.checked ? set.add(it.id) : set.delete(it.id); el.classList.toggle('on', cb.checked); });
+      return el;
+    }));
+    const title = h('input', { class: 'input', type: 'text', maxlength: 80, placeholder: 'Örn. Tanıtım uçuşu' });
+    const pw = h('input', { class: 'input', style: { width: '100%' }, type: 'text', maxlength: 64, autocomplete: 'off', spellcheck: false, placeholder: 'En az 4 karakter' });
+    const gen = h('button', { class: 'btn small', type: 'button', onclick: () => {
+      const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(8));
+      pw.value = [...r].map(x => abc[x % abc.length]).join('');
+    } }, 'Şifre üret');
+    const hours = selectInput([['0', 'Görev bitene kadar'], ['2', '2 saat'], ['6', '6 saat'], ['24', '24 saat'], ['72', '3 gün'], ['168', '7 gün']], { all: null, value: '0' });
+    const canCreate = d.can_edit && d.task.open;
+    const form = canCreate ? h('div', null,
+      h('h3', { style: { margin: '14px 0 6px' } }, 'Yeni link'),
+      field('İzlenecek dronlar', picker(d.drones, pickF, f => [h('b', { class: 'mono' }, String(f.label || '')), ' ', f.name || ''])),
+      field('İzlenecek kameralar', d.cameras.length ? picker(d.cameras, pickC, c => c.name)
+        : h('div', { class: 'empty small' }, 'Bu görevin dronlarına ya da köprülerine bağlı aktif kamera yok; link yalnız harita ve telemetri gösterir.'),
+      d.cameras.length ? 'Kamera seçmezseniz izleyici yalnız haritayı ve uçuş bilgilerini görür.' : null),
+      field('Başlık (izleyicinin göreceği ad)', title, 'Boş bırakılırsa dronun adı gösterilir. Görev kodu, köprü ve sistemle ilgili başka hiçbir bilgi izleyiciye gösterilmez.'),
+      field('Şifre', h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, h('div', { style: { flex: '1' } }, pw), gen), 'Şifre sistemde saklanmaz (yalnız özeti); sonradan görüntülenemez. Linki ve şifreyi izleyiciye ayrı ayrı iletin.'),
+      field('Geçerlilik', hours, 'Görev tamamlanınca ya da iptal edilince link kendiliğinden kapanır.'))
+      : h('div', { class: 'empty small' }, d.task.open ? 'Link oluşturmak için Canlı Uçuş yazma izni gerekir.' : 'Görev açık değil (tamamlandı / iptal); yeni izleme linki oluşturulamaz.');
+
+    modal({
+      title: tr('{code} — Canlı İzleme Linki', { code: t.code }), wide: true,
+      body: h('div', null, h('p', { class: 'small muted', style: { marginTop: '0' } },
+        'Dışarıdan kişiler bu linki açıp şifreyi girerek seçtiğiniz dronun konumunu, uçuş bilgilerini ve kamera görüntüsünü canlı izler. Hesap gerekmez; komut gönderemez, sistemin başka hiçbir bölümünü göremez.'),
+      listEl, form),
+      actions: canCreate ? [{ label: 'Kapat' }, { label: 'Link Oluştur', class: 'primary', onClick: async () => {
+        if (!pickF.size) throw new Error('En az bir dron seçin');
+        if (pw.value.length < 4) throw new Error('Şifre en az 4 karakter olmalı');
+        const password = pw.value;
+        const r = await api.post(`/api/field/tasks/${t.id}/shares`, { flight_ids: [...pickF], camera_ids: [...pickC], password, title: title.value.trim() || null, hours: Number(hours.value) || 0 });
+        const url = abs(r.path);
+        modal({
+          title: 'İzleme linki hazır',
+          body: h('div', null,
+            field('Link', h('input', { class: 'input', type: 'text', readonly: true, value: url, onfocus: e => e.target.select() })),
+            field('Şifre', h('input', { class: 'input', type: 'text', readonly: true, value: password, onfocus: e => e.target.select() }), 'Şifre bir daha gösterilmez; şimdi not edin.')),
+          actions: [{ label: 'Linki Kopyala', onClick: async () => { await copy(url, 'Link kopyalandı'); return true; } },
+            { label: 'Link + Şifre Kopyala', onClick: async () => { await copy(`${url}\n${tr('Şifre')}: ${password}`, 'Link ve şifre kopyalandı'); return true; } },
+            'spacer', { label: 'Tamam', class: 'primary' }],
+        });
+      } }] : [{ label: 'Kapat' }],
     });
   }
 

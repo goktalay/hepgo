@@ -5,13 +5,17 @@ Akış:
   `POST /api/field/tasks/{id}/shares` → `/izle/<token>` (şifrenin yalnız özeti saklanır; sonradan görüntülenemez).
 - Dış izleyici `/izle/<token>` sayfasını açar (uygulama kabuğu YOK: static/izle/), şifreyi girer → `POST /api/pub/izle/{token}/login`
   imzalı, yalnız bu linke ait bir çerez verir (hesap oturumu DEĞİL; uygulamanın hiçbir ucunda geçmez).
-- Sayfa yalnız şu uçları kullanır: `GET /api/pub/izle/{token}` (başlık + dron / kamera adları), `WS /ws/pub/izle/{token}` (telemetri),
-  `WS /ws/pub/izle/{token}/video?camera_id=` (görüntü), `GET /api/pub/izle/{token}/tile/{z}/{x}/{y}` (uydu haritası).
+- Sayfa, Canlı Uçuş harekât ekranının (static/ops) SALT OKUNUR kipini (`?izle=<token>`; 3B harita + dron kartı / PFD) bir çerçevede açar ve
+  üstüne yüzen kamera pencerelerini (drone_camera.js) koyar. Yalnız şu uçlar kullanılır: `GET /api/pub/izle/{token}` (başlık + dron / kamera
+  adları), `GET /api/pub/izle/{token}/live` (harekât ekranının görev bağlamı — sahte görev + takma kimlikli uçuşlar),
+  `WS /ws/pub/izle/{token}` (telemetri; harekât ekranının hello / status biçiminde), `WS /ws/pub/izle/{token}/video?camera_id=` (görüntü),
+  `GET /api/pub/izle/{token}/snapshot/{kamera}.jpg` (canlı akışı oynatamayan tarayıcı için anlık görüntü).
 
 Gizlilik / güvenlik:
 - Telemetri canlı yayın kanalına (drone_hub.VIEWERS) BAĞLANMAZ; sunucu seçilen dronların son durumundan yalnız PUBLIC_FIELDS alanlarını
   kopyalayıp gönderir → konsol, parametre, komut, köprü, kullanıcı, görev kodu gibi hiçbir sistem bilgisi çıkamaz. Kanal tek yönlüdür
-  (izleyiciden gelen her şey yok sayılır; komut gönderilemez).
+  (izleyiciden gelen her şey yok sayılır; komut gönderilemez). Gerçek köprü / uçuş / dron kimlikleri de çıkmaz: izleyiciye tek bir takma
+  köprü (PUB_BRIDGE) ve dron başına 1, 2, … takma sysid gider.
 - Görüntü iletileri drone_video.public_text ile süzülür; yalnız linkte seçilen kameralar izlenir.
 - Link, görev açık (BASLANGIC / GOREVDE) değilse, süresi dolduysa ya da iptal edildiyse çalışmaz. Geçersiz link ile yanlış şifre aynı
   yanıtı verir (linkin varlığı sızmaz). Şifre denemesi IP + link başına sınırlıdır.
@@ -41,14 +45,16 @@ SHARES_PER_TASK = 20
 COOKIE_PREFIX = 'izle_'
 SESSION_S = 12 * 3600          # şifre girildikten sonra çerezin ömrü (linkin süresi daha kısaysa o)
 FAIL_MAX, FAIL_WINDOW = 8, 600  # IP + link başına yanlış şifre sınırı
-TEL_HZ = 4                     # dış izleyiciye telemetri hızı
+TEL_HZ = 5                     # dış izleyiciye telemetri hızı (harekât ekranı 200 ms'de bir çizer)
+PUB_BRIDGE = 1                 # izleyiciye görünen takma köprü kimliği (gerçek köprü kimlikleri çıkmaz)
 RECHECK_S = 5                  # linkin geçerliliği bu aralıkla yeniden denetlenir (iptal / süre / görev kapanışı)
 VIEWERS_MAX = 60               # link başına eşzamanlı telemetri bağlantısı
 VIDEO_RESERVE = 4              # kamera başına izleyici sınırından içerideki kullanıcılara ayrılan pay
 STALE_S = 8                    # son telemetriden bu kadar süre geçtiyse dron "bağlantı yok"
 # Dış izleyiciye giden telemetri alanları (drone_hub.DroneState.d'den). Bunların dışındaki hiçbir alan gönderilmez.
-PUBLIC_FIELDS = ('lat', 'lon', 'alt', 'alt_rel', 'hdg', 'yaw', 'roll', 'pitch', 'groundspeed', 'airspeed', 'climb', 'vz',
-                 'batt_pct', 'armed', 'mode', 'fix', 'sats', 'flight_s', 'dist_m', 'home_lat', 'home_lon')
+PUBLIC_FIELDS = ('lat', 'lon', 'alt', 'alt_rel', 'hdg', 'yaw', 'roll', 'pitch', 'groundspeed', 'airspeed', 'climb', 'vz', 'throttle',
+                 'batt_pct', 'volt', 'curr', 'armed', 'mode', 'fix', 'sats', 'hdop', 'flight_s', 'dist_m', 'home_lat', 'home_lon', 'home_alt',
+                 'mission_seq', 'mission_count', 'wp_dist', 'rpm', 'type', 'type_name', 'autopilot', 'last_hb', 'updated')
 
 _fails = {}      # (ip, token) → [zaman…]
 _viewers = {}    # share id → açık telemetri bağlantısı sayısı
@@ -92,23 +98,30 @@ def targets(conn, share):
     for f in flights:
         if f['id'] not in want:
             continue
-        drones.append({'key': f['id'], 'name': f['name'] or str(f['label'] or ''),   # izleyiciye yalnız ad (ad yoksa kuyruk no / kod)
+        # key: izleyiciye görünen takma sysid (1, 2, …; uçuş sırasıyla). Ad: yalnız dron adı (ad yoksa kuyruk no / kod)
+        drones.append({'key': len(drones) + 1, 'name': f['name'] or str(f['label'] or ''), '_drone': f['drone_id'],
                        '_bridge': f['sim_bridge_id'] if f['sim_bridge_id'] is not None else f['bridge_id'], '_sysid': f['sysid']})
+    by_drone = {d['_drone']: d['key'] for d in drones if d['_drone'] is not None}
     cams = []
     cam_ids = _ids(share['camera_ids'])
     if cam_ids:
         marks = ','.join('?' * len(cam_ids))
-        for r in conn.execute(f'SELECT id, name FROM drone_cameras WHERE active = 1 AND id IN ({marks}) ORDER BY name, id', cam_ids):
-            cams.append({'id': r[0], 'name': r[1] or f'Kamera {r[0]}'})
+        # HUD dronu: Canlı Uçuş'ta bu görev için kameraya bağlanan dron, yoksa kameranın kayıtlı dronu (linkte seçiliyse)
+        for r in conn.execute(f'''SELECT c.id, c.name, COALESCE(tc.drone_id, c.drone_id) FROM drone_cameras c
+                                  LEFT JOIN field_task_cameras tc ON tc.camera_id = c.id AND tc.task_id = ?
+                                  WHERE c.active = 1 AND c.id IN ({marks}) ORDER BY c.name, c.id''', [share['task_id'], *cam_ids]):
+            cams.append({'id': r[0], 'name': r[1] or f'Kamera {r[0]}', 'hud': by_drone.get(r[2]) or (drones[0]['key'] if len(drones) == 1 else None)})
     return drones, cams
 
 
-def public_state(d):
-    """DroneState.d → dış izleyiciye giden sözlük (yalnız PUBLIC_FIELDS + online)."""
+def public_state(d, sysid=None):
+    """DroneState.d → dış izleyiciye giden sözlük (yalnız PUBLIC_FIELDS + online; sysid takma kimliktir)."""
     now = time.time()
     out = {k: d.get(k) for k in PUBLIC_FIELDS}
     seen = max(d.get('updated') or 0, d.get('last_hb') or 0)
     out['online'] = bool(seen and now - seen < STALE_S)
+    if sysid is not None:
+        out['sysid'] = sysid
     return out
 
 
@@ -125,7 +138,7 @@ def drone_state(target):
     if st is None and not target['_sysid']:   # sysid seçilmemiş: köprüde son görülen hava aracı
         cands = [s for s in b.drones.values() if s.d.get('type') is not None]
         st = max(cands, key=lambda s: s.d.get('updated') or 0) if cands else None
-    return public_state(st.d) if st is not None else None
+    return public_state(st.d, target['key']) if st is not None else None
 
 
 # ---------------- link çerezi (hesap oturumu değil) ----------------
@@ -328,20 +341,54 @@ def pub_login(token: str, body: LoginIn, request: Request, response: Response, c
 _DUMMY_HASH = auth.hash_password(secrets.token_hex(8))
 
 
-@router.get('/api/pub/izle/{token}/tile/{z}/{x}/{y}')
-def pub_tile(token: str, z: int, x: int, y: int, request: Request, conn=db.DB):
-    """Uydu görüntüsü karosu (sunucu önbelleğinden): izleyicinin tarayıcısı üçüncü taraf harita sunucusuna bağlanmaz."""
+def ops_context(conn, share):
+    """Harekât ekranının (static/ops/js/hepgo_ws.js) görev bağlamı — /api/field/tasks/{id}/live ile aynı biçim ama sahte: görev kodu yerine
+    linkin başlığı, uçuşlar takma kimlikle (id = sysid = 1, 2, …; tek takma köprü), bağlantı (link) ve köprü bilgisi YOK."""
+    drones, _cams = targets(conn, share)
+    task = db.row(conn.execute('SELECT location_id FROM field_tasks WHERE id = ?', (share['task_id'],))) or {}
+    lat = lon = None
+    geo = drone_hub._location_geo_cols(conn)
+    if geo and task.get('location_id'):
+        r = conn.execute(f'SELECT {geo[0]}, {geo[1]} FROM field_locations WHERE id = ?', (task['location_id'],)).fetchone()
+        if r and r[0] is not None and r[1] is not None:
+            lat, lon = float(r[0]), float(r[1])
+    title = share['title'] or (drones[0]['name'] if drones else '') or 'Canlı izleme'
+    return ({'id': 0, 'code': title, 'status': share['task_status'], 'location_name': None, 'lat': lat, 'lon': lon},
+            [{'id': d['key'], 'order_id': None, 'drone_id': None, 'label': d['name'], 'name': None, 'protocol': 'mavlink', 'sysid': d['key'],
+              'bridge_id': PUB_BRIDGE, 'bridge_name': '', 'bridge_online': True, 'drone_model': None, 'link': None, 'sim_bridge_id': None}
+             for d in drones], drones)
+
+
+@router.get('/api/pub/izle/{token}/live')
+def pub_live(token: str, request: Request, response: Response, conn=db.DB):
+    _no_store(response)
     share = share_by_token(conn, token)
     if not _authed(share, request.cookies):
         raise HTTPException(403, 'Yetkisiz')
-    from . import sim_terrain
-    try:
-        data, ctype = sim_terrain.karo('img', z, x, y)
-    except ValueError:
-        raise HTTPException(404, 'Karo yok')
-    except sim_terrain.KaynakHata:
-        raise HTTPException(502, 'Harita kaynağına ulaşılamadı')
-    return Response(content=data, media_type=ctype, headers={'Cache-Control': 'private, max-age=86400'})
+    task, flights, _d = ops_context(conn, share)
+    return {'task': task, 'flights': flights, 'can_command': False}
+
+
+@router.get('/api/pub/izle/{token}/snapshot/{cam_id}.jpg')
+async def pub_snapshot(token: str, cam_id: int, request: Request):
+    """JPEG anlık görüntü: canlı akışı (MSE) oynatamayan tarayıcı ve uydu video kısıtı için. Yalnız linkte seçilen kamera."""
+    def load():
+        with db.connect() as conn:
+            share = share_by_token(conn, token)
+            if not _authed(share, request.cookies) or cam_id not in _ids(share['camera_ids']) or share['task_status'] not in OPEN_TASK:
+                return None
+            return db.row(conn.execute(f'SELECT c.id, {drone_video.EFF_BRIDGE} AS bridge_id, c.active FROM drone_cameras c WHERE c.id = ?', (cam_id,)))
+    cam = await asyncio.to_thread(load)
+    if not cam or not cam['active']:
+        raise HTTPException(404, 'Görüntü yok')
+    limit = await asyncio.to_thread(lambda: drone_video._with_conn(drone_video.video_limit, cam_id))
+    jpg = drone_video.snap_cached(cam_id, limit)
+    if jpg is None:
+        try:
+            jpg = await drone_video.snapshot(cam_id, cam['bridge_id'], small=bool(limit))
+        except RuntimeError:
+            raise HTTPException(503, 'Görüntü alınamadı')
+    return Response(jpg, media_type='image/jpeg', headers={'Cache-Control': 'no-store'})
 
 
 async def _ws_share(ws, token):
@@ -357,11 +404,6 @@ async def _ws_share(ws, token):
     return share
 
 
-def _targets(share):
-    with db.connect() as conn:
-        return targets(conn, share)
-
-
 async def _drain(ws):
     """İzleyiciden gelen her şey yok sayılır (kanal tek yönlü); bağlantı kapanınca döner."""
     try:
@@ -373,8 +415,23 @@ async def _drain(ws):
         return
 
 
+def _ops_load(token):
+    with db.connect() as conn:
+        share = share_by_token(conn, token)
+        return (share, *ops_context(conn, share)) if share else (None, None, [], [])
+
+
+def _hello(task, flights, states):
+    """Harekât ekranının beklediği hello (drone_hub.hello_msg biçimi): kullanıcı / yetenek / köprü ayrıntısı yok, komut yetkisi yok."""
+    return {'t': 'hello', 'v': drone_hub.PROTO, 'me': {'id': None, 'name': '', 'can_command': False}, 'task': task, 'flights': flights, 'caps': [],
+            'bridges': [{'bridge_id': PUB_BRIDGE, 'name': '', 'host': '', 'platform': '', 'bridge_ver': '', 'caps': [],
+                         'drones': {str(k): st for k, st in states.items() if st is not None}}]}
+
+
 @ws_router.websocket('/ws/pub/izle/{token}')
 async def ws_pub_live(ws: WebSocket, token: str):
+    """Telemetri (tek yön): önce hello, sonra dron başına {t:'status', bridge_id: PUB_BRIDGE, sysid: <takma>, state}. Dron çevrim dışıysa
+    status gönderilmez (harekât ekranı kalp atışı yaşından "bağlantı yok" gösterir). Link biterse {t:'ended'} + 4410."""
     await ws.accept()
     share = await _ws_share(ws, token)
     if share is None:
@@ -387,23 +444,33 @@ async def ws_pub_live(ws: WebSocket, token: str):
     _viewers[sid] = _viewers.get(sid, 0) + 1
     drain = asyncio.create_task(_drain(ws))
     try:
-        drones, _cams = await asyncio.to_thread(_targets, share)
+        share, task, flights, drones = await asyncio.to_thread(_ops_load, token)
+        if share is None:
+            return
+        await ws.send_text(json.dumps(_hello(task, flights, {d['key']: drone_state(d) for d in drones}), ensure_ascii=False))
         checked = time.time()
-        last, sent = None, 0.0
+        last, sent = {}, {}
         while not drain.done():
             now = time.time()
             if now - checked >= RECHECK_S:   # iptal / süre / görev kapanışı / dron listesi değişimi
                 checked = now
-                share = await asyncio.to_thread(_load, token)
+                share, task2, flights2, drones = await asyncio.to_thread(_ops_load, token)
                 if share is None or not cookie_ok(share, ws.cookies.get(_cookie_name(share))) or share['task_status'] not in OPEN_TASK:
                     await ws.send_text(json.dumps({'t': 'ended'}))
                     await ws.close(code=4410)
                     return
-                drones, _cams = await asyncio.to_thread(_targets, share)
-            msg = json.dumps({'t': 'tel', 'drones': {str(d['key']): drone_state(d) for d in drones}}, ensure_ascii=False)
-            if msg != last or now - sent >= 2:   # değişmediyse gönderme (2 sn'de bir canlılık paketi)
-                await ws.send_text(msg)
-                last, sent = msg, now
+                if flights2 != flights or task2 != task:   # dron listesi / başlık değişti: bağlam yenilenir
+                    task, flights = task2, flights2
+                    await ws.send_text(json.dumps(_hello(task, flights, {d['key']: drone_state(d) for d in drones}), ensure_ascii=False))
+                    last, sent = {}, {}
+            for d in drones:
+                st = drone_state(d)
+                if st is None or not st['online']:
+                    continue
+                txt = json.dumps({'t': 'status', 'bridge_id': PUB_BRIDGE, 'sysid': d['key'], 'state': st}, ensure_ascii=False)
+                if txt != last.get(d['key']) or now - sent.get(d['key'], 0) >= 1:
+                    await ws.send_text(txt)
+                    last[d['key']], sent[d['key']] = txt, now
             await asyncio.sleep(1.0 / TEL_HZ)
     except Exception:   # noqa: BLE001 — bağlantı koptu
         pass

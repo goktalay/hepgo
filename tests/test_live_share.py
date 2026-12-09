@@ -88,6 +88,8 @@ def unit_tests():
     t = json.loads(drone_video.public_text(json.dumps({'t': 'hello', 'camera': {'id': 1, 'name': 'Gimbal', 'kind': 'rtsp', 'codec': 'h264'}, 'bridge_online': True,
                                                         'state': 'canli', 'detail': 'rtsp://10.0.0.5 hata', 'mime': 'video/mp4', 'stat': {'kbps': 900}})))
     assert t == {'t': 'hello', 'bridge_online': True, 'state': 'canli', 'mime': 'video/mp4'}, t
+    t = json.loads(drone_video.public_text(json.dumps({'t': 'hello', 'bridge_online': False, 'state': 'kopru_cevrimdisi', 'mime': None})))
+    assert t == {'t': 'hello', 'bridge_online': True, 'state': 'bekliyor', 'mime': None}, t   # köprü durumu dışarı sızmaz
     assert 'detail' not in drone_video.public_text(json.dumps({'t': 'state', 'state': 'hata', 'detail': 'ffmpeg: 10.0.0.5 reddetti'}))
     assert json.loads(drone_video.public_text(json.dumps({'t': 'stat', 'kbps': 800, 'fps': 25, 'age': 0.2}))) == {'t': 'stat', 'age': 0.2}
     assert drone_video.public_text(json.dumps({'t': 'fts', 'ms': 1})) is None and drone_video.public_text('bozuk') is None
@@ -158,7 +160,9 @@ def main():
                 assert p.get('/izle/olmayan-link').text == page.text              # geçersiz link de aynı sayfa (varlık sızmaz)
                 assert ok(p.get(f'/api/pub/izle/{tok}')) == {'auth': False}
                 assert ok(p.get('/api/pub/izle/olmayan-link')) == {'auth': False}
-                assert p.get(f'/api/pub/izle/{tok}/tile/3/1/1').status_code == 403
+                assert p.get(f'/api/pub/izle/{tok}/live').status_code == 403
+                assert p.get(f'/api/pub/izle/{tok}/snapshot/{cam["id"]}.jpg').status_code == 404   # oturumsuz: varlık sızmaz
+                assert p.get(f'/api/pub/izle/{tok}/tile/3/1/1').status_code == 404   # karo vekili kaldırıldı
                 with p.websocket_connect(f'/ws/pub/izle/{tok}') as w:
                     assert json.loads(w.receive_text()) == {'t': 'error', 'error': 'auth'} and close_code(w) == 4403
                 with p.websocket_connect(f'/ws/pub/izle/{tok}/video?camera_id={cam["id"]}') as w:
@@ -168,7 +172,7 @@ def main():
                 assert r1.status_code == r2.status_code == 403 and r1.json() == r2.json(), (r1.text, r2.text)
                 info = ok(p.post(f'/api/pub/izle/{tok}/login', json={'password': SIFRE}))
                 assert info['auth'] is True and info['title'] == 'Tanıtım uçuşu' and info['live'] is True, info
-                assert info['drones'] == [{'key': f1, 'name': 'Sanal-1'}] and info['cameras'] == [{'id': cam['id'], 'name': 'Gimbal'}], info
+                assert info['drones'] == [{'key': 1, 'name': 'Sanal-1'}] and info['cameras'] == [{'id': cam['id'], 'name': 'Gimbal', 'hud': 1}], info   # takma dron kimliği
                 blob = json.dumps(info, ensure_ascii=False)
                 for gizli in ('Gizli-Dron', 'Jetson', t['code'], sd['code'], 'Pilot', 'Saha', 'rtsp', KAMERA_PAROLA, 'Başka kamera', 'bridge'):
                     assert gizli not in blob, (gizli, blob)
@@ -191,19 +195,32 @@ def main():
 
                 # --- telemetri: yalnız seçilen dron, yalnız izinli alanlar; kanal tek yönlü ---
                 with p.websocket_connect(f'/ws/pub/izle/{tok}', headers=hdr) as w:
+                    h = json.loads(w.receive_text())
+                    assert h['t'] == 'hello' and h['me'] == {'id': None, 'name': '', 'can_command': False} and h['caps'] == [], h
+                    assert h['task']['id'] == 0 and h['task']['code'] == 'Tanıtım uçuşu' and [(f['id'], f['sysid'], f['bridge_id'], f['label']) for f in h['flights']] == [(1, 1, live_share.PUB_BRIDGE, 'Sanal-1')], h
+                    assert [b['bridge_id'] for b in h['bridges']] == [live_share.PUB_BRIDGE] and set(h['bridges'][0]['drones']) <= {'1'}, h
+                    hb = json.dumps(h, ensure_ascii=False)
+                    for gizli in ('Gizli-Dron', 'Jetson', t['code'], sd['code'], 'Pilot', 'Saha', 'rtsp', KAMERA_PAROLA):
+                        assert gizli not in hb, (gizli, hb)
                     st = None
                     for _ in range(60):
-                        m = recv_json(w, 'tel')
-                        assert list(m['drones']) == [str(f1)], m
-                        st = m['drones'][str(f1)]
+                        m = recv_json(w, 'status')
+                        assert set(m) == {'t', 'bridge_id', 'sysid', 'state'} and m['bridge_id'] == live_share.PUB_BRIDGE and m['sysid'] == 1, m
+                        st = m['state']
                         if st and st['lat'] is not None:
                             break
-                    assert st and set(st) == set(live_share.PUBLIC_FIELDS) | {'online'} and st['online'] is True and abs(st['lat']) > 1, st
+                    assert st and set(st) == set(live_share.PUBLIC_FIELDS) | {'online', 'sysid'} and st['sysid'] == 1 and st['online'] is True and abs(st['lat']) > 1, st
                     w.send_text(json.dumps({'t': 'cmd', 'rid': 'x', 'bridge_id': -sd['id'], 'sysid': 1, 'name': 'arm', 'params': {}}))   # yok sayılır
+                    w.send_text(json.dumps({'t': 'cmd', 'rid': 'y', 'bridge_id': live_share.PUB_BRIDGE, 'sysid': 1, 'name': 'arm', 'params': {}}))
                     w.send_text(json.dumps({'t': 'watch', 'task_id': tid}))
                     for _ in range(8):
                         m = json.loads(w.receive_text())
-                        assert m['t'] == 'tel' and list(m['drones']) == [str(f1)], m
+                        assert m['t'] == 'status' and m['sysid'] == 1, m
+                    lv = ok(p.get(f'/api/pub/izle/{tok}/live'))
+                    assert lv['can_command'] is False and lv['task']['id'] == 0 and [f['id'] for f in lv['flights']] == [1], lv
+                    for gizli in ('Gizli-Dron', 'Jetson', t['code'], sd['code'], 'Pilot', 'Saha', 'rtsp', KAMERA_PAROLA):
+                        assert gizli not in json.dumps(lv, ensure_ascii=False), (gizli, lv)
+                    assert p.get(f'/api/pub/izle/{tok}/snapshot/{cam_x["id"]}.jpg').status_code == 404   # linkte olmayan kamera
                     assert ok(a.get(f'/api/field/tasks/{tid}/shares'))['shares'][0]['watching'] == 1
                 with db.connect() as conn:
                     assert conn.execute("SELECT COUNT(*) FROM audit_logs WHERE action LIKE '%komut%' AND detail LIKE '%arm%'").fetchone()[0] == 0
@@ -236,13 +253,13 @@ def main():
                         assert set(recv_json(w, 'pong')) == {'t', 'pong', 'age', 'ms', 'c'} - {'pong'}
                         # link iptal edilince görüntü ve telemetri kesilir
                         with p.websocket_connect(f'/ws/pub/izle/{tok}', headers=hdr) as wt:
-                            recv_json(wt, 'tel')
+                            recv_json(wt, 'hello')
                             ok(a.delete(f"/api/field/shares/{sh['id']}"))
                             assert recv_json(wt, 'ended', limit=200) == {'t': 'ended'} and close_code(wt) == 4410
                         assert close_code(w) == 4410
                 assert ok(p.get(f'/api/pub/izle/{tok}')) == {'auth': False}
                 assert p.post(f'/api/pub/izle/{tok}/login', json={'password': SIFRE}).status_code == 403
-                assert p.get(f'/api/pub/izle/{tok}/tile/3/1/1').status_code == 403
+                assert p.get(f'/api/pub/izle/{tok}/live').status_code == 403
                 assert ok(a.get(f'/api/field/tasks/{tid}/shares'))['shares'][0]['state'] == 'IPTAL'
                 print('  görüntü kanalı / iptal testleri geçti')
 
@@ -270,7 +287,7 @@ def main():
                 ok(p3.post(f'/api/pub/izle/{tok3}/login', json={'password': SIFRE}))
                 hdr3 = {'cookie': '; '.join(f'{c.name}={c.value}' for c in p3.cookies.jar)}
                 with p3.websocket_connect(f'/ws/pub/izle/{tok3}', headers=hdr3) as w:
-                    recv_json(w, 'tel')
+                    recv_json(w, 'hello')
                     ok(a.post(f'/api/field/tasks/{tid}/cancel'))                 # görev kapandı → yayın biter
                     assert recv_json(w, 'ended', limit=200) == {'t': 'ended'} and close_code(w) == 4410
                 assert ok(p3.get(f'/api/pub/izle/{tok3}'))['live'] is False

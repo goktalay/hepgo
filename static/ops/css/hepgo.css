@@ -355,3 +355,39 @@ body.hepgo-tam #umToastKap { top: 76px; }
 #hepgoUstBar #hepgoUstGeri:active { transform: scale(.96); }
 :root[data-tema="acik"] #hepgoUstBar #hepgoUstGeri { background: rgba(0,0,0,.08); border-color: rgba(0,0,0,.16); color: #1f2937; }
 :root[data-tema="acik"] #hepgoUstBar #hepgoUstGeri:hover { background: rgba(0,0,0,.14); border-color: rgba(0,0,0,.28); }
+
+/* ===== CANLI İZLEME LİNKİ (dış izleyici; hepgo_ws.js IZLE → html[data-hepgo-izle]) =====
+   Salt okunur: 3B harita + dron kartı (PFD + telemetri). Komut üreten, sistem bilgisi gösteren her şey gizlenir. Asıl güvence sunucudadır
+   (app/live_share.py: tek yönlü kanal, uygulama ucu yok); buradaki kurallar yalnız arayüzü sadeleştirir. */
+html[data-hepgo-izle] #altOrtaPanel,            /* konsol */
+html[data-hepgo-izle] #hepgoUstGeri,            /* ← Geri (HEPGO'ya dönüş) */
+html[data-hepgo-izle] #btnUyarilar,
+html[data-hepgo-izle] #btnBaglantiPanel,
+html[data-hepgo-izle] #btnCetvel,
+html[data-hepgo-izle] #haritaMenu,              /* harita sağ tık / dron tık menüsü (buraya git, HOME ayarla …) */
+html[data-hepgo-izle] #rotaRozet,
+html[data-hepgo-izle] #wsDurum,
+html[data-hepgo-izle] #fSeri,
+html[data-hepgo-izle] #zoomDurum,
+html[data-hepgo-izle] #hrtCacheDurum,
+html[data-hepgo-izle] .um-toast,
+html[data-hepgo-izle] .um-popup,
+html[data-hepgo-izle] .hk-bagla,                /* Bağlan / Kes */
+html[data-hepgo-izle] .dk-tkland,
+html[data-hepgo-izle] .dk-joy-btn,
+html[data-hepgo-izle] .dk-udp-btn,
+html[data-hepgo-izle] .dk-konsol,
+html[data-hepgo-izle] .dk-kamera-satir,
+html[data-hepgo-izle] .dk-param-serit,
+html[data-hepgo-izle] .dk-mini-popup,
+html[data-hepgo-izle] .dk-param-popup,
+html[data-hepgo-izle] .dk-islem-btn,
+html[data-hepgo-izle] .gorev-dugmeler { display: none !important; }
+/* Telemetri hücreleri yalnız gösterge: tıklayınca açılan komut pencereleri (mod / irtifa / ARM / işlemler) açılmaz */
+html[data-hepgo-izle] .dk-telemetri .dk-tel-hucre,
+html[data-hepgo-izle] .dk-pfd-canvas,
+html[data-hepgo-izle] .dk-tip-ikon { pointer-events: none !important; opacity: 1 !important; cursor: default; }
+html[data-hepgo-izle] .dron-kart.hk-baglantisiz { filter: none; opacity: 1; }
+@media (max-width: 700px) {
+  html[data-hepgo-izle] .dron-kart.ayrik { width: calc(100vw - 62px) !important; max-width: 400px; }
+}

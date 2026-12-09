@@ -485,8 +485,9 @@ def meeting_join_page(code: str, request: Request):
 
 # Canlı izleme linki: dış izleyici sayfası. Uygulama kabuğu (index.html, app.js, menü) YÜKLENMEZ; sayfa yalnız static/izle/ ve Leaflet'i
 # kullanır, veriyi /api/pub/izle + /ws/pub/izle'den şifre girildikten sonra alır. Token geçerli olsun olmasın aynı sayfa döner.
+# frame-src 'self': izleme ekranı Canlı Uçuş harekât ekranının salt okunur kipini (/static/ops/index.html?izle=…) çerçevede açar
 _IZLE_CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; "
-             "connect-src 'self'; font-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+             "connect-src 'self'; font-src 'self'; worker-src 'self' blob:; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 
 @app.get('/izle/{token}')

@@ -88,10 +88,12 @@ const wsUrl = path => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${loca
 // ======================================================================
 // Oynatıcı
 // ======================================================================
-/** createPlayer({cameraId, hud?, tools?, autostart?}) → {el, video, start(), pause(), stop(), onState(fn), state, lag}
+/** createPlayer({cameraId, hud?, tools?, autostart?, watchPath?, snapshotUrl?}) → {el, video, start(), pause(), stop(), onState(fn), state, lag}
+ *  watchPath / snapshotUrl: canlı izleme linki (static/izle) görüntüyü kendi dış uçlarından alır (/ws/pub/izle/… , /api/pub/izle/…/snapshot/…).
  *  autostart=false: kullanıcı "▶ Başlat" demeden köprüden yayın istenmez; "■ Durdur" izleme bağlantısını kapatır → sunucu köprüye
  *  want:false gönderir, köprü kaynağı kapatır (yayın yalnız kullanıcı isteğiyle açık kalır). */
-export function createPlayer({ cameraId, hud = false, getTelemetry = null, droneSelect = null, popout = null, lowBandwidth = false, autostart = true } = {}) {
+export function createPlayer({ cameraId, hud = false, getTelemetry = null, droneSelect = null, popout = null, lowBandwidth = false, autostart = true,
+  watchPath = null, snapshotUrl = null } = {}) {
   ensureCamCss();
   const video = el('video', { muted: true, playsinline: true, autoplay: true });
   video.muted = true;
@@ -195,7 +197,7 @@ export function createPlayer({ cameraId, hud = false, getTelemetry = null, drone
     clearInterval(snapTimer); snapTimer = null;
     video.hidden = low; snapImg.hidden = !low;
     if (low) {
-      const pull = () => { const i = new Image(); i.onload = () => { snapImg.src = i.src; }; i.src = `/api/drone/cameras/${cameraId}/snapshot.jpg?t=${Date.now()}`; };
+      const pull = () => { const i = new Image(); i.onload = () => { snapImg.src = i.src; }; i.src = `${snapshotUrl || `/api/drone/cameras/${cameraId}/snapshot.jpg`}?t=${Date.now()}`; };
       pull(); snapTimer = setInterval(pull, limitPm ? 60000 / limitPm : 2000);
       if (limitPm) showMsg(t('Uydu veri kısıtı: dakikada {n} kare', { n: limitPm }));
       if (!forced) closeWs();   // düşük bant: canlı akış kapatılır (köprü izleyici kalmayınca yayını durdurur)
@@ -206,7 +208,7 @@ export function createPlayer({ cameraId, hud = false, getTelemetry = null, drone
     if (S.closed || low || !running) return;
     closeWs();
     setState('baglaniyor');
-    const ws = new WebSocket(wsUrl(`/ws/drone/video/watch?camera_id=${encodeURIComponent(cameraId)}`));
+    const ws = new WebSocket(wsUrl(watchPath || `/ws/drone/video/watch?camera_id=${encodeURIComponent(cameraId)}`));
     ws.binaryType = 'arraybuffer';
     S.ws = ws;
     ws.onmessage = ev => {
@@ -249,7 +251,7 @@ export function createPlayer({ cameraId, hud = false, getTelemetry = null, drone
       clearTimeout(pingT);
       if (S.ws !== ws) return;
       S.ws = null;
-      if (S.closed || ev.code === 4403 || ev.code === 4404 || ev.code === 4430) { if (ev.code === 4404) setState('hata', 'Kamera bulunamadı ya da pasif'); return; }
+      if (S.closed || ev.code === 4403 || ev.code === 4404 || ev.code === 4410 || ev.code === 4430) { /* 4410: izleme linki sona erdi */ if (ev.code === 4404) setState('hata', 'Kamera bulunamadı ya da pasif'); return; }
       if (!running) return;
       setState('baglaniyor', 'Yeniden bağlanılıyor');
       retry = setTimeout(connect, 3000);
@@ -443,14 +445,17 @@ export function openPopout(camId, opts = {}) {
 // ======================================================================
 // Yüzen kamera pencereleri (Canlı Uçuş)
 // ======================================================================
-/** createCameraWindows(stage, {taskId, getHud(camId) → state|null, droneOptions(camId) → {list, value, onChange}, onClose(camId)}) */
-export function createCameraWindows(stage, { taskId = null, getHud = () => null, droneOptions = null, onClose = () => {}, onLayout = () => {} } = {}) {
+/** createCameraWindows(stage, {taskId, getHud(camId) → state|null, droneOptions(camId) → {list, value, onChange}, onClose(camId),
+ *  popout = true (ayrı tarayıcı penceresi; canlı izleme linkinde kapalı), playerOpts(cam) → createPlayer'a eklenecek seçenekler,
+ *  top = pencerelerin çıkabileceği en üst sınır (px)}) */
+export function createCameraWindows(stage, { taskId = null, getHud = () => null, droneOptions = null, onClose = () => {}, onLayout = () => {},
+  popout: allowPop = true, playerOpts = null, top = 56 } = {}) {
   ensureCamCss();
   const layer = el('div', { class: 'drc-layer' });
   stage.append(layer);
   const wins = new Map();   // camId → {box, body, player, rect, cam}
   const store = window.localStorage;
-  const bounds = () => { const W = layer.clientWidth || stage.clientWidth || 1200, H = layer.clientHeight || stage.clientHeight || 800; return { W, H, B: boundsOf(W, H, { top: 56 }) }; };
+  const bounds = () => { const W = layer.clientWidth || stage.clientWidth || 1200, H = layer.clientHeight || stage.clientHeight || 800; return { W, H, B: boundsOf(W, H, { top }) }; };
   const place = (w, r) => { w.rect = r; Object.assign(w.box.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` }); };
   const others = id => [...wins.entries()].filter(([k]) => k !== id).map(([, w]) => w.rect).filter(Boolean);
 
@@ -458,7 +463,7 @@ export function createCameraWindows(stage, { taskId = null, getHud = () => null,
     if (wins.has(cam.id)) { wins.get(cam.id).box.style.zIndex = String(Date.now() % 1e6); return wins.get(cam.id); }
     const title = el('span', { class: 'drc-t' }, cam.name);
     const dot = el('i', { class: 'drc-dot' });
-    const popout = () => openPopout(cam.id, { taskId, droneId: cam.hud_drone_id });
+    const popout = allowPop ? () => openPopout(cam.id, { taskId, droneId: cam.hud_drone_id }) : null;
     let dsel = null;
     if (droneOptions) {
       const o = droneOptions(cam);
@@ -468,11 +473,12 @@ export function createCameraWindows(stage, { taskId = null, getHud = () => null,
         dsel.addEventListener('pointerdown', e => e.stopPropagation());
       }
     }
-    const player = createPlayer({ cameraId: cam.id, hud: true, getTelemetry: () => getHud(cam.id), droneSelect: dsel, popout, autostart: !!opts.autostart });   // geri yüklenen pencere "▶ Başlat" bekler
+    const player = createPlayer({ cameraId: cam.id, hud: true, getTelemetry: () => getHud(cam.id), droneSelect: dsel, popout, autostart: !!opts.autostart,
+      ...(playerOpts ? playerOpts(cam) : {}) });   // geri yüklenen pencere "▶ Başlat" bekler
     player.onState(s => { dot.className = `drc-dot${s.state === 'canli' ? ' on' : ''}`; });
     const close = el('button', { type: 'button', title: 'Kapat', onclick: e => { e.stopPropagation(); closeWin(cam.id); onClose(cam.id); } }, icon('x'));
-    const pop = el('button', { type: 'button', title: 'Ayrı pencerede aç (çift tık)', onclick: e => { e.stopPropagation(); popout(); } }, icon('pop'));
-    const hd = el('div', { class: 'drc-hd', title: 'Taşımak için sürükleyin · çift tık: ayrı pencere' }, dot, title, pop, close);
+    const pop = popout ? el('button', { type: 'button', title: 'Ayrı pencerede aç (çift tık)', onclick: e => { e.stopPropagation(); popout(); } }, icon('pop')) : null;
+    const hd = el('div', { class: 'drc-hd', title: popout ? 'Taşımak için sürükleyin · çift tık: ayrı pencere' : 'Taşımak için sürükleyin' }, dot, title, pop, close);
     const body = el('div', { class: 'drc-bd' }, player.el);
     const grips = ['br', 'bl', 'r', 'b'].map(k => el('i', { class: `drc-grip ${k}`, 'data-k': k, title: 'Boyutlandır (oran korunur)' }));
     const box = el('div', { class: 'drc-win', 'data-cam': String(cam.id) }, hd, body, ...grips);
@@ -485,7 +491,7 @@ export function createCameraWindows(stage, { taskId = null, getHud = () => null,
     if (!saved) r = avoidRects(r, others(cam.id), B, 8, 4);
     place(w, r);
     hd.addEventListener('pointerdown', e => startDrag(w, e, null));
-    hd.addEventListener('dblclick', e => { if (e.target.closest('button,select')) return; e.preventDefault(); popout(); });
+    hd.addEventListener('dblclick', e => { if (!popout || e.target.closest('button,select')) return; e.preventDefault(); popout(); });
     for (const gEl of grips) gEl.addEventListener('pointerdown', e => startDrag(w, e, gEl.dataset.k));
     box.addEventListener('pointerdown', () => { box.style.zIndex = String(Date.now() % 1e6); });
     return w;

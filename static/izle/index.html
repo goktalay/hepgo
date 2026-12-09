@@ -8,7 +8,6 @@
 <meta name="theme-color" content="#0b1220">
 <title>Canlı İzleme · {{COMPANY}}</title>
 <link rel="icon" type="image/png" href="/static/img/logo-mark.png">
-<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css?v={{VER}}">
 <link rel="stylesheet" href="/static/izle/izle.css?v={{VER}}">
 </head>
 <body>
@@ -25,38 +24,10 @@
   </form>
 </main>
 
-<!-- İzleme ekranı -->
+<!-- İzleme ekranı: Canlı Uçuş harekât ekranının salt okunur kipi (3B harita + dron kartı / PFD) + üstünde yüzen kamera pencereleri -->
 <div id="view" class="view" hidden>
-  <header class="bar">
-    <img class="bar-logo" src="/static/img/logo.png" alt="{{COMPANY}}">
-    <div class="bar-title" id="title"></div>
-    <span class="live" id="live"><i></i><b data-i="live">CANLI</b></span>
-    <button class="lang" id="lang" type="button" aria-label="Language">EN</button>
-  </header>
-  <nav class="chips" id="drones" hidden></nav>
-  <section class="stage" id="stage">
-    <div class="map-wrap"><div id="map"></div>
-      <button class="map-btn" id="follow" type="button" data-i="follow">Takip</button>
-    </div>
-    <div class="cam-wrap" id="cam-wrap" hidden>
-      <nav class="chips cam-chips" id="cams" hidden></nav>
-      <div class="cam">
-        <video id="video" muted playsinline autoplay></video>
-        <div class="cam-msg" id="cam-msg"></div>
-        <button class="cam-full" id="cam-full" type="button" aria-label="Tam ekran">⛶</button>
-      </div>
-    </div>
-  </section>
-  <footer class="tel" id="tel">
-    <div><span data-i="alt">İrtifa</span><b id="t-alt">—</b></div>
-    <div><span data-i="speed">Hız</span><b id="t-spd">—</b></div>
-    <div><span data-i="vs">Dikey hız</span><b id="t-vs">—</b></div>
-    <div><span data-i="hdg">Yön</span><b id="t-hdg">—</b></div>
-    <div><span data-i="dist">Mesafe</span><b id="t-dist">—</b></div>
-    <div><span data-i="time">Uçuş süresi</span><b id="t-time">—</b></div>
-    <div><span data-i="batt">Batarya</span><b id="t-batt">—</b></div>
-    <div><span data-i="state">Durum</span><b id="t-state">—</b></div>
-  </footer>
+  <iframe id="ops" class="ops" title="Canlı uçuş" allow="fullscreen"></iframe>
+  <div id="cams" class="cams"></div>
 </div>
 
 <!-- Yayın bitti -->
@@ -67,7 +38,6 @@
     <p data-i="ended_sub">Bu izleme bağlantısı artık etkin değil.</p>
   </div>
 </main>
-<script src="/static/vendor/leaflet/leaflet.js?v={{VER}}"></script>
 <script type="module" src="/static/izle/izle.js?v={{VER}}"></script>
 </body>
 </html>

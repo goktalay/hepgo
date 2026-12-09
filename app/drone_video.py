@@ -85,7 +85,7 @@ class VBridge:
         self.closing = False
 
 
-PUBLIC_STATES = ('bekliyor', 'basliyor', 'canli', 'kare_yok', 'hata', 'h265', 'durdu', 'kopru_cevrimdisi')
+PUBLIC_STATES = ('bekliyor', 'basliyor', 'canli', 'kare_yok', 'hata', 'h265', 'durdu')
 
 
 def public_text(txt):
@@ -98,7 +98,8 @@ def public_text(txt):
     t = m.get('t')
     state = m.get('state') if m.get('state') in PUBLIC_STATES else 'bekliyor'
     if t == 'hello':
-        out = {'t': 'hello', 'bridge_online': bool(m.get('bridge_online')), 'state': state, 'mime': m.get('mime')}
+        # görüntü köprüsü çevrim dışıysa izleyici "köprü" görmez: yalnız "bekliyor"
+        out = {'t': 'hello', 'bridge_online': True, 'state': state if m.get('bridge_online') else 'bekliyor', 'mime': m.get('mime')}
     elif t == 'state':
         out = {'t': 'state', 'state': state, 'mime': m.get('mime')}
     elif t == 'init':

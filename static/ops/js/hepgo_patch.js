@@ -879,8 +879,12 @@
       if (!kok.classList.contains("ayrik") && typeof dronKartAyirToggle === "function") {
         try { dronKartAyirToggle(d.sysid); } catch (e) { console.error("[hepgo] kart ayrılamadı", e); }
       }
-      kok.classList.add("dk-yalniz-baslik");   // katlı başlar (yalnız başlık)
-      try { if (kok._btnKucult) kok._btnKucult.innerHTML = DK_BUYULT_IKON; } catch (e) {}
+      // katlı başlar (yalnız başlık); canlı izleme linkinde (hepgo_ws.js IZLE) İLK kart AÇIK başlar: izleyici PFD + telemetriyi doğrudan
+      // görür (birden çok uçakta diğerleri katlı gelir, başlıktaki okla açılır — iki açık kart ekrana sığmaz)
+      if (!document.documentElement.dataset.hepgoIzle || sira > 0 || window.innerWidth < 700) {   // dar ekranda (telefon) hepsi katlı
+        kok.classList.add("dk-yalniz-baslik");
+        try { if (kok._btnKucult) kok._btnKucult.innerHTML = DK_BUYULT_IKON; } catch (e) {}
+      }
       kok.dataset.hepgoSira = String(++sira);
       if (ro) ro.observe(kok);
       var b = document.createElement("button");

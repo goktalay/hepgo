@@ -50,7 +50,28 @@ var DURUM = {};          // uid (bridge_id:sysid) → {bridge_id, sysid, gorunen
 var KOPRULER = {};       // bridge_id(str) → {bridge_id, name, host, platform, bridge_ver, online, sira, caps}
 var FLIGHTS = [];        // GET /api/field/tasks/<id>/live → flights: {id, order_id, drone_id, label, name, protocol, sysid, bridge_id,
                          //   bridge_name, bridge_online, link {type, host?, port?, serial?, baud?}, sim_bridge_id (sanal: -drone_id)}
+// CANLI İZLEME LİNKİ (dış izleyici; app/live_share.py, static/izle): ?izle=<token> → SALT OKUNUR kip. Görev bağlamı ve telemetri
+// /api/pub/izle/<token>/live + /ws/pub/izle/<token> uçlarından gelir (takma kimlikler; komut, rota, konsol, köprü bilgisi YOK); başka
+// hiçbir sunucu ucu çağrılmaz (hwFetch), komut gönderilmez (cmdKopruye), komut üreten arayüz hepgo.css html[data-hepgo-izle] ile gizlidir.
+var IZLE = (function(){
+  try { const v = new URLSearchParams(location.search).get("izle"); return (v && /^[A-Za-z0-9_-]{8,64}$/.test(v)) ? v : null; } catch (e) { return null; }
+})();
+if (IZLE) try { document.documentElement.dataset.hepgoIzle = "1"; document.documentElement.dataset.hepgoRol = "izleyici"; } catch (e) {}
+// PFD'nin sağ üst köşesindeki "İŞLEMLER" kutusu (panel_pfd.js koseKutu; GÖKTUNGU dosyası değiştirilmez) izleyicide çizilmez:
+// koseKutu sırası measureText → fillRect → strokeRect → fillText; yalnız bu metnin dörtlüsü atlanır.
+if (IZLE) (function(){
+  try {
+    const P = CanvasRenderingContext2D.prototype, olc = P.measureText, dolu = P.fillRect, cizgi = P.strokeRect, yazi = P.fillText;
+    let atla = false;
+    P.measureText = function(t){ atla = (t === "İŞLEMLER"); return olc.apply(this, arguments); };
+    P.fillRect = function(){ if (atla) return; return dolu.apply(this, arguments); };
+    P.strokeRect = function(){ if (atla) return; return cizgi.apply(this, arguments); };
+    P.fillText = function(t){ if (atla && t === "İŞLEMLER"){ atla = false; return; } atla = false; return yazi.apply(this, arguments); };
+  } catch (e) {}
+})();
+function izleUst(mesaj){ try { if (window.parent && window.parent !== window) window.parent.postMessage(mesaj, location.origin); } catch (e) {} }
 var GOREV_ID = (function(){   // iframe ?task=<id> (drone.js renderLive); yoksa null → bilgi kutusu, soket açılmaz
+  if (IZLE) return 1;   // izleme linki: sahte görev bağlamı (sunucu uçları IZLE ile seçilir)
   try { const n = parseInt(new URLSearchParams(location.search).get("task"), 10); return (n > 0) ? n : null; } catch (e) { return null; }
 })();
 var GOREV_BILGI = null;  // {id, code, status, location_name, lat?, lon?} (REST live → hello.task ile güncellenir)
@@ -75,6 +96,7 @@ var sonPaketBos = false, cakismaBildirildi = {}, toastSon = {};
 // ---------------- Küçük yardımcılar ----------------
 function hwT(tr, en){ return (typeof aktifDil !== "undefined" && aktifDil === "EN") ? en : tr; }
 function hwToast(mesaj, seviye, kategori){
+  if (IZLE) return;   // izleme linki: sistem bildirimi gösterilmez
   const anahtar = (kategori || "") + "|" + mesaj;
   const simdi = Date.now();
   if (toastSon[anahtar] && simdi - toastSon[anahtar] < 8000) return;   // aynı bildirim 8 sn'de bir
@@ -108,6 +130,9 @@ function hwSev(severity){   // MAV_SEVERITY 0-7 → GÖKTUNGU konsol seviyesi
   return s <= 3 ? "hata" : s === 4 ? "uyari" : "bilgi";   // GÖKTUNGU dron.py: 0-3 hata, 4 uyarı, 5+ bilgi
 }
 async function hwFetch(url, secenek){
+  if (IZLE && String(url).indexOf("/api/pub/izle/") !== 0){   // izleme linki: uygulama uçlarına istek atılmaz
+    const hata = new Error("izleme kipi"); hata.status = 403; throw hata;
+  }
   const o = Object.assign({credentials: "same-origin", headers: {}}, secenek || {});
   if (o.body !== undefined && typeof o.body !== "string"){ o.body = JSON.stringify(o.body); o.headers["Content-Type"] = "application/json"; }
   const y = await fetch(url, o);
@@ -169,7 +194,7 @@ function gorunenSysid(bridgeId, sysid){
 // ---------------- Görev bağlamı: uçuşlar (dron adı, grup, köprü, link) ----------------
 function hwVar(v){ return v !== null && v !== undefined; }
 function ucusYukle(){   // REST: görevin uçuşları; 403/404 → hepgoBaslat bilgi kutusu gösterir
-  return hwFetch("/api/field/tasks/" + GOREV_ID + "/live").then(y => {
+  return hwFetch(IZLE ? "/api/pub/izle/" + IZLE + "/live" : "/api/field/tasks/" + GOREV_ID + "/live").then(y => {
     if (y && y.task) gorevBilgiAyarla(y.task);
     ucuslariAyarla(y && y.flights);
     if (y && typeof y.can_command === "boolean") window.HEPGO_YETKI = y.can_command;   // hello.me.can_command gelince yenilenir
@@ -256,7 +281,7 @@ function gorevKoprusuMu(bridgeId){
 function gorevBilgiAyarla(task){
   GOREV_BILGI = Object.assign({}, GOREV_BILGI || {}, task || {});
   const kod = GOREV_BILGI.code || ("#" + (GOREV_BILGI.id || GOREV_ID));
-  try { document.title = "HEPGO HAREKÂT · " + kod; } catch (e) {}
+  try { document.title = IZLE ? kod : "HEPGO HAREKÂT · " + kod; } catch (e) {}
   const rozet = document.getElementById("hepgoGorevRozet"), metin = document.getElementById("hepgoGorevRozetMetin");
   if (rozet && metin){
     metin.textContent = kod;
@@ -558,16 +583,24 @@ function helloIsle(m){
   const canli = new Set(bridges.map(b => String(b.bridge_id)));
   for (const uid of Object.keys(DURUM)) if (!canli.has(uid.split(":")[0])) delete DURUM[uid];
   for (const b of bridges){ kopruKaydet(b, true); if (Array.isArray(b.caps) && KOPRULER[String(b.bridge_id)]) KOPRULER[String(b.bridge_id)].caps = b.caps.slice(); }
+  if (IZLE && bridges.some(b => Object.values(b.drones || {}).some(s => s && typeof s.lat === "number" && (s.lat || s.lon)))) izleOdakla();
   capsUygula();
   baglantiListesiYayinla();
   if (ilkHello){
     ilkHello = false;
-    hwKonsol("HEPGO", hwT("Canlı uçuş sunucusuna bağlandı", "Connected to live flight server") + (me.name ? " · " + me.name : "") +
+    if (!IZLE) hwKonsol("HEPGO", hwT("Canlı uçuş sunucusuna bağlandı", "Connected to live flight server") + (me.name ? " · " + me.name : "") +
              (me.can_command ? "" : " · " + hwT("izleyici (komut yetkisi yok)", "viewer (no command permission)")), "basari");
   }
 }
+var izleOdaklandi = false;
+function izleOdakla(){   // izleme linki: ilk konum gelince harita dronlara sığdırılır (izleyicinin kayıtlı harita merkezi yoktur)
+  if (izleOdaklandi) return;
+  izleOdaklandi = true;
+  setTimeout(() => { try { const b = document.getElementById("btnTumunuSigdir"); if (b) b.click(); } catch (e) {} }, 600);
+}
 function statusIsle(m){
   if (m.bridge_id === undefined || m.sysid === undefined) return;
+  if (IZLE && m.state && typeof m.state.lat === "number" && typeof m.state.lon === "number" && (m.state.lat || m.state.lon)) izleOdakla();
   if (!KOPRULER[String(m.bridge_id)]){ kopruKaydet({bridge_id: m.bridge_id}, true); baglantiListesiYayinla(); }
   durumYukle(m.bridge_id, m.sysid, m.state);
 }
@@ -796,6 +829,7 @@ function mesajIsle(m){
     case "param_cache": paramCacheIsle(m); break;
     case "log": logIsle(m); break;
     case "pong": break;
+    case "ended": izleUst({t: "izle-ended"}); break;
     case "error":
       if (m.error === "auth"){ yetkiYok = true; durumYaz("yetki"); }
       else hwToast(String(m.error || "Sunucu hatası"), "hata", "HEPGO");
@@ -820,7 +854,7 @@ function yenidenPlanla(){
 }
 function wsBaglan(){
   if (yetkiYok) return;
-  const url = (location.protocol === "https:" ? "wss" : "ws") + "://" + location.host + "/ws/drone/live";
+  const url = (location.protocol === "https:" ? "wss" : "ws") + "://" + location.host + (IZLE ? "/ws/pub/izle/" + IZLE : "/ws/drone/live");
   let s;
   try { s = new WebSocket(url); }
   catch (e){ durumYaz("koptu"); yenidenPlanla(); return; }
@@ -828,8 +862,9 @@ function wsBaglan(){
   s.onopen = () => {
     durumYaz("bagli");
     // İzleyici görevle sınırlanır: sunucu hello{task, flights, bridges} ile yanıtlar ve görevin sanal dronlarını başlatır
-    if (GOREV_ID) try { s.send(JSON.stringify({t: "watch", task_id: GOREV_ID})); } catch (e) {}
+    if (GOREV_ID && !IZLE) try { s.send(JSON.stringify({t: "watch", task_id: GOREV_ID})); } catch (e) {}
     if (pingZaman) clearInterval(pingZaman);
+    if (IZLE) return;   // izleme kanalı tek yönlü: sunucuya hiçbir şey gönderilmez
     pingZaman = setInterval(() => { if (gercekWsAcik()) gercekWs.send(JSON.stringify({t: "ping"})); }, 20000);
   };
   s.onclose = (ev) => {
@@ -839,6 +874,10 @@ function wsBaglan(){
     for (const bid of Object.keys(KOPRULER)) KOPRULER[bid].online = false;
     DURUM = {}; LINK_DURUM = {}; LINK_ZAMAN = {};
     baglantiListesiYayinla();
+    if (IZLE && ev && (ev.code === 4410 || ev.code === 4403)){   // yayın bitti / şifre oturumu düştü: üst sayfa (static/izle) ekranı değiştirir
+      yetkiYok = true; durumYaz("yetki"); izleUst({t: ev.code === 4410 ? "izle-ended" : "izle-auth"}); return;
+    }
+    if (IZLE && ev && ev.code === 4429){ durumYaz("koptu"); if (!yenidenZaman) yenidenZaman = setTimeout(() => { yenidenZaman = null; wsBaglan(); }, 15000); return; }
     if (ev && ev.code === 4403){ yetkiYok = true; durumYaz("yetki"); hwToast(hwT("Canlı Uçuş izleme yetkiniz yok", "No permission to view live flight"), "hata", "HEPGO"); return; }
     durumYaz("koptu");
     yenidenPlanla();
@@ -858,6 +897,7 @@ function cmdGonder(g, name, params, tip, ekler){
   return cmdKopruye(hedef.bridge_id, hedef.sysid, g, name, params, tip, ekler);
 }
 function cmdKopruye(bridgeId, sysid, g, name, params, tip, ekler){
+  if (IZLE) return null;   // izleme linki: komut yok (sunucu kanalı da tek yönlüdür)
   if (!gercekWsAcik()){ hwToast(hwT("Sunucu bağlantısı yok", "No server connection"), "hata", "KOMUT"); return null; }
   if (!window.HEPGO_YETKI && name !== "arm_check"){
     hwToast(hwT("Komut yetkiniz yok (Canlı Uçuş yazma izni ve Pilot/Admin rolü gerekir)", "No command permission (write access and Pilot/Admin role required)"), "hata", "KOMUT");
@@ -1388,7 +1428,7 @@ window.hepgoUcus = {
   bilgi: (id) => {
     const f = FLIGHTS.find(x => Number(x.id) === Number(id));
     if (!f) return null;
-    const sanal = f.protocol === "sanal", atanmis = sanal || (hwVar(f.bridge_id) && !!(f.link && f.link.type));
+    const sanal = f.protocol === "sanal", atanmis = sanal || !!IZLE || (hwVar(f.bridge_id) && !!(f.link && f.link.type));   // izleme linki: bağlantı bilgisi gelmez
     const ad = sanal ? hwT("Sanal", "Virtual") : (atanmis ? ucusKopruAdi(f) + " · " + linkOzet(f) : "");
     return {id: f.id, sanal: sanal, atanmis: atanmis, ad: ad, kopru_online: ucusKopruOnline(f), durum: ucusDurumu(f).durum, etiket: ucusEtiket(f)};
   },
@@ -1442,12 +1482,13 @@ function parentTema(){
       hwT("Saha görevlerine git", "Go to field tasks"), "#/field");
     return;
   }
-  rotaListesiYenile();
+  if (!IZLE) rotaListesiYenile();
   ucusYukle().then(() => {
     baglantiListesiYayinla();
     gorevHaritaMerkezi();
     wsBaglan();
   }).catch(e => {
+    if (IZLE){ durumYaz("yetki"); izleUst({t: (e && e.status === 403) ? "izle-auth" : "izle-error"}); return; }
     const yetki = !!(e && e.status === 403), yok = !!(e && e.status === 404);
     durumYaz(yetki ? "yetki" : "koptu");
     bilgiKutuGoster(yetki ? hwT("YETKİ YOK", "NO PERMISSION") : yok ? hwT("GÖREV BULUNAMADI", "TASK NOT FOUND") : hwT("GÖREV YÜKLENEMEDİ", "TASK COULD NOT BE LOADED"),

@@ -37,6 +37,7 @@ from pathlib import Path
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from . import auth, cameras, config, db, drone_params, drone_sitl
+from . import drone_scripts as _scr   # dron kartı › Lua script yönetimi (MAVLink FTP yanıtları + SCR_ENABLE durumu)
 from . import drone_mprelay as _mpr   # v1.4 Mission Planner aktarımı (drone_hub'ı yalnız çağrı anında kullanır)
 from . import data_packages as _dp   # Veri Paketleri: köprü hattı tüketim sayacı (uydu paketi)
 
@@ -146,13 +147,15 @@ def _dist_m(lat1, lon1, lat2, lon2):
 
 class DroneState:
     """Bir sysid'nin son bilinen durumu (JSON'a çevrilebilir sözlük). Alanlar GÖKTUNGU harekât paneliyle uyumlu (README eşlemesi)."""
-    __slots__ = ('d', 'emitted', 'dirty', 'timer', 'armed_at', 'last_pos', 'console', 'rc_at', 'texts', 'params', 'param_buf', 'param_timer', 'prearm_hata', 'prearm_ani', 'hedef_rel')
+    __slots__ = ('d', 'emitted', 'dirty', 'timer', 'armed_at', 'last_pos', 'console', 'rc_at', 'texts', 'params', 'param_buf', 'param_timer', 'prearm_hata', 'prearm_ani', 'hedef_rel', 'scr_ask', 'scr_tries', 'scr_task')
 
     def __init__(self, sysid):
         self.timer = None   # hız sınırına takılan güncellemeyi sonradan yayınlayan zamanlayıcı
         self.params = {}    # PARAM_VALUE önbelleği: ad → [değer, index, count, type] (status paketine GİRMEZ; param_cache ile istenir)
         self.param_buf = []   # yayın bekleyen PARAM_VALUE'lar (200 ms'de bir toplu 'params' paketi)
         self.param_timer = None
+        self.scr_task = None
+        self.scr_ask, self.scr_tries = 0.0, 0   # SCR_ENABLE sorgusu (drone_scripts; d['scr']: None bilinmiyor | 0 kapalı | ≥1 açık)
         self.armed_at = None   # ARM anı (uçuş süresi)
         self.last_pos = None   # kat edilen mesafe için son konum
         self.console = []      # Haberleşme konsolu satırları (son CONSOLE_MAX): {ts, tag, text, sev, repeat}
@@ -163,7 +166,7 @@ class DroneState:
         self.d = {'sysid': sysid, 'type': None, 'type_name': None, 'autopilot': None, 'armed': False, 'mode': None, 'mode_num': None,
                   'lat': None, 'lon': None, 'alt': None, 'alt_rel': None, 'hdg': None, 'vx': None, 'vy': None, 'vz': None,
                   'airspeed': None, 'groundspeed': None, 'throttle': None, 'climb': None, 'roll': None, 'pitch': None, 'yaw': None,
-                  'volt': None, 'curr': None, 'batt_pct': None, 'mah': None, 'fix': None, 'sats': None, 'hdop': None, 'rpm': None,
+                  'volt': None, 'curr': None, 'batt_pct': None, 'mah': None, 'scr': None, 'pkt': 0, 'fix': None, 'sats': None, 'hdop': None, 'rpm': None,
                   'wp_dist': None, 'mission_seq': None, 'mission_count': None, 'home_lat': None, 'home_lon': None, 'home_alt': None,
                   'sensors': None, 'ekf_flags': None, 'prearm': [], 'last_text': None, 'flight_s': 0, 'dist_m': 0.0,
                   'magkal_pct': None, 'magkal_durum': None, 'magkal_rapor': None, 'kalib': None,   # v1.2 pusula kalibrasyonu / kalibrasyon oturumu
@@ -610,6 +613,9 @@ def _feed_msgs(bridge, msgs):
             continue
         if m.get_type() == 'BAD_DATA':
             continue
+        sayilan = bridge.drones.get(sysid)
+        if sayilan is not None:   # bağlantı grafiği (hepgo_baglanti.js / dron_page.js): drondan gelen paket sayacı; istemci farktan paket/sn çizer
+            sayilan.d['pkt'] = (sayilan.d.get('pkt') or 0) + 1
         if m.get_type() == 'STATUSTEXT':
             text = str(m.text).rstrip('\x00')[:200]
             st = bridge.drones.setdefault(sysid, DroneState(sysid))
@@ -638,7 +644,16 @@ def _feed_msgs(bridge, msgs):
                     iz.param_value(str(m.param_id).rstrip('\x00'), m.param_value, m.param_type, m.param_index, m.param_count)
                 except Exception:   # noqa: BLE001
                     pass
+            if str(m.param_id).rstrip('\x00') == 'SCR_ENABLE':   # Lua script durumu → dron kartındaki düğme (durum paketiyle hemen yayınlanır)
+                st = bridge.drones.setdefault(sysid, DroneState(sysid))
+                st.d['scr'] = int(m.param_value)
+                _emit(bridge, st, force=True)
+        elif m.get_type() == 'FILE_TRANSFER_PROTOCOL':   # MAVLink FTP yanıtı (script listesi / yükleme / silme)
+            _scr.on_ftp(bridge.id, sysid, m)
+            continue
         st = bridge.drones.setdefault(sysid, DroneState(sysid))
+        if m.get_type() == 'HEARTBEAT' and st.d.get('scr') is None and st.scr_tries < 2 and isinstance(bridge, (Bridge, SitlDrone)):
+            _scr_sor(bridge, sysid, st, m)
         if st.feed(m):
             _emit(bridge, st)
         elif st.param_buf and st.param_timer is None:   # PARAM_VALUE'lar 200 ms'de bir toplu gider (binlerce parametre kuyruğu boğmasın)
@@ -869,6 +884,31 @@ def task_live(conn, task_id):
                         'drone_model': r['drone_model'], 'frame': flight_frame(protocol, r['drone_sim_type'], r['drone_model']), 'launch': r['launch'],
                         'link': parse_link(r['link']), 'sim_bridge_id': -r['drone_id'] if protocol == 'sanal' and r['drone_id'] else None})
     return task, flights
+
+
+def _scr_sor(bridge, sysid, st, hb=None, zorla=False):
+    """SCR_ENABLE değerini drondan ister (yankı _feed_msgs'te d['scr']'ye yazılır). Kalp atışında en çok 2 kez, 20 sn arayla otomatik;
+    script paneli açılınca `zorla` ile yeniden. Yer istasyonu / çevre birimi kalp atışında ve parametre yeteneği olmayan köprüde sorulmaz."""
+    now = time.time()
+    if hb is not None and (getattr(hb, 'autopilot', 8) == 8 or getattr(hb, 'type', 6) == 6):
+        return
+    sim = isinstance(bridge, SitlDrone)
+    if (sim and bridge.link is None) or (not sim and 'param' not in (bridge.caps or [])):
+        return
+    if not zorla and now - st.scr_ask < 20:
+        return
+    st.scr_ask = now
+    st.scr_tries += 1
+
+    async def sor():
+        try:
+            if sim:
+                await bridge.acommand('param_get', {'name': 'SCR_ENABLE'})   # konsola satır yazmadan
+            else:
+                await _dispatch(bridge, False, sysid, 'param_get', {'name': 'SCR_ENABLE'})
+        except Exception:   # noqa: BLE001
+            pass
+    st.scr_task = asyncio.create_task(sor())
 
 
 def flight_frame(protocol, sim_type, model):

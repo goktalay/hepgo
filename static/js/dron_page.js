@@ -14,7 +14,7 @@ import './i18n.ar.js';
 import './i18n.ru.js';
 import { createPlayer, drawHudFrame, ensureCamCss } from './modules/drone_camera.js';
 import { hudFields } from './modules/drone_camera_core.js';
-import { EN, LAYOUTS, SIZES, STORE_KEY, WIDGETS, bridgeOf, loadPrefs, pickSysid, savePrefs, toggleWidget, moveWidget, widgetValue } from './modules/dron_page_core.js';
+import { EN, LAYOUTS, LINK_WINDOW, SIZES, STORE_KEY, WIDGETS, bridgeOf, linkSample, loadPrefs, newLinkSeries, pickSysid, savePrefs, toggleWidget, moveWidget, widgetValue } from './modules/dron_page_core.js';
 
 registerCatalog('en', EN);
 initLang();
@@ -28,7 +28,7 @@ let pinned = q.get('bridge') != null && q.get('sysid') != null && Number.isFinit
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const getJson = async url => { const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store' }); if (!r.ok) throw new Error(String(r.status)); return r.json(); };
-const fail = msg => { $('bar').hidden = $('main').hidden = true; $('err').hidden = false; $('err').textContent = msg; };
+const fail = msg => { $('bar').hidden = $('main').hidden = $('link').hidden = true; $('err').hidden = false; $('err').textContent = msg; };
 const lang = document.documentElement.lang || 'tr';
 
 let prefs = loadPrefs(localStorage.getItem(STORE_KEY));
@@ -173,6 +173,37 @@ function tick() {
   }
   if (document.body.dataset.layout !== 'veri') drawHud(st);
 }
+// ---------------- bağlantı zaman çizgisi (en altta): drondan gelen paket/sn, son 2 dk ----------------
+let linkSeries = newLinkSeries(), linkKey = null;
+function linkTick() {
+  const cur = current(), now = Date.now();
+  const key = pinned || (flight ? `f${flight.drone_id}` : '');
+  if (key !== linkKey) { linkKey = key; linkSeries = newLinkSeries(); }   // başka dron seçildi: grafik sıfırdan
+  const s = linkSeries, rate = linkSample(s, cur?.state?.pkt, now), lost = s.lostAt != null;
+  const box = $('link');
+  box.classList.toggle('lost', lost); box.classList.toggle('wait', !s.seen);
+  $('link-v').textContent = !s.seen ? t('veri bekleniyor') : lost ? `${t('KESİK')} · ${Math.round((now - s.lostAt) / 1000)} ${t('sn')}` : `${Math.round(rate)} ${t('paket/sn')}`;
+  const c = box.querySelector('canvas'), w = c.clientWidth, h = c.clientHeight;
+  if (!w || !h) return;
+  const o = window.devicePixelRatio || 1;
+  if (c.width !== Math.round(w * o) || c.height !== Math.round(h * o)) { c.width = Math.round(w * o); c.height = Math.round(h * o); }
+  const x = c.getContext('2d'), pts = s.points, n = pts.length;
+  x.setTransform(o, 0, 0, o, 0, 0); x.clearRect(0, 0, w, h);
+  const top = Math.max(10, ...pts) * 1.15, step = w / (LINK_WINDOW - 1), base = h - 1.5, first = LINK_WINDOW - n;
+  const X = i => (first + i) * step, Y = v => base - (v / top) * (h - 5);
+  x.lineWidth = 1; x.strokeStyle = 'rgba(255,255,255,.08)';
+  for (let sec = 0; sec < LINK_WINDOW; sec += 30) { const gx = w - sec * step; x.beginPath(); x.moveTo(gx, 0); x.lineTo(gx, base); x.stroke(); }   // 30 sn çizgileri
+  x.strokeStyle = 'rgba(255,255,255,.14)'; x.beginPath(); x.moveTo(0, base + 0.5); x.lineTo(w, base + 0.5); x.stroke();
+  if (!n) return;
+  x.beginPath(); x.moveTo(X(0), base);
+  for (let i = 0; i < n; i++) x.lineTo(X(i), Y(pts[i]));
+  x.lineTo(X(n - 1), base); x.closePath(); x.fillStyle = 'rgba(60,200,110,.20)'; x.fill();
+  x.lineWidth = 1.8; x.lineJoin = 'round';
+  for (let i = 1; i < n; i++) {   // paket varken yeşil, sıfırken kırmızı
+    x.strokeStyle = pts[i] <= 0 && pts[i - 1] <= 0 ? '#ff5a5a' : '#4fdc8a';
+    x.beginPath(); x.moveTo(X(i - 1), Y(pts[i - 1])); x.lineTo(X(i), Y(pts[i])); x.stroke();
+  }
+}
 function title() {
   let name = flight ? flightName(flight) : `#${droneId}`;
   if (pinned && flight && flight.sysid == null && flight.sim_bridge_id == null) name += ` · SYS${pinned.split(':')[1]}`;   // uçuşa sysid atanmamış: pencereler ayırt edilsin
@@ -191,7 +222,8 @@ async function main() {
   pickFlight();
   if (!flight) return fail(t('Bu görevde dron yok.'));
   try { const tc = await getJson(`/api/drone/tasks/${taskId}/cameras`); cameras = [...(tc.assigned || []), ...(tc.available || [])]; } catch { cameras = []; }
-  $('bar').hidden = $('main').hidden = false;
+  $('bar').hidden = $('main').hidden = $('link').hidden = false;
+  $('link-l').textContent = t('BAĞLANTI'); $('link').title = t('Drondan gelen paket sayısı (son 2 dk). Çizgi sıfıra inerse bağlantı kesilmiştir.');
   // etiketler / seçiciler
   $('l-layout').textContent = t('Görünüm'); $('l-cam').textContent = t('Kamera'); $('l-size').textContent = t('Kutu boyutu'); $('b-add').textContent = `+ ${t('Veri ekle')}`;
   $('b-full').textContent = t('Tam ekran');
@@ -214,6 +246,7 @@ async function main() {
   setLayout(prefs.layout); setSize(prefs.size); title(); buildTiles(); buildMenu(); fillCameras();
   connect();
   setInterval(tick, 100);
+  linkTick(); setInterval(linkTick, 1000);
   window.addEventListener('pagehide', () => { closed = true; clearTimeout(wsTimer); try { ws?.close(); } catch { /* */ } try { player?.stop(); } catch { /* */ } });
 }
 main();

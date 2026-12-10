@@ -1,6 +1,6 @@
 // Dron izleme sayfası çekirdeği (static/js/modules/dron_page_core.js): kutu kataloğu, biçimleme, tercih kaydı, köprü/sysid seçimi.
 import assert from 'node:assert/strict';
-import { DEFAULT_WIDGETS, EN, LAYOUTS, SIZES, WIDGETS, bridgeOf, distance, loadPrefs, moveWidget, pickSysid, savePrefs, toggleWidget, widgetValue } from '../static/js/modules/dron_page_core.js';
+import { DEFAULT_WIDGETS, EN, LAYOUTS, LINK_WINDOW, SIZES, WIDGETS, bridgeOf, distance, linkSample, newLinkSeries, loadPrefs, moveWidget, pickSysid, savePrefs, toggleWidget, widgetValue } from '../static/js/modules/dron_page_core.js';
 
 // varsayılan kutular: kullanıcının örnek ekranındaki 16 temel veri, hepsi katalogda
 assert.equal(DEFAULT_WIDGETS.length, 16);
@@ -61,4 +61,26 @@ assert.equal(pickSysid({ bridge_id: 3, sysid: 7 }, ['3:8']), 7);
 assert.equal(pickSysid({ bridge_id: 3, sysid: null }, ['3:8', '3:2', '4:1']), 2);
 assert.equal(pickSysid({ sim_bridge_id: -14, sysid: null }, ['-14:1', '3:2']), 1);
 assert.equal(pickSysid({ bridge_id: 3, sysid: null }, ['4:1']), null);
+// bağlantı zaman çizgisi: birikimli paket sayacı → paket/sn; kesintide sıfır; sayaç geri giderse 0
+{
+  const s = newLinkSeries();
+  assert.equal(linkSample(s, null, 1000), 0);          // henüz durum yok
+  assert.equal(s.seen, false); assert.equal(s.lostAt, null);
+  assert.equal(linkSample(s, 100, 2000), 0);           // ilk sayaç: fark bilinmez
+  assert.equal(linkSample(s, 140, 3000), 40);
+  assert.equal(s.seen, true);
+  assert.equal(linkSample(s, 200, 5000), 30);          // 2 sn'de 60 paket
+  assert.equal(linkSample(s, 200, 6000), 0);           // durum gelmedi → kesinti başlar
+  assert.equal(s.lostAt, 6000);
+  assert.equal(linkSample(s, 200, 7000), 0);
+  assert.equal(s.lostAt, 6000);                        // kesinti başlangıcı korunur
+  assert.equal(linkSample(s, 250, 8000), 50);          // geri geldi
+  assert.equal(s.lostAt, null);
+  assert.equal(linkSample(s, 5, 9000), 0);             // sayaç geri gitti (sanal dron yeniden başladı)
+  assert.equal(linkSample(s, 25, 10000), 20);
+  assert.deepEqual(s.points, [0, 0, 40, 30, 0, 0, 50, 0, 20]);
+  for (let i = 0; i < LINK_WINDOW + 30; i++) linkSample(s, 25 + i, 11000 + i * 1000);
+  assert.equal(s.points.length, LINK_WINDOW);
+  assert.ok(EN['BAĞLANTI'] && EN['paket/sn'] && EN['KESİK']);
+}
 console.log('dron izleme sayfası çekirdek testleri geçti.');

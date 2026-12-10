@@ -106,7 +106,27 @@ export function pickSysid(flight, keys) {
   return seen.length ? seen[0] : null;
 }
 
+// ---- bağlantı zaman çizgisi: drondan gelen paket sayısı (durum paketindeki birikimli sayaç state.pkt) → paket/sn ----
+export const LINK_WINDOW = 120;   // sn (saniyede bir örnek)
+export const newLinkSeries = () => ({ last: null, at: null, points: [], seen: false, lostAt: null });
+/** Saniyelik örnek: sayaç farkı / süre. Durum gelmiyorsa (pkt değişmedi / null) 0 → çizgi sıfıra iner. Sayaç geri giderse
+ *  (sanal dron yeniden başladı) o örnek 0. `seen`: en az bir kez paket görüldü; `lostAt`: kesintinin başladığı an (ms) | null. */
+export function linkSample(s, pkt, now) {
+  const p = pkt == null || !Number.isFinite(Number(pkt)) ? null : Number(pkt);
+  const dt = s.at == null ? 1 : Math.max(0.25, (now - s.at) / 1000);
+  let rate = 0;
+  if (p != null && s.last != null && p >= s.last) rate = (p - s.last) / dt;
+  if (p != null) { if (s.last != null && p > s.last) s.seen = true; s.last = p; }
+  s.at = now;
+  s.points.push(rate);
+  if (s.points.length > LINK_WINDOW) s.points.shift();
+  if (rate > 0) s.lostAt = null; else if (s.seen && s.lostAt == null) s.lostAt = now;
+  return rate;
+}
+
 export const EN = {
+  'BAĞLANTI': 'LINK', 'paket/sn': 'pkt/s', 'KESİK': 'LOST', 'veri bekleniyor': 'waiting for data',
+  'Drondan gelen paket sayısı (son 2 dk). Çizgi sıfıra inerse bağlantı kesilmiştir.': 'Packets received from the drone (last 2 min). A flat zero line means the link is lost.',
   'HUD solda · veriler sağda': 'HUD left · data right', 'HUD üstte · veriler altta': 'HUD top · data below', 'Yalnız veriler': 'Data only', 'Yalnız HUD': 'HUD only',
   'İrtifa': 'Altitude', 'Yer hızı': 'Ground speed', 'Uydu sayısı': 'Sat count', 'Dikey hız': 'Vertical speed', 'Hava hızı': 'Airspeed', 'Havada süre': 'Time in air',
   'Kullanılan batarya': 'Battery used', 'Enlem': 'Latitude', 'Boylam': 'Longitude', 'Batarya voltajı': 'Battery voltage', 'Gaz': 'Throttle', 'Eve uzaklık': 'Dist to home',

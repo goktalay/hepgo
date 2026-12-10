@@ -693,6 +693,187 @@ async def mp_relay_reset_ip(fid: int, request: Request, user=Depends(auth.curren
     return {**_mp_status(f, request), 'can_manage': True}
 
 
+# ---------- Canlı Uçuş › dron kartı › Lua script yönetimi (app/drone_scripts.py) ----------
+class ScriptEnableIn(BaseModel):
+    enabled: bool
+
+
+class ScriptUploadIn(BaseModel):
+    name: str
+    data_b64: str
+
+
+def _script_target(f, sysid, need_ftp=False):
+    """Uçuşun köprüsü (sanal dronda SITL) + hedef sysid: istekteki (kartın sysid'i) → uçuşa atanmış → köprüdeki tek dron."""
+    from .. import drone_scripts
+    b = drone_hub._bridge_or_sim(f['bridge_id']) if f['bridge_id'] else None
+    if b is None:
+        raise HTTPException(409, 'Sanal dron çalışmıyor' if f['protocol'] == 'sanal' else 'Köprü bağlı değil')
+    sid = sysid or f['sysid'] or (next(iter(b.drones)) if len(b.drones) == 1 else None)
+    if sid is None or int(sid) not in b.drones:
+        raise HTTPException(409, 'Dron henüz görünmüyor (telemetri bekleniyor)')
+    if need_ftp and not drone_scripts.supported(b):
+        raise HTTPException(409, 'Köprü dosya aktarımını desteklemiyor: ' + drone_mprelay.update_hint())
+    return b, int(sid)
+
+
+def _script_state(f, b, sid, user):
+    from .. import drone_scripts
+    d = b.drones[sid].d
+    sim = int(b.id) < 0
+    return {'flight_id': f['id'], 'sysid': sid, 'sim': sim, 'enabled': d.get('scr'), 'armed': bool(d.get('armed')), 'dir': drone_scripts.script_dir(b),
+            'ftp': drone_scripts.supported(b), 'param': sim or 'param' in (b.caps or []), 'reboot': 'reboot' in (b.caps or []),
+            'job': drone_scripts.job_info(b.id, sid), 'can_manage': drone_mprelay.can_manage(user) and f['task_status'] in drone_mprelay.OPEN_TASK,
+            'max_kb': drone_scripts.MAX_BYTES // 1024}
+
+
+def _script_audit(user, f, action, detail):
+    with db.connect() as conn:
+        db.audit(conn, user['id'], action, 'field_flight', f['id'], f"{f['task_code']} · {f.get('drone_code') or ''} · {detail}".strip(' ·'))
+        conn.commit()
+
+
+def _script_write(f):
+    if f['task_status'] not in drone_mprelay.OPEN_TASK:
+        raise HTTPException(400, 'Görev açık değil (yalnız Başlangıç / Görevde)')
+
+
+async def _script_call(coro):
+    from .. import drone_scripts
+    try:
+        return await coro
+    except drone_scripts.FtpTimeout as e:
+        raise HTTPException(504, f'{e}. Bağlantı zayıf olabilir; yeniden deneyin.') from e
+    except drone_scripts.FtpError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@router.get('/flights/{fid}/scripts')
+async def scripts_status(fid: int, sysid: Optional[int] = None, files: int = 0, user=Depends(auth.current_user)):
+    """Durum (açık/kapalı, yükleme işi). files=1: drondaki script dosyaları da listelenir (MAVLink FTP; zayıf bağlantıda yavaş olabilir)."""
+    from .. import drone_scripts
+    f = await run_in_threadpool(_mp_flight, fid, user, False)
+    b, sid = _script_target(f, sysid)
+    st = b.drones[sid]
+    if st.d.get('scr') is None:
+        drone_hub._scr_sor(b, sid, st, zorla=True)
+    out = _script_state(f, b, sid, user)
+    if files:
+        if not out['ftp']:
+            raise HTTPException(409, 'Köprü dosya aktarımını desteklemiyor: ' + drone_mprelay.update_hint())
+        if out['job'] and out['job']['state'] == 'YUKLENIYOR':
+            raise HTTPException(409, 'Yükleme sürerken liste alınamaz')
+        out['list'] = await _script_call(drone_scripts.list_files(b, sid))
+    return out
+
+
+@router.post('/flights/{fid}/scripts/enable')
+async def scripts_enable(fid: int, body: ScriptEnableIn, sysid: Optional[int] = None, user=Depends(auth.current_user)):
+    f = await run_in_threadpool(_mp_flight, fid, user, True)
+    _script_write(f)
+    b, sid = _script_target(f, sysid)
+    sim = int(b.id) < 0
+    if not sim and 'param' not in (b.caps or []):
+        raise HTTPException(409, 'Köprü parametre yazmayı desteklemiyor')
+    r = await drone_hub._dispatch(b, sim, sid, 'param_set', {'name': 'SCR_ENABLE', 'value': 1.0 if body.enabled else 0.0})
+    if not r.get('ok'):
+        raise HTTPException(502, f"SCR_ENABLE yazılamadı: {r.get('error') or 'dron reddetti'}")
+    await drone_hub._wait_for(lambda: b.drones[sid].d.get('scr') is not None and bool(b.drones[sid].d.get('scr')) == body.enabled, 3.0)
+    drone_hub.console_line(b, sid, 'SCRIPT', f"Scriptler {'AÇILDI' if body.enabled else 'KAPATILDI'} (SCR_ENABLE = {1 if body.enabled else 0}) · "
+                           f"{user.get('full_name') or user.get('username')} — yeniden başlatınca geçerli olur", 'uyari')
+    await run_in_threadpool(_script_audit, user, f, 'Dron scriptlerini ' + ('açtı' if body.enabled else 'kapattı'), f'sysid {sid}')
+    return _script_state(f, b, sid, user)
+
+
+@router.post('/flights/{fid}/scripts/upload')
+async def scripts_upload(fid: int, body: ScriptUploadIn, sysid: Optional[int] = None, user=Depends(auth.current_user)):
+    import base64
+    import binascii
+    from .. import drone_scripts
+    f = await run_in_threadpool(_mp_flight, fid, user, True)
+    _script_write(f)
+    b, sid = _script_target(f, sysid, need_ftp=True)
+    if len(body.data_b64) > drone_scripts.MAX_BYTES * 2:
+        raise HTTPException(400, f'Dosya çok büyük (en çok {drone_scripts.MAX_BYTES // 1024} KB)')
+    try:
+        data = base64.b64decode(body.data_b64, validate=True)
+    except (binascii.Error, ValueError) as e:
+        raise HTTPException(400, 'Dosya içeriği okunamadı') from e
+    try:
+        drone_scripts.start_upload(b, sid, body.name.strip(), data, user)
+    except drone_scripts.FtpError as e:
+        raise HTTPException(400, str(e)) from e
+    await run_in_threadpool(_script_audit, user, f, 'Drona script yükledi', f'{body.name.strip()} ({len(data)} bayt) · sysid {sid}')
+    return _script_state(f, b, sid, user)
+
+
+@router.post('/flights/{fid}/scripts/upload/resume')
+async def scripts_upload_resume(fid: int, sysid: Optional[int] = None, user=Depends(auth.current_user)):
+    from .. import drone_scripts
+    f = await run_in_threadpool(_mp_flight, fid, user, True)
+    _script_write(f)
+    b, sid = _script_target(f, sysid, need_ftp=True)
+    try:
+        drone_scripts.resume_upload(b.id, sid)
+    except drone_scripts.FtpError as e:
+        raise HTTPException(400, str(e)) from e
+    return _script_state(f, b, sid, user)
+
+
+@router.delete('/flights/{fid}/scripts/upload')
+async def scripts_upload_cancel(fid: int, sysid: Optional[int] = None, user=Depends(auth.current_user)):
+    from .. import drone_scripts
+    f = await run_in_threadpool(_mp_flight, fid, user, True)
+    b, sid = _script_target(f, sysid)
+    drone_scripts.cancel_upload(b.id, sid)
+    return _script_state(f, b, sid, user)
+
+
+@router.delete('/flights/{fid}/scripts/files/{name}')
+async def scripts_delete(fid: int, name: str, sysid: Optional[int] = None, user=Depends(auth.current_user)):
+    from .. import drone_scripts
+    f = await run_in_threadpool(_mp_flight, fid, user, True)
+    _script_write(f)
+    b, sid = _script_target(f, sysid, need_ftp=True)
+    await _script_call(drone_scripts.remove_file(b, sid, name))
+    drone_hub.console_line(b, sid, 'SCRIPT', f"{name} silindi · {user.get('full_name') or user.get('username')}", 'uyari')
+    await run_in_threadpool(_script_audit, user, f, 'Drondan script sildi', f'{name} · sysid {sid}')
+    out = _script_state(f, b, sid, user)
+    out['list'] = await _script_call(drone_scripts.list_files(b, sid))
+    return out
+
+
+@router.post('/flights/{fid}/scripts/restart')
+async def scripts_restart(fid: int, sysid: Optional[int] = None, user=Depends(auth.current_user)):
+    """Scriptleri yeniden yükler (MAV_CMD_SCRIPTING dur + yeniden başlat): yeni yüklenen / silinen dosyalar için; SCR_ENABLE açık olmalı."""
+    from .. import drone_scripts
+    f = await run_in_threadpool(_mp_flight, fid, user, True)
+    _script_write(f)
+    b, sid = _script_target(f, sysid, need_ftp=True)
+    await _script_call(drone_scripts.restart_scripts(b, sid))
+    drone_hub.console_line(b, sid, 'SCRIPT', f"Scriptler yeniden başlatıldı · {user.get('full_name') or user.get('username')}", 'uyari')
+    return _script_state(f, b, sid, user)
+
+
+@router.post('/flights/{fid}/scripts/reboot')
+async def scripts_reboot(fid: int, sysid: Optional[int] = None, user=Depends(auth.current_user)):
+    """Uçuş kontrolcüsünü yeniden başlatır (SCR_ENABLE değişikliği için). ARM durumunda reddedilir."""
+    f = await run_in_threadpool(_mp_flight, fid, user, True)
+    _script_write(f)
+    b, sid = _script_target(f, sysid)
+    if b.drones[sid].d.get('armed'):
+        raise HTTPException(409, 'Dron ARM durumunda: yeniden başlatılamaz')
+    if 'reboot' not in (b.caps or []):
+        raise HTTPException(409, 'Köprü yeniden başlatmayı desteklemiyor')
+    r = await drone_hub._dispatch(b, int(b.id) < 0, sid, 'reboot', {})
+    if not r.get('ok'):
+        raise HTTPException(502, f"Yeniden başlatılamadı: {r.get('error') or 'dron reddetti'}")
+    b.drones[sid].d['scr'] = None   # açılışta yeniden sorulur
+    b.drones[sid].scr_tries = 0
+    await run_in_threadpool(_script_audit, user, f, 'Uçuş kontrolcüsünü yeniden başlattı (script)', f'sysid {sid}')
+    return _script_state(f, b, sid, user)
+
+
 # ---------- Masraf Yönetimi ----------
 
 @router.post('/tasks/{tid}/expenses')

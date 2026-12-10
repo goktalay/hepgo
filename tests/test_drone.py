@@ -303,7 +303,11 @@ def main():
                 assert s1['state']['ready'] and 'hazir' in s1['state']['ready'], s1['state'].get('ready')
                 # ping/pong
                 ws.send_text(json.dumps({'t': 'ping'}))
-                assert json.loads(ws.receive_text())['t'] == 'pong'
+                gelen = []   # ilk kalp atışında hub köprüye SCR_ENABLE sorgusu yollar (Lua script durumu; drone_scripts) → pong'dan önce gelebilir
+                while not gelen or gelen[-1]['t'] != 'pong':
+                    gelen.append(json.loads(ws.receive_text()))
+                    assert len(gelen) < 6, gelen
+                assert all(m['t'] == 'pong' or (m.get('name') == 'param_get' and m.get('params', {}).get('name') == 'SCR_ENABLE') for m in gelen), gelen
                 # komut: izleyici → sunucu → köprü → res → izleyici
                 live.send_text(json.dumps({'t': 'cmd', 'rid': 'r1', 'bridge_id': b['id'], 'sysid': 7, 'name': 'set_mode', 'params': {'mode': 'RTL'}}))
                 c1 = json.loads(ws.receive_text())

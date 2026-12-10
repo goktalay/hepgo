@@ -229,8 +229,9 @@
   // ---- komutlar ----
   function komut(g, ad, params, geri) {
     if (typeof cmdGonder !== "function") { geri(false, null, "komut kanalı yok"); return; }
-    var rid = cmdGonder(g, ad, params || {}, "hepgo_mission", { geri: geri });
+    var ek = { geri: geri }, rid = cmdGonder(g, ad, params || {}, "hepgo_mission", ek);
     if (!rid) geri(false, null, T("Komut yetkiniz yok (yalnız izleme)"));
+    return ek;   // çift hatta ek.kopru = işin gittiği köprü (hepgo_ws.js hatIsSec)
   }
   function oku(g, sonra) {
     var k = kayit(g);
@@ -238,12 +239,18 @@
     k.okunuyor = true; k.hata = null;
     var st0 = durum(g);
     k.dlBas = JSON.stringify(st0 ? st0.mis_dl : null);   // önceki okumadan kalan sayaç ilerleme sayılmaz
-    komut(g, "mission_download", {}, function (ok, sonuc, hata) {
+    k.dlKopru = null;
+    var ek = komut(g, "mission_download", {}, function (ok, sonuc, hata) {
       k.okunuyor = false;
       if (ok && sonuc && Array.isArray(sonuc.items)) { k.ogeler = sonuc.items; k.okundu = Date.now(); haritaCiz(g); }
       else k.hata = hata || "okunamadı";
       if (sonra) sonra();
     });
+    if (ek && ek.kopru != null) {   // çift hat: ilerleme, okumayı yapan hattın sayacından
+      k.dlKopru = ek.kopru;
+      var ds = window.hepgoHat.durumOf(ek.kopru, g);
+      k.dlBas = JSON.stringify(ds ? ds.mis_dl : null);
+    }
     if (sonra) sonra();
   }
 
@@ -294,7 +301,7 @@
 
     function ustCiz(st, k) {
       var imza = JSON.stringify([k.okunuyor, k.hata, k.ogeler ? k.ogeler.length : null, st ? st.mode : null, st ? !!st.armed : null, mesgul, yetki(), k.harita,
-        k.okunuyor && st ? st.mis_dl : null]);
+        k.okunuyor ? Date.now() >> 9 : null]);
       if (imza === ust.dataset.imza) return;
       ust.dataset.imza = imza;
       while (ust.firstChild) ust.removeChild(ust.firstChild);
@@ -307,7 +314,8 @@
       satir.appendChild(ob);
       ust.appendChild(satir);
       if (k.okunuyor) {
-        var dl = (st && Array.isArray(st.mis_dl) && JSON.stringify(st.mis_dl) !== k.dlBas) ? st.mis_dl : null, yuzde = (dl && dl[1] > 0) ? Math.round(100 * dl[0] / dl[1]) : 0;
+        var dst = (k.dlKopru != null && window.hepgoHat && window.hepgoHat.durumOf) ? (window.hepgoHat.durumOf(k.dlKopru, g) || st) : st;
+        var dl = (dst && Array.isArray(dst.mis_dl) && JSON.stringify(dst.mis_dl) !== k.dlBas) ? dst.mis_dl : null, yuzde = (dl && dl[1] > 0) ? Math.round(100 * dl[0] / dl[1]) : 0;
         var kutu = el("div", "hepgo-mis-okuma");
         kutu.appendChild(el("div", "hepgo-mis-not", T("Görev drondan okunuyor…") + (dl && dl[1] > 0 ? "  " + dl[0] + " / " + dl[1] : "")));
         var cubuk = el("div", "hepgo-mis-cubuk" + (dl && dl[1] > 0 ? "" : " belirsiz")), ic = el("i");

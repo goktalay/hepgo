@@ -88,6 +88,37 @@ class _Waiter:
         self.types, self.cond, self.q = set(types), cond, queue.Queue()
 
 
+_TEKRAR = {'metin': None, 'say': 0, 'an': 0.0}
+_TEKRAR_KILIT = threading.Lock()
+
+
+def _tekrar_yaz(metin, simdi=None, yaz=print):
+    """Arka arkaya gelen aynı satırı katlar: ilki hemen yazılır ("     1x  metin"); yinelenenler sayılır ve en çok 5 sn'de bir (ya da başka bir
+    satır gelince) tek satırda toplam sayıyla yazılır ("   412x  metin"). Baştaki sütun = o ana dek art arda kaç kez geldiği."""
+    simdi = time.time() if simdi is None else simdi
+    with _TEKRAR_KILIT:
+        t = _TEKRAR
+        if metin == t['metin'] and simdi - t['an'] < 60:
+            t['say'] += 1
+            if simdi - t['an'] < 5:
+                return
+        else:
+            if t['metin'] is not None and t['say'] > t.get('yazilan', 1):
+                yaz(f"{t['say']:>6}x  {t['metin']}")
+            t['metin'], t['say'] = metin, 1
+        t['an'], t['yazilan'] = simdi, t['say']
+        yaz(f"{t['say']:>6}x  {metin}")
+
+
+def _tekrar_bosalt(yaz=print):
+    """Bekleyen yineleme sayısını yazar (hat 'lost' olunca: son toplam görünsün)."""
+    with _TEKRAR_KILIT:
+        t = _TEKRAR
+        if t['metin'] is not None and t['say'] > t.get('yazilan', 1):
+            t['yazilan'] = t['say']
+            yaz(f"{t['say']:>6}x  {t['metin']}")
+
+
 class MavLink:
     """Drona yerel bağlantı. Okuyucu iş parçacığı her çerçeveyi on_bytes'a verir, bekleyen komutlara dağıtır."""
 
@@ -135,6 +166,16 @@ class MavLink:
         elif t == 'tcp':
             host, port = self.spec.get('host') or '127.0.0.1', int(self.spec.get('port') or 5760)
             self.m = mavutil.mavlink_connection(f'tcp:{host}:{port}', source_system=255, source_component=190)
+            # pymavlink karşı taraf TCP'yi kapatınca yalnız "EOF on TCP socket" yazıp boş döner: okuma döngüsü kesintisiz döner, aynı satır
+            # saniyede binlerce kez basılır ve kopma hiç algılanmaz. Burada hata fırlatılır (_read 3 denemede 'lost' der); yinelenen satır
+            # tek satırda, başındaki sayı sütunuyla yazılır.
+            def kapandi(ne):
+                def f():
+                    _tekrar_yaz(ne)
+                    raise ConnectionError(ne)
+                return f
+            self.m.handle_eof = kapandi('EOF on TCP socket')
+            self.m.handle_disconnect = kapandi('Connection reset or closed by peer on TCP socket')
         elif t == 'udp':
             host, port = (self.spec.get('host') or '0.0.0.0'), int(self.spec.get('port') or 14550)
             mode = 'udpin' if host in ('', '0.0.0.0', '127.0.0.1', 'localhost') else 'udpout'
@@ -222,6 +263,7 @@ class MavLink:
                 self.errors += 1
                 if self.errors >= 3 and self.running:
                     self.running = False
+                    _tekrar_bosalt()
                     self.on_state('lost', str(e)[:200])
                     return
                 time.sleep(0.3)

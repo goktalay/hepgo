@@ -432,6 +432,29 @@ def main():
         assert put({'bridge_id': b['id'], 'sysid': 7, 'link': {**sat, 'video_pm': 30}}).status_code == 400
         ok(put({'launch': 'RAMPA', 'bridge_id': b['id'], 'sysid': 7, 'link': {**sat, 'rate_pm': '10', 'video_pm': 2}}))
         assert ok(a.get(f"/api/field/tasks/{t['id']}"))['flights'][0]['link'] == {**sat, 'rate_pm': 10, 'video_pm': 2}
+        # --- çift haberleşme: ikinci hat (bridge2_id + link2) — aynı dron, başka köprü ---
+        with db.connect() as conn:
+            b2 = conn.execute("INSERT INTO drone_bridges (name, platform, active, created_at) VALUES ('GSM köprüsü', 'linux', 1, ?)", (db.now(),)).lastrowid
+            conn.commit()
+        ana = {'launch': 'RAMPA', 'bridge_id': b['id'], 'sysid': 7, 'link': {**sat, 'rate_pm': 10, 'video_pm': 2}}
+        gsm = {'type': 'udp', 'host': '0.0.0.0', 'port': 14551}
+        assert put({**ana, 'bridge2_id': b['id'], 'link2': gsm}).status_code == 400            # ikinci hat birinciyle aynı köprü olamaz
+        assert put({**ana, 'bridge2_id': 999999, 'link2': gsm}).status_code == 400              # köprü yok
+        assert put({**ana, 'bridge2_id': b2, 'link2': {'type': 'tcp', 'host': 'x'}}).status_code == 400   # port eksik
+        ok(put({**ana, 'bridge2_id': b2, 'link2': gsm}))
+        f2 = ok(a.get(f"/api/field/tasks/{t['id']}"))['flights'][0]
+        assert f2['bridge2_id'] == b2 and f2['bridge2_name'] == 'GSM köprüsü' and f2['link2'] == gsm and f2['bridge2_online'] is False, f2
+        ok(put(ana))                                                                             # ikinci hat gönderilmezse korunur
+        assert ok(a.get(f"/api/field/tasks/{t['id']}"))['flights'][0]['bridge2_id'] == b2
+        with db.connect() as conn:
+            rows = [dict(r) for r in conn.execute('SELECT bridge_id, bridge2_id, NULL AS sim_bridge_id FROM field_flights WHERE id = ?', (fid,))]
+        assert drone_hub._task_allowed(rows) == {b['id'], b2}, rows                              # görev ekranı iki köprüyü de görür
+        ok(put({**ana, 'bridge2_id': None, 'link2': None}))                                      # ikinci hattı kaldır
+        f2 = ok(a.get(f"/api/field/tasks/{t['id']}"))['flights'][0]
+        assert f2['bridge2_id'] is None and f2['link2'] is None, f2
+        with db.connect() as conn:
+            conn.execute('DELETE FROM drone_bridges WHERE id = ?', (b2,))
+            conn.commit()
         from app import drone_video
         with db.connect() as conn:   # video kısıtı: köprüyü kullanan açık görevdeki uçuşun video_pm'i (kamera bu köprüde)
             cid = conn.execute("INSERT INTO drone_cameras (name, bridge_id, kind, url, active, created_at) VALUES ('Uydu kam', ?, 'rtsp', 'rtsp://10.0.0.9/a', 1, ?)",

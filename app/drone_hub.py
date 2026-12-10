@@ -875,11 +875,12 @@ def task_live(conn, task_id):
     if not task:
         return None, []
     rows = db.rows(conn.execute(
-        '''SELECT f.id, f.order_id, f.drone_id, f.bridge_id, f.sysid, f.link, o.queue_no, o.code AS order_code, p.name AS product_name,
+        '''SELECT f.id, f.order_id, f.drone_id, f.bridge_id, f.sysid, f.link, f.bridge2_id, f.link2, b2.name AS bridge2_name, o.queue_no, o.code AS order_code, p.name AS product_name,
                   d.code AS drone_code, d.name AS drone_name, d.protocol AS drone_protocol, d.model AS drone_model, d.sim_type AS drone_sim_type, f.launch, b.name AS bridge_name
            FROM field_flights f
            LEFT JOIN orders o ON o.id = f.order_id LEFT JOIN products p ON p.id = o.product_id
            LEFT JOIN drone_drones d ON d.id = f.drone_id LEFT JOIN drone_bridges b ON b.id = f.bridge_id
+           LEFT JOIN drone_bridges b2 ON b2.id = f.bridge2_id
            WHERE f.task_id = ? ORDER BY o.queue_no, d.code, f.id''', (task_id,)))
     flights = []
     for r in rows:
@@ -889,6 +890,9 @@ def task_live(conn, task_id):
                         'name': r['product_name'] or r['drone_name'], 'protocol': protocol, 'sysid': r['sysid'],
                         'bridge_id': r['bridge_id'], 'bridge_name': r['bridge_name'], 'bridge_online': r['bridge_id'] in BRIDGES,
                         'drone_model': r['drone_model'], 'frame': flight_frame(protocol, r['drone_sim_type'], r['drone_model']), 'launch': r['launch'],
+                        # ikinci hat (çift haberleşme): aynı dron ikinci köprüden de gelir; Canlı Uçuş iyi olan hattı seçer (hepgo_ws.js hatSec)
+                        'bridge2_id': r['bridge2_id'], 'bridge2_name': r['bridge2_name'], 'bridge2_online': r['bridge2_id'] in BRIDGES,
+                        'link2': parse_link(r['link2']),
                         'link': parse_link(r['link']), 'sim_bridge_id': -r['drone_id'] if protocol == 'sanal' and r['drone_id'] else None})
     return task, flights
 
@@ -950,6 +954,8 @@ def _task_allowed(flights):
     for f in flights:
         if f['bridge_id'] is not None:
             out.add(int(f['bridge_id']))
+        if f.get('bridge2_id') is not None:
+            out.add(int(f['bridge2_id']))
         if f['sim_bridge_id'] is not None:
             out.add(int(f['sim_bridge_id']))
     return out

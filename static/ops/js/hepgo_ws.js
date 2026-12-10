@@ -174,6 +174,13 @@ function cakismaOfseti(bridgeId){
 function gorunenSysid(bridgeId, sysid){
   const uid = hwUid(bridgeId, sysid);
   if (GORUNEN[uid] !== undefined) return GORUNEN[uid];
+  // Çift hat (uçuşta iki köprü, ör. GSM + RFD900): aynı dron iki köprüden gelir → TEK kart; KOPRU_OF etkin hatta kalır (hatSec)
+  const cf = ucusBul(bridgeId, sysid);
+  if (cf && hwVar(cf.bridge2_id)){
+    const diger = Number(bridgeId) === Number(cf.bridge_id) ? cf.bridge2_id : cf.bridge_id;
+    const du = hwUid(diger, sysid);
+    if (GORUNEN[du] !== undefined){ GORUNEN[uid] = GORUNEN[du]; return GORUNEN[uid]; }
+  }
   let g = Number(sysid);
   const sahip = KOPRU_OF[g];
   if (sahip && String(sahip.bridge_id) !== String(bridgeId)){
@@ -217,24 +224,106 @@ function ucuslariAyarla(liste){
 function ucusBul(bridgeId, sysid){
   const bid = Number(bridgeId), sid = Number(sysid);
   if (bid < 0) return FLIGHTS.find(f => Number(f.sim_bridge_id) === bid) || null;
-  const tam = FLIGHTS.find(f => hwVar(f.bridge_id) && Number(f.bridge_id) === bid && hwVar(f.sysid) && Number(f.sysid) === sid);
+  const tam = FLIGHTS.find(f => ucusKopruleri(f).indexOf(bid) >= 0 && hwVar(f.sysid) && Number(f.sysid) === sid);
   if (tam) return tam;
-  const adaylar = FLIGHTS.filter(f => hwVar(f.bridge_id) && Number(f.bridge_id) === bid && !hwVar(f.sysid));
+  const adaylar = FLIGHTS.filter(f => ucusKopruleri(f).indexOf(bid) >= 0 && !hwVar(f.sysid));
   const kopruDronSayisi = Object.keys(DURUM).filter(u => u.indexOf(String(bid) + ":") === 0).length;
   return (adaylar.length === 1 && kopruDronSayisi <= 1) ? adaylar[0] : null;
 }
+// Uçuşun hatları: birinci (bridge_id + link) ve varsa ikinci (bridge2_id + link2). Çift haberleşme: aynı dron iki köprüden izlenir.
+function ucusHatlari(f){
+  const out = [];
+  if (hwVar(f.bridge_id)) out.push({no: 1, bridge_id: Number(f.bridge_id), link: f.link || null, ad: f.bridge_name});
+  if (hwVar(f.bridge2_id)) out.push({no: 2, bridge_id: Number(f.bridge2_id), link: f.link2 || null, ad: f.bridge2_name});
+  return out;
+}
+function ucusKopruleri(f){ return ucusHatlari(f).map(h => h.bridge_id); }
+function kopruAdi(bid, yedek){ const k = KOPRULER[String(bid)]; return yedek || (k && k.name) || ("Köprü " + bid); }
+function kopruOnline(bid, yedek){ const k = KOPRULER[String(bid)]; return k ? !!k.online : !!yedek; }
+
+// ---------------- Çift hat: hat seçimi (yük dengeleme / yedekleme) ----------------
+// Her hattın kalitesi: kalp atışı yaşı + drondan gelen paket/sn (state.pkt farkı). Etkin hat KOPRU_OF[g]'ye yazılır: kart, komutlar,
+// parametre / görev / script işlemleri hep etkin hattan gider. Kural: etkin hat 3 sn'dir sessizse ve öteki canlıysa HEMEN geçilir;
+// ikisi de canlıyken öteki 5 sn boyunca belirgin biçimde daha çok paket getiriyorsa ona geçilir (gidip gelmeyi önleyen eşik).
+// Elle seçim (hepgoHat.sec) canlı olduğu sürece korunur; düşerse öteki hatta geçilir, geri gelince elle seçilene dönülür.
+const HAT = {};        // uçuş id → {uid, ustun: ms | null, elle: bridge_id | null}
+const HAT_HIZ = {};    // uid → {pkt, an, hiz}
+function hatHizOrnekle(simdi){
+  for (const uid of Object.keys(DURUM)){
+    const p = Number((DURUM[uid].state || {}).pkt), h = HAT_HIZ[uid] || (HAT_HIZ[uid] = {pkt: null, an: simdi, hiz: 0});
+    if (simdi - h.an < 1000) continue;
+    h.hiz = (isFinite(p) && h.pkt !== null && p >= h.pkt) ? (p - h.pkt) * 1000 / (simdi - h.an) : 0;
+    if (isFinite(p)) h.pkt = p;
+    h.an = simdi;
+  }
+  for (const uid of Object.keys(HAT_HIZ)) if (!DURUM[uid] && simdi - HAT_HIZ[uid].an > 3000) HAT_HIZ[uid].hiz = 0;
+}
+function hatCanli(uid){ const k = DURUM[uid]; if (!k) return false; const y = hbYasSn(k); return y !== null && y < 3; }
+function hatSec(f, uidler, simdi){
+  const h = HAT[f.id] || (HAT[f.id] = {uid: null, ustun: null, elle: null});
+  const canli = uidler.filter(hatCanli);
+  let sec = (h.uid && uidler.indexOf(h.uid) >= 0) ? h.uid : null;
+  const elle = hwVar(h.elle) ? uidler.find(u => DURUM[u] && DURUM[u].bridge_id === Number(h.elle)) : null;
+  if (elle && hatCanli(elle)) sec = elle;
+  else if (!sec || !hatCanli(sec)){
+    const iyi = canli.slice().sort((a, b) => ((HAT_HIZ[b] || {}).hiz || 0) - ((HAT_HIZ[a] || {}).hiz || 0))[0];
+    sec = iyi || sec || uidler[0];
+    h.ustun = null;
+  } else {
+    const oteki = canli.find(u => u !== sec), hs = (HAT_HIZ[sec] || {}).hiz || 0, ho = oteki ? ((HAT_HIZ[oteki] || {}).hiz || 0) : 0;
+    if (oteki && ho > hs * 1.5 + 2){
+      if (!h.ustun) h.ustun = simdi;
+      else if (simdi - h.ustun > 5000){ sec = oteki; h.ustun = null; }
+    } else h.ustun = null;
+  }
+  if (sec !== h.uid){
+    const once = h.uid;
+    h.uid = sec;
+    if (once && DURUM[sec]){
+      const g = DURUM[sec].gorunen;
+      const metin = hwT("D" + g + " haberleşme hattı değişti: " + kopruAdi((once.split(":")[0])) + " → " + kopruAdi(DURUM[sec].bridge_id),
+                        "D" + g + " link switched: " + kopruAdi((once.split(":")[0])) + " → " + kopruAdi(DURUM[sec].bridge_id));
+      hwToast(metin, "uyari", "KÖPRÜ");
+      hwKonsol("KÖPRÜ", metin, "uyari");
+    }
+  }
+  return sec;
+}
+// Kart / grafik için: görünen dronun hatları. Tek hatlı uçuşta null.
+window.hepgoHat = {
+  durum: function(g){
+    const k0 = KOPRU_OF[Number(g)];
+    let f = k0 ? ucusBul(k0.bridge_id, k0.sysid) : null;
+    if (!f && Number(g) >= 900) f = FLIGHTS.find(x => Number(x.id) === Number(g) - 900) || null;   // yer tutucu kart (telemetri yok)
+    if (!f) f = FLIGHTS.find(x => hwVar(x.bridge2_id) && hwVar(x.sysid) && Number(x.sysid) === Number(g) && !k0) || null;
+    if (!f || !hwVar(f.bridge2_id)) return null;
+    const h = HAT[f.id] || {};
+    return {ucus: f.id, elle: hwVar(h.elle) ? Number(h.elle) : null, hatlar: ucusHatlari(f).map(x => {
+      const uid = Object.keys(DURUM).find(u => DURUM[u].bridge_id === x.bridge_id && (ucusBul(x.bridge_id, DURUM[u].sysid) || {}).id === f.id) || null;
+      return {no: x.no, bridge_id: x.bridge_id, ad: kopruAdi(x.bridge_id, x.ad), online: kopruOnline(x.bridge_id), uid: uid,
+              pkt: uid ? Number((DURUM[uid].state || {}).pkt) : null, hiz: uid ? ((HAT_HIZ[uid] || {}).hiz || 0) : 0,
+              canli: uid ? hatCanli(uid) : false, aktif: !!uid && h.uid === uid};
+    })};
+  },
+  sec: function(g, bridgeId){   // bridgeId null → otomatik
+    const d = window.hepgoHat.durum(g);
+    if (!d) return;
+    (HAT[d.ucus] || (HAT[d.ucus] = {uid: null, ustun: null, elle: null})).elle = hwVar(bridgeId) ? Number(bridgeId) : null;
+  }
+};
+
 function ucusGrupId(f){ return "f" + f.id; }                       // seri.js bağlantı kaydı id'si (data-bag-govde / data-bag-grup)
 function ucusGrupBul(id){ const m = /^f(\d+)$/.exec(String(id)); return m ? (FLIGHTS.find(f => Number(f.id) === Number(m[1])) || null) : null; }
 function ucusEtiket(f){ return String(f.label || "") + (f.name ? (f.label ? " · " : "") + f.name : ""); }   // "KY-0007 · Caymaz C-1"
 function ucusKopruAdi(f){
   if (f.protocol === "sanal") return "Sanal · " + (f.label || f.name || "");
   if (!hwVar(f.bridge_id)) return hwT("Köprü seçilmedi", "No bridge selected");
-  const k = KOPRULER[String(f.bridge_id)];
-  return f.bridge_name || (k && k.name) || ("Köprü " + f.bridge_id);
+  return ucusHatlari(f).map(h => kopruAdi(h.bridge_id, h.ad)).join(" + ");
 }
 function ucusKopruOnline(f){
   const bid = (f.protocol === "sanal") ? f.sim_bridge_id : f.bridge_id;
   if (!hwVar(bid)) return false;
+  if (f.protocol !== "sanal" && hwVar(f.bridge2_id) && kopruOnline(f.bridge2_id, f.bridge2_online)) return true;   // çift hat: biri yeter
   const k = KOPRULER[String(bid)];
   if (k) return !!k.online;
   return (f.protocol === "sanal") ? false : !!f.bridge_online;   // hello gelmeden REST bilgisi
@@ -276,7 +365,7 @@ function linkOzet(f){   // köprü satırı alt metni (seri.js bagAltMetin: tur 
 // görev dışı köprülerin mesajları düşürülür (sunucu filtresi watch'tan önce gelen ilk hello'da devrede olmayabilir)
 function gorevKoprusuMu(bridgeId){
   const bid = Number(bridgeId);
-  return FLIGHTS.some(f => (hwVar(f.bridge_id) && Number(f.bridge_id) === bid) || (hwVar(f.sim_bridge_id) && Number(f.sim_bridge_id) === bid));
+  return FLIGHTS.some(f => ucusKopruleri(f).indexOf(bid) >= 0 || (hwVar(f.sim_bridge_id) && Number(f.sim_bridge_id) === bid));
 }
 function gorevBilgiAyarla(task){
   GOREV_BILGI = Object.assign({}, GOREV_BILGI || {}, task || {});
@@ -370,13 +459,26 @@ function dCevir(k){
 
 // ---------------- Telemetri birleştirici (200 ms) ----------------
 function telemetriPaketiUret(){
-  const dronlar = [], simdi = Date.now();
+  const dronlar = [], simdi = Date.now(), ciftler = {};
+  hatHizOrnekle(simdi);
   for (const uid of Object.keys(DURUM)){
     const k = DURUM[uid];
     const yas = hbYasSn(k);
     const sessiz = (yas === null) ? (simdi - k.alindi) / 1000 : yas;
     if (sessiz > 10){ delete DURUM[uid]; continue; }   // 10 sn'dir kalp atışı yok: listeden düş → dronSil
+    const cf = ucusBul(k.bridge_id, k.sysid);
+    if (cf && hwVar(cf.bridge2_id)){ (ciftler[cf.id] || (ciftler[cf.id] = {f: cf, uidler: []})).uidler.push(uid); continue; }
     dronlar.push(dCevir(k));
+  }
+  for (const id of Object.keys(ciftler)){   // çift hat: tek kart, etkin hattın verisi; komutlar da o hatta (KOPRU_OF)
+    const c = ciftler[id], uid = hatSec(c.f, c.uidler, simdi), k = DURUM[uid];
+    c.uidler.forEach(u => { DURUM[u].gorunen = k.gorunen; GORUNEN[u] = k.gorunen; });
+    KOPRU_OF[k.gorunen] = {bridge_id: k.bridge_id, sysid: k.sysid, uid: uid};
+    const d = dCevir(k);
+    d.uid = d.dron_uid = hwUid(c.f.bridge_id, k.sysid);   // hat değişince kart / iz / renk / envanter kimliği değişmesin: hep birinci hattınki
+    if (renkTablosu()[d.uid]) d.renk = renkTablosu()[d.uid];
+    d.kopru_adi = kopruAdi(k.bridge_id) + " ●" + ucusHatlari(c.f).filter(h => h.bridge_id !== k.bridge_id).map(h => " + " + kopruAdi(h.bridge_id, h.ad)).join("");
+    dronlar.push(d);
   }
   // Telemetrisi henüz gelmeyen görev uçakları da solda (katlı) kart olarak görünür: Bağlan düğmesi kartın başlığındadır.
   // Yer tutucu sysid: uçuşun sysid'si (boşsa / başka dronda kullanılıyorsa 900 + uçuş id).
@@ -706,8 +808,9 @@ function resIsle(m){
   clearTimeout(b.timer);
   delete BEKLEYEN[m.rid];
   const ok = !!m.ok, hata = m.error || "";
+  if (HAT_IS[m.rid]){ HAT_IS[m.rid].bitti = Date.now(); HAT_IS[m.rid].ok = ok; }
   if (b.ekler && typeof b.ekler.geri === "function") try { b.ekler.geri(ok, m.result, hata); } catch (e) {}   // HEPGO eklentileri (hepgo_mission.js): yanıt geri çağrısı
-  const kim = (b.ekler && b.ekler.etiket) ? b.ekler.etiket : ("D" + b.sysid);   // link_open/link_close: dron henüz yok, uçuş etiketi
+  const kim = ((b.ekler && b.ekler.etiket) ? b.ekler.etiket : ("D" + b.sysid)) + (b.ekler && b.ekler.hat ? " [" + hwT("hat ", "link ") + b.ekler.hat + "]" : "");   // link_open/link_close: dron henüz yok, uçuş etiketi
   if (b.tip !== "arm_check"){
     if (ok){
       if (!window.HEPGO_OZ.konsol_sunucu) yerelKonsolSatir(b.sysid, {ts: Date.now() / 1000, etiket: "KOMUT", metin: b.name + ": " + hwT("kabul edildi", "accepted"), sev: "basari"});
@@ -799,7 +902,7 @@ function resIsle(m){
     case "link_open":   // Bağlantı Yöneticisi "Bağlan": köprü link'i açtı → telemetri gelince durum 'bagli' olur
       if (b.ekler && hwVar(b.ekler.flight_id)){
         if (ok){ LINK_DURUM[b.ekler.flight_id] = "acik"; LINK_ZAMAN[b.ekler.flight_id] = Date.now(); }
-        else { delete LINK_DURUM[b.ekler.flight_id]; delete LINK_ZAMAN[b.ekler.flight_id]; }
+        else if (LINK_DURUM[b.ekler.flight_id] !== "acik"){ delete LINK_DURUM[b.ekler.flight_id]; delete LINK_ZAMAN[b.ekler.flight_id]; }   // çift hat: öteki hat açıldıysa durum korunur
         baglantiListesiYayinla();
       }
       if (ok) hwToast(kim + ": " + hwT("bağlantı köprüde açıldı", "link opened on the bridge"), "basari", "KÖPRÜ");
@@ -897,10 +1000,57 @@ function wsBaglan(){
 }
 
 // ---------------- Komut gönderimi (tarayıcı → sunucu → köprü) ----------------
+// Çift hat iş dağıtımı: uzun işlemler (görev okuma / yükleme, parametre listesi, log listesi) sürerken yeni komut BOŞTAKİ canlı hattan
+// gider (ör. 1. hat görevi okurken parametreler 2. hattan çekilir). Görev komutları (başlat / duraklat / adım seç …) görevi YÜKLEYEN hatta
+// kalır: köprü, yüklemede eklediği sıra kaydırmasını kendi belleğinde tutar. Elle hat sabitlenmişse dağıtım yapılmaz.
+// HAT_IS: rid → {g, ucus, bridge_id, no, name, agir, bas, bitti} (grafikteki 1 / 2 etiketleri; hepgoHat.isler).
+const HAT_AGIR = {mission_download: 1, mission_upload: 1, param_list: 1, log_list: 1};
+const HAT_IS = {}, HAT_GOREV = {};
+function hatMesgul(bridgeId){
+  for (const rid of Object.keys(HAT_IS)){ const i = HAT_IS[rid]; if (i.agir && !i.bitti && i.bridge_id === Number(bridgeId)) return true; }
+  return false;
+}
+function hatIsSec(g, name){
+  const d = window.hepgoHat.durum(g);
+  if (!d || name === "arm_check" || name === "link_open" || name === "link_close") return null;
+  const canli = d.hatlar.filter(h => h.canli && h.uid);
+  if (!canli.length) return null;
+  let sec = null;
+  if (/^mission_/.test(name) && name !== "mission_download" && name !== "mission_upload" && hwVar(HAT_GOREV[d.ucus])) sec = canli.find(h => h.bridge_id === HAT_GOREV[d.ucus]) || null;
+  if (!sec && d.elle !== null) sec = canli.find(h => h.bridge_id === d.elle) || null;
+  if (!sec){
+    const aktif = canli.find(h => h.aktif), bos = canli.filter(h => !hatMesgul(h.bridge_id));
+    sec = (aktif && bos.indexOf(aktif) >= 0) ? aktif : (bos[0] || aktif || canli[0]);
+  }
+  return {ucus: d.ucus, no: sec.no, bridge_id: sec.bridge_id, sysid: DURUM[sec.uid].sysid};
+}
+window.hepgoHat.isler = function(g){   // süren işler + son 4 sn'de bitenler (en yeni en sonda)
+  const simdi = Date.now(), out = [];
+  for (const rid of Object.keys(HAT_IS)){
+    const i = HAT_IS[rid];
+    if (i.bitti && simdi - i.bitti > 4000){ delete HAT_IS[rid]; continue; }
+    if (!i.bitti && simdi - i.bas > 70000){ delete HAT_IS[rid]; continue; }   // yanıtı hiç gelmeyen
+    if (i.g === Number(g)) out.push({no: i.no, bridge_id: i.bridge_id, name: i.name, agir: i.agir, surer: !i.bitti, ok: i.ok});
+  }
+  return out.slice(-5);
+};
+window.hepgoHat.durumOf = function(bridgeId, g){   // belirli hattın ham durumu (ör. görev okuma ilerlemesi okuyan hatta sayılır)
+  for (const uid of Object.keys(DURUM)) if (DURUM[uid].bridge_id === Number(bridgeId) && DURUM[uid].gorunen === Number(g)) return DURUM[uid].state;
+  return null;
+};
 function cmdGonder(g, name, params, tip, ekler){
-  const hedef = KOPRU_OF[g];
+  let hedef = KOPRU_OF[g];
   if (!hedef){ hwToast(hwT("D" + g + " için köprü bulunamadı", "No bridge for D" + g), "hata", "KOMUT"); return null; }
-  return cmdKopruye(hedef.bridge_id, hedef.sysid, g, name, params, tip, ekler);
+  const sec = hatIsSec(g, name);
+  if (sec) hedef = sec;
+  ekler = ekler || {};
+  if (sec){ ekler.kopru = sec.bridge_id; ekler.hat = sec.no; }
+  const rid = cmdKopruye(hedef.bridge_id, hedef.sysid, g, name, params, tip, ekler);
+  if (rid && sec){
+    HAT_IS[rid] = {g: Number(g), ucus: sec.ucus, bridge_id: sec.bridge_id, no: sec.no, name: name, agir: !!HAT_AGIR[name], bas: Date.now(), bitti: null};
+    if (name === "mission_upload") HAT_GOREV[sec.ucus] = sec.bridge_id;
+  }
+  return rid;
 }
 function cmdKopruye(bridgeId, sysid, g, name, params, tip, ekler){
   if (IZLE) return null;   // izleme linki: komut yok (sunucu kanalı da tek yönlüdür)
@@ -1355,23 +1505,33 @@ var CEVIR = {
   baglanti_baslat: (m) => {
     const f = ucusGrupBul(m.id);
     if (!f || f.protocol === "sanal") return;
-    if (!ucusKopruOnline(f)){ hwToast(hwT("Köprü çevrimdışı: ", "Bridge offline: ") + ucusKopruAdi(f), "uyari", "KÖPRÜ"); return; }
-    if (!f.link || !f.link.type){
+    const hatlar = ucusHatlari(f);
+    if (!hatlar.some(h => kopruOnline(h.bridge_id, h.no === 1 ? f.bridge_online : f.bridge2_online))){ hwToast(hwT("Köprü çevrimdışı: ", "Bridge offline: ") + ucusKopruAdi(f), "uyari", "KÖPRÜ"); return; }
+    if (!hatlar.some(h => h.link && h.link.type)){
       hwToast(hwT("Uçuşun bağlantısı seçilmemiş; görev › Uçuş Yönetimi › Düzenle › Bağlantı", "No link selected for this flight; task › Flight Management › Edit › Link"), "uyari", "KÖPRÜ");
       return;
     }
-    // Uydu veri kısıtı seçili ama köprü eski (veri_kisiti yeteneği yok): köprü kısıtı bilmez, SINIRSIZ akış başlatırdı → bağlanma
-    const kb = KOPRULER[String(f.bridge_id)];
-    if (f.link.rate_pm && kb && !(kb.caps || []).includes("veri_kisiti")){
-      hwToast(hwT("Bu uçuşta uydu veri kısıtı seçili ama köprü eski sürüm; kısıt uygulanamaz. Köprüyü güncelleyin (Linux/Jetson 1.1.7+): ", "Satellite data limit is set but the bridge is outdated and cannot apply it. Update the bridge (Linux/Jetson 1.1.7+): ") + ucusKopruAdi(f), "uyari", "KÖPRÜ");
-      return;
-    }
-    const params = {type: f.link.type};
-    ["host", "port", "serial", "baud", "rate_pm"].forEach(k => { if (hwVar(f.link[k]) && f.link[k] !== "") params[k] = f.link[k]; });   // rate_pm: uydu veri kısıtı (köprü 1.1.7+)
-    if (hwVar(f.sysid)) params.sysid = Number(f.sysid);
     const sysid = hwVar(f.sysid) ? Number(f.sysid) : 1;
-    const rid = cmdKopruye(f.bridge_id, sysid, sysid, "link_open", params, "link_open", {flight_id: f.id, etiket: ucusEtiket(f)});
-    if (rid){ LINK_DURUM[f.id] = "aciliyor"; baglantiListesiYayinla(); }
+    let gitti = 0;
+    for (const h of hatlar){   // çift hat: her köprü kendi bağlantısını açar
+      const ad = kopruAdi(h.bridge_id, h.ad);
+      if (!h.link || !h.link.type) continue;
+      if (!kopruOnline(h.bridge_id, h.no === 1 ? f.bridge_online : f.bridge2_online)){
+        if (hatlar.length > 1) hwToast(hwT("Köprü çevrimdışı, bu hat açılmadı: ", "Bridge offline, this link was not opened: ") + ad, "uyari", "KÖPRÜ");
+        continue;
+      }
+      // Uydu veri kısıtı seçili ama köprü eski (veri_kisiti yeteneği yok): köprü kısıtı bilmez, SINIRSIZ akış başlatırdı → bağlanma
+      const kb = KOPRULER[String(h.bridge_id)];
+      if (h.link.rate_pm && kb && !(kb.caps || []).includes("veri_kisiti")){
+        hwToast(hwT("Bu uçuşta uydu veri kısıtı seçili ama köprü eski sürüm; kısıt uygulanamaz. Köprüyü güncelleyin (Linux/Jetson 1.1.7+): ", "Satellite data limit is set but the bridge is outdated and cannot apply it. Update the bridge (Linux/Jetson 1.1.7+): ") + ad, "uyari", "KÖPRÜ");
+        continue;
+      }
+      const params = {type: h.link.type};
+      ["host", "port", "serial", "baud", "rate_pm"].forEach(k => { if (hwVar(h.link[k]) && h.link[k] !== "") params[k] = h.link[k]; });   // rate_pm: uydu veri kısıtı (köprü 1.1.7+)
+      if (hwVar(f.sysid)) params.sysid = Number(f.sysid);
+      if (cmdKopruye(h.bridge_id, sysid, sysid, "link_open", params, "link_open", {flight_id: f.id, etiket: ucusEtiket(f) + (hatlar.length > 1 ? " · " + ad : "")})) gitti++;
+    }
+    if (gitti){ LINK_DURUM[f.id] = "aciliyor"; baglantiListesiYayinla(); }
   },
   // Stop = "Kes": link_close (köprü oturumu kapanmaz, köprü bağlı kalır)
   baglanti_durdur: (m) => {
@@ -1379,7 +1539,8 @@ var CEVIR = {
     if (!f || f.protocol === "sanal") return;
     const sysid = hwVar(f.sysid) ? Number(f.sysid) : 1;
     const gonder = () => {
-      const rid = cmdKopruye(f.bridge_id, sysid, sysid, "link_close", {}, "link_close", {flight_id: f.id, etiket: ucusEtiket(f)});
+      let rid = null;
+      for (const h of ucusHatlari(f)) if (kopruOnline(h.bridge_id)) rid = cmdKopruye(h.bridge_id, sysid, sysid, "link_close", {}, "link_close", {flight_id: f.id, etiket: ucusEtiket(f)}) || rid;
       if (rid){ delete LINK_DURUM[f.id]; delete LINK_ZAMAN[f.id]; baglantiListesiYayinla(); }
     };
     const soru = hwT(ucusEtiket(f) + " bağlantısı köprüde kapatılsın mı? Telemetri kesilir.", "Close the " + ucusEtiket(f) + " link on the bridge? Telemetry will stop.");

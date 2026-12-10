@@ -441,7 +441,11 @@ async function renderTask(view, id, ctx) {
       h('b', null, f.bridge_name || tr('Köprü #{id}', { id: f.bridge_id })), f.link?.type ? ` · ${linkText(f.link)}` : null,
       h('div', { class: 'small muted', style: { marginTop: '3px' } },
         h('span', { class: `badge ${f.bridge_online ? 'green' : 'gray'}` }, f.bridge_online ? 'Çevrimiçi' : 'Çevrimdışı'),
-        f.sysid ? ` sysid ${f.sysid}` : null, f.link?.type ? null : ' · bağlantı ayarı yok'));
+        f.sysid ? ` sysid ${f.sysid}` : null, f.link?.type ? null : ' · bağlantı ayarı yok'),
+      // İkinci hat (çift haberleşme, ör. GSM + RFD900)
+      f.bridge2_id ? h('div', { class: 'small', style: { marginTop: '4px' }, title: f.link2?.host ? `${f.link2.host}:${f.link2.port}` : '' },
+        h('span', { class: 'muted' }, '2. hat: '), h('b', null, f.bridge2_name || tr('Köprü #{id}', { id: f.bridge2_id })), f.link2?.type ? ` · ${linkText(f.link2)}` : null, ' ',
+        h('span', { class: `badge ${f.bridge2_online ? 'green' : 'gray'}` }, f.bridge2_online ? 'Çevrimiçi' : 'Çevrimdışı')) : null);
   }
 
   // Uçuşu görevden kaldır (DELETE): sipariş sahada montaja geçmişse geri alınmaz, yalnız uçuş kaydı silinir
@@ -668,7 +672,33 @@ async function renderTask(view, id, ctx) {
     if (!can) typeSeg.querySelectorAll('button').forEach(b => { b.disabled = true; });
     const sysidField = () => field('MAVLink sysid', sysidIn, virtual ? 'Simülatörün dron kimliği (varsayılan 1).' : 'Aynı köprüde birden fazla dron varsa ayırt eder (1–255). Boş bırakılırsa köprünün ilk dronu.');
     const linkDetail = h('div', { class: 'flight-link' }, field('Bağlantı türü', typeSeg), linkFields, pkgBox, sysidField());
-    const drawLink = () => { linkDetail.hidden = !bridgeId; if (bridgeId) drawLinkFields(); };
+    // --- İkinci hat (isteğe bağlı): aynı drona ikinci köprü (ör. biri GSM, öteki RFD900). Canlı Uçuş iki hattı birlikte izler,
+    // iyi olan hattı kendisi seçer; biri kesilince ötekine geçer. sysid ortaktır.
+    let bridge2Id = f.bridge2_id || null;
+    let link2Type = f.link2?.type || '';
+    const bridge2Sel = h('select', { class: 'input', disabled: !can }, h('option', { value: '' }, 'İkinci hat yok'));
+    const host2In = h('input', { class: 'input mono', value: f.link2?.host || '', placeholder: '192.168.4.1', disabled: !can });
+    const port2In = h('input', { class: 'input mono', type: 'number', min: '1', max: '65535', value: f.link2?.port ?? '', disabled: !can });
+    const serial2In = h('input', { class: 'input mono', value: f.link2?.serial || '', placeholder: '/dev/ttyUSB0 ya da COM3', disabled: !can });
+    const baud2Sel = h('select', { class: 'input', disabled: !can }, BAUDS.map(b => h('option', { value: b, selected: b === Number(f.link2?.baud || 57600) }, String(b))));
+    const link2Fields = h('div');
+    const drawLink2Fields = () => clear(link2Fields,
+      link2Type === 'serial' ? h('div', { class: 'row' }, field('Seri port', serial2In), field('Baud', baud2Sel))
+        : link2Type ? h('div', { class: 'row' }, field('Sunucu / IP', host2In), field('Port', port2In))
+          : h('div', { class: 'small muted', style: { marginBottom: '12px' } }, 'İkinci hattın bağlantı türünü seçin.'));
+    const type2Seg = segmented(LINK_TYPES, link2Type, v => {
+      link2Type = v;
+      if (!port2In.value && LINK_DEFAULT_PORT[v]) port2In.value = LINK_DEFAULT_PORT[v];
+      drawLink2Fields();
+    });
+    if (!can) type2Seg.querySelectorAll('button').forEach(b => { b.disabled = true; });
+    const link2Detail = h('div', null, field('Bağlantı türü (2. hat)', type2Seg), link2Fields);
+    const link2Box = h('div', { class: 'flight-link', style: { marginTop: '12px', paddingTop: '12px', borderTop: '1px dashed var(--line, #d5dbe3)' } },
+      field('İkinci hat — köprü (isteğe bağlı)', bridge2Sel, 'Aynı drona ikinci haberleşme (ör. biri GSM, öteki RFD900). Canlı Uçuş iki hattı birlikte izler, iyi olanı kullanır; biri kesilince ötekine geçer.'),
+      link2Detail);
+    const drawLink2 = () => { link2Box.hidden = !bridgeId; link2Detail.hidden = !bridge2Id; if (bridge2Id) drawLink2Fields(); };
+    bridge2Sel.addEventListener('change', () => { bridge2Id = bridge2Sel.value ? Number(bridge2Sel.value) : null; drawLink2(); });
+    const drawLink = () => { linkDetail.hidden = !bridgeId; if (bridgeId) drawLinkFields(); drawLink2(); };
     const linkBody = h('div', null, h('div', { class: 'small muted' }, 'Köprüler yükleniyor…'));
     const linkFold = fold('Bağlantı', linkBody, { badge: virtual ? 'Sanal' : bridgeId ? `${f.bridge_name || tr('Köprü #{id}', { id: bridgeId })}${f.link?.type ? ` · ${linkText(f.link)}` : ''}` : 'Seçilmedi' });
     bridgeSel.addEventListener('change', () => {
@@ -690,7 +720,11 @@ async function renderTask(view, id, ctx) {
           `${b.name} · ${b.online ? 'çevrimiçi' : 'çevrimdışı'}${b.missing ? ' · listede yok' : ''}`)));
         clear(linkBody, field('Dron köprüsü', bridgeSel, bridges.length
           ? 'Pilot cihazındaki köprü yazılımı (Dron Yönetimi › Dron Köprüleri). Köprü seçilince bağlantı türü ve erişim ayarları açılır.'
-          : 'Kayıtlı köprü yok; Dron Yönetimi › Dron Köprüleri\'nden ekleyin.'), linkDetail);
+          : 'Kayıtlı köprü yok; Dron Yönetimi › Dron Köprüleri\'nden ekleyin.'), linkDetail, link2Box);
+        const bridges2 = [...list];
+        if (bridge2Id && !bridges2.some(b => b.id === bridge2Id)) bridges2.push({ id: bridge2Id, name: f.bridge2_name || tr('Köprü #{id}', { id: bridge2Id }), online: !!f.bridge2_online, missing: true });
+        bridge2Sel.append(...bridges2.map(b => h('option', { value: b.id, selected: b.id === bridge2Id },
+          `${b.name} · ${b.online ? 'çevrimiçi' : 'çevrimdışı'}${b.missing ? ' · listede yok' : ''}`)));
         drawLink();
       }).catch(err => {
         bridgesFailed = true;
@@ -702,6 +736,19 @@ async function renderTask(view, id, ctx) {
     }
     // PUT body'ye eklenecek bağlantı alanları; istemci doğrulaması (hata varsa Bağlantı paneli açılır)
     const pkgPart = () => (pkgSel.value ? { package_id: Number(pkgSel.value), sat_line: satLine } : {});
+    const link2Payload = fail => {
+      if (!bridgeId || !bridge2Id) return { bridge2_id: null, link2: null };
+      if (bridge2Id === bridgeId) fail('İkinci hat birinci hatla aynı köprü olamaz');
+      if (!link2Type) fail('İkinci hattın bağlantı türünü seçin (Seri / TCP / UDP)');
+      if (link2Type === 'serial') {
+        if (!serial2In.value.trim()) fail('İkinci hat için seri port girin');
+        return { bridge2_id: bridge2Id, link2: { type: 'serial', serial: serial2In.value.trim(), baud: Number(baud2Sel.value) } };
+      }
+      const port2 = Number(port2In.value);
+      if (!host2In.value.trim()) fail('İkinci hat için sunucu adresi / IP girin');
+      if (!Number.isInteger(port2) || port2 < 1 || port2 > 65535) fail('İkinci hat portu 1–65535 arası olmalı');
+      return { bridge2_id: bridge2Id, link2: { type: link2Type, host: host2In.value.trim(), port: port2 } };
+    };
     const linkPayload = () => {
       if (bridgesFailed) return {};
       const fail = msg => { linkFold.toggle(true); throw new Error(msg); };
@@ -713,13 +760,13 @@ async function renderTask(view, id, ctx) {
       if (linkType === 'serial') {
         if (!serialIn.value.trim()) fail('Seri port girin (ör. /dev/ttyUSB0 ya da COM3)');
         if (pkgSel.value && satLine === 'dron_kopru') fail('Dron ↔ köprü uydu hattı yalnız TCP / UDP bağlantıda olabilir');
-        return { bridge_id: bridgeId, sysid, link: { type: 'serial', serial: serialIn.value.trim(), baud: Number(baudSel.value), ...pkgPart() } };
+        return { bridge_id: bridgeId, sysid, link: { type: 'serial', serial: serialIn.value.trim(), baud: Number(baudSel.value), ...pkgPart() }, ...link2Payload(fail) };
       }
       const port = Number(portIn.value);
       if (!hostIn.value.trim()) fail('Sunucu adresi / IP girin');
       if (!Number.isInteger(port) || port < 1 || port > 65535) fail('Port 1–65535 arası olmalı');
       const rate = Number(rateSel.value), video = Number(videoSel.value);
-      return { bridge_id: bridgeId, sysid, link: { type: linkType, host: hostIn.value.trim(), port, ...(rate ? { rate_pm: rate } : {}), ...(video ? { video_pm: video } : {}), ...pkgPart() } };
+      return { bridge_id: bridgeId, sysid, link: { type: linkType, host: hostIn.value.trim(), port, ...(rate ? { rate_pm: rate } : {}), ...(video ? { video_pm: video } : {}), ...pkgPart() }, ...link2Payload(fail) };
     };
     const file = h('input', { class: 'input', type: 'file', accept: FLIGHT_LOG_ACCEPT, style: { height: 'auto', padding: '6px' } });
     const progress = uploadPanel();

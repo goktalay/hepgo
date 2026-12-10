@@ -1553,6 +1553,8 @@ CREATE TABLE IF NOT EXISTS field_flights (
     bridge_id  INTEGER REFERENCES drone_bridges(id) ON DELETE SET NULL,
     sysid      INTEGER,
     link       TEXT,
+    bridge2_id INTEGER REFERENCES drone_bridges(id) ON DELETE SET NULL,   -- İKİNCİ HAT (ör. GSM + RFD900): aynı dron, ayrı köprü
+    link2      TEXT,
     UNIQUE (task_id, order_id),
     UNIQUE (task_id, drone_id)
 );
@@ -3784,6 +3786,10 @@ def _migrate_drone_links(conn):
         conn.execute('ALTER TABLE field_flights ADD COLUMN sysid INTEGER')
     if 'link' not in ff_cols:
         conn.execute('ALTER TABLE field_flights ADD COLUMN link TEXT')
+    if 'bridge2_id' not in ff_cols:   # ikinci hat (çift haberleşme): aynı drona ikinci köprü
+        conn.execute('ALTER TABLE field_flights ADD COLUMN bridge2_id INTEGER REFERENCES drone_bridges(id) ON DELETE SET NULL')
+    if 'link2' not in ff_cols:
+        conn.execute('ALTER TABLE field_flights ADD COLUMN link2 TEXT')
     conn.execute('CREATE INDEX IF NOT EXISTS ix_field_flights_bridge ON field_flights(bridge_id)')
     db_cols = {r[1] for r in conn.execute('PRAGMA table_info(drone_bridges)')}
     if db_cols and 'caps' not in db_cols:   # v1.3: köprünün son bildirdiği yetenekler (görüntü köprüsü rozeti çevrimdışıyken de görünsün)

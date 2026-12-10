@@ -531,3 +531,18 @@ html[data-tema="acik"] .hepgo-kart-cip { color: #16222e; background: rgba(255,25
 :root[data-tema="acik"] .hepgo-mis-adim { background: rgba(0,0,0,.04); border-color: rgba(0,0,0,.10); }
 :root[data-tema="acik"] .hepgo-mis-adim .no { color: #2b3a4a; }
 :root[data-tema="acik"] .hepgo-mis-pop button { color: #1f4fa8; }
+
+/* ---- Bağlantı grafiği: çift hat (iki köprü) ---- */
+.hepgo-bag.cift .hepgo-bag-et span { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.hepgo-bag-hat { all: unset; cursor: pointer; font: 600 10px/1.2 ui-monospace, monospace; padding: 1px 5px; border-radius: 3px; border: 1px solid transparent; opacity: .8; }
+.hepgo-bag-hat.aktif { opacity: 1; border-color: currentColor; }
+.hepgo-bag-hat.kesik { color: #ff5a5a !important; }
+.hepgo-bag-hat.elle { background: rgba(255,255,255,.12); }
+.hepgo-bag-hat:hover { opacity: 1; background: rgba(255,255,255,.08); }
+.hepgo-bag-is { display: flex; flex-wrap: wrap; gap: 3px 8px; min-height: 0; font: 600 9.5px/1.3 ui-monospace, monospace; color: #c9d6e2; }
+.hepgo-bag-is:empty { display: none; }
+.hepgo-bag-isler { display: inline-flex; align-items: center; gap: 4px; }
+.hepgo-bag-isler b { display: inline-block; min-width: 13px; text-align: center; border-radius: 3px; color: #06121c; font-weight: 800; padding: 0 2px; }
+.hepgo-bag-isler.bitti { opacity: .5; }
+.hepgo-bag-isler.hata { color: #ff8a8a; }
+.dron-kart.dk-yalniz-baslik > .hepgo-bag .hepgo-bag-is { display: none; }

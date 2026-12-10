@@ -54,7 +54,22 @@ function connect() {
   };
   ws.onclose = () => { if (!closed) wsTimer = setTimeout(connect, 3000); };
 }
+// Çift hat (uçuşta iki köprü, ör. GSM + RFD900): iki hattın anahtarları; tek hatlı uçuşta null.
+function dualKeys() {
+  if (!flight || flight.bridge2_id == null || flight.bridge_id == null) return null;
+  const sid = flight.sysid != null ? Number(flight.sysid) : pinned ? Number(pinned.split(':')[1]) : pickSysid(flight, [...states.keys()]);
+  if (sid == null) return null;
+  if (pinned && ![flight.bridge_id, flight.bridge2_id].map(Number).includes(Number(pinned.split(':')[0]))) return null;   // başka dronun penceresi
+  return [`${Number(flight.bridge_id)}:${sid}`, `${Number(flight.bridge2_id)}:${sid}`];
+}
+let dualPick = null;   // gösterilen hat: 3 sn'dir veri gelmiyorsa ve öteki canlıysa ötekine geçilir
 function current() {
+  const dk = dualKeys();
+  if (dk) {
+    const now = Date.now(), fresh = k => states.has(k) && now - states.get(k).at < 3000;
+    if (!dk.includes(dualPick) || !fresh(dualPick)) dualPick = dk.find(fresh) || (dk.includes(dualPick) ? dualPick : dk.find(k => states.has(k)) || dk[0]);
+    return states.get(dualPick) || null;
+  }
   if (pinned) return states.get(pinned) || null;
   if (!flight) return null;
   const bid = bridgeOf(flight);
@@ -174,8 +189,48 @@ function tick() {
   if (document.body.dataset.layout !== 'veri') drawHud(st);
 }
 // ---------------- bağlantı zaman çizgisi (en altta): drondan gelen paket/sn, son 2 dk ----------------
-let linkSeries = newLinkSeries(), linkKey = null;
+let linkSeries = newLinkSeries(), linkKey = null, dualSeries = null, dualKey = null;
+const LINK_COLORS = ['#4fdc8a', '#35d0ff'];
+const bridgeNames = () => [flight?.bridge_name || `#${flight?.bridge_id}`, flight?.bridge2_name || `#${flight?.bridge2_id}`];
+function linkTickDual(dk, now) {   // iki hat: iki çizgi (yeşil / camgöbeği), gösterilen hat ● ile
+  const key = dk.join('|');
+  if (key !== dualKey) { dualKey = key; dualSeries = [newLinkSeries(), newLinkSeries()]; }
+  current();
+  const rates = dk.map((k, i) => linkSample(dualSeries[i], states.get(k)?.state?.pkt, now));
+  const seen = dualSeries.some(s => s.seen), lost = seen && dualSeries.every(s => s.lostAt != null), names = bridgeNames();
+  const box = $('link');
+  box.classList.toggle('lost', lost); box.classList.toggle('wait', !seen);
+  const v = $('link-v');
+  v.textContent = '';
+  dk.forEach((k, i) => {
+    const s = dualSeries[i], sp = el('span', null, `${k === dualPick ? '● ' : ''}${names[i]} ${!s.seen ? '—' : s.lostAt != null ? t('KESİK') : Math.round(rates[i])}`);
+    sp.style.color = s.seen && s.lostAt != null ? '#ff5a5a' : LINK_COLORS[i]; sp.style.marginLeft = '10px';
+    v.append(sp);
+  });
+  const c = box.querySelector('canvas'), w = c.clientWidth, h = c.clientHeight;
+  if (!w || !h) return;
+  const o = window.devicePixelRatio || 1;
+  if (c.width !== Math.round(w * o) || c.height !== Math.round(h * o)) { c.width = Math.round(w * o); c.height = Math.round(h * o); }
+  const x = c.getContext('2d');
+  x.setTransform(o, 0, 0, o, 0, 0); x.clearRect(0, 0, w, h);
+  const top = Math.max(10, ...dualSeries[0].points, ...dualSeries[1].points) * 1.15, step = w / (LINK_WINDOW - 1), base = h - 1.5;
+  x.lineWidth = 1; x.strokeStyle = 'rgba(255,255,255,.08)';
+  for (let sec = 0; sec < LINK_WINDOW; sec += 30) { const gx = w - sec * step; x.beginPath(); x.moveTo(gx, 0); x.lineTo(gx, base); x.stroke(); }
+  x.strokeStyle = 'rgba(255,255,255,.14)'; x.beginPath(); x.moveTo(0, base + 0.5); x.lineTo(w, base + 0.5); x.stroke();
+  dualSeries.forEach((s, j) => {
+    const pts = s.points, n = pts.length, first = LINK_WINDOW - n;
+    x.lineWidth = dk[j] === dualPick ? 2.2 : 1.4; x.lineJoin = 'round';
+    for (let i = 1; i < n; i++) {
+      const zero = pts[i] <= 0 && pts[i - 1] <= 0, lift = zero ? j * 3 : 0;   // sıfırda iki çizgi üst üste binmesin
+      x.strokeStyle = zero ? '#ff5a5a' : LINK_COLORS[j];
+      x.beginPath(); x.moveTo((first + i - 1) * step, base - (pts[i - 1] / top) * (h - 5) - lift); x.lineTo((first + i) * step, base - (pts[i] / top) * (h - 5) - lift); x.stroke();
+    }
+  });
+}
 function linkTick() {
+  const dk = dualKeys();
+  if (dk) { linkTickDual(dk, Date.now()); return; }
+  dualKey = null;
   const cur = current(), now = Date.now();
   const key = pinned || (flight ? `f${flight.drone_id}` : '');
   if (key !== linkKey) { linkKey = key; linkSeries = newLinkSeries(); }   // başka dron seçildi: grafik sıfırdan

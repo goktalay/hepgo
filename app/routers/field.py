@@ -66,6 +66,8 @@ class FlightIn(BaseModel):
     bridge_id: Optional[int] = None    # Dron Köprüleri'nden köprü
     sysid: Optional[int] = None        # MAVLink sistem kimliği 1..255
     link: Optional[dict] = None
+    bridge2_id: Optional[int] = None   # İKİNCİ HAT (çift haberleşme, ör. GSM + RFD900): aynı dron, başka köprü; sysid ortaktır
+    link2: Optional[dict] = None
 
 
 class FlightAddIn(BaseModel):
@@ -130,7 +132,7 @@ def _flights(conn, task_ids):
     rows = db.rows(conn.execute(
         f'''SELECT f.*, o.code AS order_code, o.queue_no, o.status AS order_status, p.name AS product_name, p.serial AS product_serial,
                    d.code AS drone_code, d.name AS drone_name, d.model AS drone_model, d.status AS drone_status, d.protocol AS drone_protocol,
-                   b.name AS bridge_name, b.status AS bridge_status,
+                   b.name AS bridge_name, b.status AS bridge_status, b2.name AS bridge2_name,
                    l.id AS log_id, l.status AS log_status, l.file_name AS log_file, l.error AS log_error,
                    json_extract(l.analysis, '$.summary.flight_s') AS flight_s
             FROM field_flights f
@@ -138,6 +140,7 @@ def _flights(conn, task_ids):
             LEFT JOIN products p ON p.id = o.product_id
             LEFT JOIN drone_drones d ON d.id = f.drone_id
             LEFT JOIN drone_bridges b ON b.id = f.bridge_id
+            LEFT JOIN drone_bridges b2 ON b2.id = f.bridge2_id
             LEFT JOIN flight_logs l ON l.id = (SELECT MAX(id) FROM flight_logs WHERE flight_id = f.id)
             WHERE f.task_id IN ({','.join('?' * len(task_ids))}) ORDER BY o.queue_no, d.code''', task_ids))
     videos = {}
@@ -157,6 +160,8 @@ def _flights(conn, task_ids):
         f['protocol'] = (f['drone_protocol'] or 'mavlink') if f['drone_id'] else 'mavlink'
         f['label'] = f['queue_no'] or f['order_code'] or f['drone_code']
         f['link'] = drone_hub.parse_link(f['link'])
+        f['link2'] = drone_hub.parse_link(f.get('link2'))
+        f['bridge2_online'] = f.get('bridge2_id') in online if f.get('bridge2_id') is not None else False
         f['bridge_online'] = (f['bridge_id'] in online) if f['bridge_id'] is not None else (f['protocol'] == 'sanal' and -f['drone_id'] in drone_hub.SIMS)
         out.setdefault(f['task_id'], []).append(f)
     return out
@@ -588,8 +593,20 @@ def update_flight(fid: int, body: FlightIn, user=Depends(field_user), conn=db.DB
         body.bridge_id, body.sysid = f['bridge_id'], f['sysid']
         body.link = json.loads(f['link']) if f['link'] else None
     link = _check_link(conn, body)
-    conn.execute('UPDATE field_flights SET launch = ?, note = ?, bridge_id = ?, sysid = ?, link = ?, updated_at = ? WHERE id = ?',
-                 (body.launch, (body.note or '').strip() or None, body.bridge_id, body.sysid, link, db.now(), fid))
+    # İkinci hat: gönderilmediyse korunur; birinci hat yoksa / aynı köprüyse olmaz. Doğrulama birinci hatla aynı kurallar.
+    if not ({'bridge2_id', 'link2'} & sent):
+        body.bridge2_id = f.get('bridge2_id')
+        body.link2 = json.loads(f['link2']) if f.get('link2') else None
+    if body.bridge_id is None:
+        body.bridge2_id, body.link2 = None, None
+    if body.bridge2_id is None:
+        body.link2 = None
+    elif body.bridge2_id == body.bridge_id:
+        raise HTTPException(400, 'İkinci hat birinci hatla aynı köprü olamaz; başka bir köprü seçin')
+    link2 = _check_link(conn, FlightIn(bridge_id=body.bridge2_id, sysid=body.sysid, link=body.link2))
+    conn.execute('''UPDATE field_flights SET launch = ?, note = ?, bridge_id = ?, sysid = ?, link = ?, bridge2_id = ?, link2 = ?, updated_at = ?
+                    WHERE id = ?''',
+                 (body.launch, (body.note or '').strip() or None, body.bridge_id, body.sysid, link, body.bridge2_id, link2, db.now(), fid))
     bridge = conn.execute('SELECT name FROM drone_bridges WHERE id = ?', (body.bridge_id,)).fetchone() if body.bridge_id else None
     conn_txt = f' · köprü {bridge[0]}' + (f' · sysid {body.sysid}' if body.sysid else '') + (f' · {json.loads(link)["type"]}' if link else '') if bridge else ''
     db.audit(conn, user['id'], 'Uçuş bilgisini düzenledi', 'field_flight', fid,

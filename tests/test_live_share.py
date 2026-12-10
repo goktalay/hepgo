@@ -70,14 +70,20 @@ def frame(typ, cam_id, payload):
 
 
 def unit_tests():
-    share = {'id': 7, 'token': 'tok', 'pw_hash': 'h1', 'expires_at': None}
+    share = {'id': 7, 'token': 'tok', 'pw_hash': 'h1', 'expires_at': None, 'kicked': '[]'}
     v, exp = live_share.make_cookie(share, now=1000)
     assert exp == 1000 + live_share.SESSION_S and live_share.cookie_ok(share, v, now=1001)
     assert not live_share.cookie_ok(share, v, now=exp + 1)                       # süresi doldu
     assert not live_share.cookie_ok({**share, 'pw_hash': 'h2'}, v, now=1001)     # şifre değişti
     assert not live_share.cookie_ok({**share, 'id': 8}, v, now=1001)             # başka link
-    assert not live_share.cookie_ok(share, f'{exp + 999}.{v.split(".")[1]}', now=1001)   # süre oynanmış
-    for bad in ('', 'x', '1.2', None, 'a.b.c'):
+    parts = v.split('.')
+    assert not live_share.cookie_ok(share, '.'.join([str(exp + 999)] + parts[1:]), now=1001)   # süre oynanmış
+    assert not live_share.cookie_ok(share, '.'.join([parts[0], 'a' * 16] + parts[2:]), now=1001)   # cihaz kimliği oynanmış
+    v2, _ = live_share.make_cookie(share, now=1000, vid='ab' * 8, name='  Ayşe \n Yılmaz ')
+    assert live_share.cookie_vid(share, v2, now=1001) == 'ab' * 8 and live_share.cookie_name_of(v2) == 'Ayşe Yılmaz'
+    assert not live_share.cookie_ok({**share, 'kicked': json.dumps([{'vid': 'ab' * 8}])}, v2, now=1001)   # dışarı çıkarılmış cihaz
+    assert live_share._device('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Version/17.0 Mobile Safari/604.1') == 'iPhone · Safari'
+    for bad in ('', 'x', '1.2', None, 'a.b.c', 'a.b.c.d'):
         assert not live_share.cookie_ok(share, bad, now=1001), bad
     d = {'lat': 39.9, 'lon': 32.8, 'alt_rel': 50, 'volt': 22.2, 'curr': 9, 'prearm': ['x'], 'last_text': 'gizli', 'sensors': 1, 'mode': 'AUTO',
          'updated': time.time(), 'last_hb': time.time(), 'sysid': 3, 'msgs': 10}
@@ -168,9 +174,9 @@ def main():
                 with p.websocket_connect(f'/ws/pub/izle/{tok}/video?camera_id={cam["id"]}') as w:
                     assert json.loads(w.receive_text())['error'] == 'auth' and close_code(w) == 4403
                 r1 = p.post(f'/api/pub/izle/{tok}/login', json={'password': 'yanlis'})
-                r2 = p.post('/api/pub/izle/olmayan-link/login', json={'password': SIFRE})
+                r2 = p.post('/api/pub/izle/olmayan-link/login', json={'password': SIFRE, 'name': 'Ayşe Yılmaz'})
                 assert r1.status_code == r2.status_code == 403 and r1.json() == r2.json(), (r1.text, r2.text)
-                info = ok(p.post(f'/api/pub/izle/{tok}/login', json={'password': SIFRE}))
+                info = ok(p.post(f'/api/pub/izle/{tok}/login', json={'password': SIFRE, 'name': 'Ayşe Yılmaz'}))
                 assert info['auth'] is True and info['title'] == 'Tanıtım uçuşu' and info['live'] is True, info
                 assert info['drones'] == [{'key': 1, 'name': 'Sanal-1'}] and info['cameras'] == [{'id': cam['id'], 'name': 'Gimbal', 'hud': 1}], info   # takma dron kimliği
                 blob = json.dumps(info, ensure_ascii=False)
@@ -178,7 +184,7 @@ def main():
                     assert gizli not in blob, (gizli, blob)
                 ck = [c for c in p.cookies.jar if c.name.startswith('izle_')]
                 assert len(ck) == 1 and auth.COOKIE not in [c.name for c in p.cookies.jar], [c.name for c in p.cookies.jar]
-                sc = [h for h in p.post(f'/api/pub/izle/{tok}/login', json={'password': SIFRE}).headers.get_list('set-cookie') if h.startswith('izle_')][0].lower()
+                sc = [h for h in p.post(f'/api/pub/izle/{tok}/login', json={'password': SIFRE, 'name': 'Ayşe Yılmaz'}).headers.get_list('set-cookie') if h.startswith('izle_')][0].lower()
                 assert 'httponly' in sc and 'samesite=lax' in sc, sc
                 assert ok(p.get(f'/api/pub/izle/{tok}'))['auth'] is True
                 # link çerezi uygulamanın HİÇBİR ucunda geçmez
@@ -222,6 +228,33 @@ def main():
                         assert gizli not in json.dumps(lv, ensure_ascii=False), (gizli, lv)
                     assert p.get(f'/api/pub/izle/{tok}/snapshot/{cam_x["id"]}.jpg').status_code == 404   # linkte olmayan kamera
                     assert ok(a.get(f'/api/field/tasks/{tid}/shares'))['shares'][0]['watching'] == 1
+                    # --- izleyen sayısı (izleyiciye yalnız sayı) + yöneticiye ayrıntı + dışarı çıkarma ---
+                    lst = ok(a.get(f'/api/field/tasks/{tid}/shares'))
+                    vw = lst['shares'][0]['viewers']
+                    assert lst['can_kick'] is True and len(vw) == 1 and vw[0]['name'] == 'Ayşe Yılmaz' and vw[0]['tabs'] == 1 and set(vw[0]) == {'vid', 'name', 'ip', 'device', 'since', 'tabs'}, lst
+                    with p.websocket_connect(f'/ws/pub/izle/{tok}', headers=hdr) as w2:   # aynı cihazın ikinci sekmesi: kişi sayısı değişmez
+                        assert recv_json(w2, 'viewers') == {'t': 'viewers', 'n': 1}
+                        assert ok(a.get(f'/api/field/tasks/{tid}/shares'))['shares'][0]['viewers'][0]['tabs'] == 2
+                    assert a.post(f"/api/field/shares/{sh['id']}/kick", json={'vid': 'zz'}).status_code == 422
+                    ok(a.post(f"/api/field/shares/{sh['id']}/kick", json={'vid': vw[0]['vid']}))
+                    assert recv_json(w, 'kicked', limit=60) == {'t': 'kicked'} and close_code(w) == 4411
+                assert ok(p.get(f'/api/pub/izle/{tok}')) == {'auth': False} and p.get(f'/api/pub/izle/{tok}/live').status_code == 403
+                with p.websocket_connect(f'/ws/pub/izle/{tok}', headers=hdr) as w:
+                    assert json.loads(w.receive_text())['error'] == 'auth' and close_code(w) == 4403
+                r = p.post(f'/api/pub/izle/{tok}/login', json={'password': SIFRE, 'name': 'Başka İsim'})   # aynı cihaz, şifre doğru: yine giremez
+                assert r.status_code == 403 and r.json()['detail'] == 'kicked', r.text
+                assert p.post(f'/api/pub/izle/{tok}/login', json={'password': 'yanlis', 'name': 'Başka İsim'}).json()['detail'] != 'kicked'
+                bl = ok(a.get(f'/api/field/tasks/{tid}/shares'))['shares'][0]
+                assert bl['watching'] == 0 and [b['name'] for b in bl['blocked']] == ['Ayşe Yılmaz'], bl
+                with TestClient(app, base_url='https://testserver') as px:   # başka cihaz etkilenmez; ad soyad zorunlu
+                    r = px.post(f'/api/pub/izle/{tok}/login', json={'password': SIFRE, 'name': ' A '})
+                    assert r.status_code == 422 and r.json()['detail'] == 'name', r.text
+                    assert px.post(f'/api/pub/izle/{tok}/login', json={'password': SIFRE}).status_code == 422
+                    ok(px.post(f'/api/pub/izle/{tok}/login', json={'password': SIFRE, 'name': 'Mehmet Demir'}))
+                ok(a.post(f"/api/field/shares/{sh['id']}/unblock", json={'vid': vw[0]['vid']}))
+                assert ok(p.get(f'/api/pub/izle/{tok}'))['auth'] is True   # engel kalkınca eski oturum yeniden geçerli
+                with db.connect() as conn:
+                    assert conn.execute("SELECT COUNT(*) FROM audit_logs WHERE action LIKE '%izleyici çıkardı%' AND detail LIKE '%Ayşe Yılmaz%'").fetchone()[0] == 1
                 with db.connect() as conn:
                     assert conn.execute("SELECT COUNT(*) FROM audit_logs WHERE action LIKE '%komut%' AND detail LIKE '%arm%'").fetchone()[0] == 0
                 print('  telemetri kanalı (alan süzgeci, tek yön) testleri geçti')
@@ -258,7 +291,7 @@ def main():
                             assert recv_json(wt, 'ended', limit=200) == {'t': 'ended'} and close_code(wt) == 4410
                         assert close_code(w) == 4410
                 assert ok(p.get(f'/api/pub/izle/{tok}')) == {'auth': False}
-                assert p.post(f'/api/pub/izle/{tok}/login', json={'password': SIFRE}).status_code == 403
+                assert p.post(f'/api/pub/izle/{tok}/login', json={'password': SIFRE, 'name': 'Ayşe Yılmaz'}).status_code == 403
                 assert p.get(f'/api/pub/izle/{tok}/live').status_code == 403
                 assert ok(a.get(f'/api/field/tasks/{tid}/shares'))['shares'][0]['state'] == 'IPTAL'
                 print('  görüntü kanalı / iptal testleri geçti')
@@ -268,7 +301,7 @@ def main():
             tok2 = sh2['path'].split('/')[-1]
             assert sh2['expires_at'] and ok(a.get(f'/api/field/tasks/{tid}/shares'))['shares'][0]['cameras'] == []
             with TestClient(app, base_url='https://testserver') as p2:
-                info = ok(p2.post(f'/api/pub/izle/{tok2}/login', json={'password': SIFRE}))
+                info = ok(p2.post(f'/api/pub/izle/{tok2}/login', json={'password': SIFRE, 'name': 'Ayşe Yılmaz'}))
                 assert info['title'] == 'Sanal-1' and info['cameras'] == [], info
                 hdr2 = {'cookie': '; '.join(f'{c.name}={c.value}' for c in p2.cookies.jar)}
                 with db.connect() as conn:   # süre doldu
@@ -282,9 +315,9 @@ def main():
             with TestClient(app, base_url='https://testserver') as p3:
                 for _ in range(live_share.FAIL_MAX):
                     assert p3.post(f'/api/pub/izle/{tok3}/login', json={'password': 'yanlis-sifre'}).status_code == 403
-                assert p3.post(f'/api/pub/izle/{tok3}/login', json={'password': SIFRE}).status_code == 429   # doğru şifre de beklemeli
+                assert p3.post(f'/api/pub/izle/{tok3}/login', json={'password': SIFRE, 'name': 'Ayşe Yılmaz'}).status_code == 429   # doğru şifre de beklemeli
                 live_share._fails.clear()
-                ok(p3.post(f'/api/pub/izle/{tok3}/login', json={'password': SIFRE}))
+                ok(p3.post(f'/api/pub/izle/{tok3}/login', json={'password': SIFRE, 'name': 'Ayşe Yılmaz'}))
                 hdr3 = {'cookie': '; '.join(f'{c.name}={c.value}' for c in p3.cookies.jar)}
                 with p3.websocket_connect(f'/ws/pub/izle/{tok3}', headers=hdr3) as w:
                     recv_json(w, 'hello')

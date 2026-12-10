@@ -17,6 +17,8 @@
     <img class="gate-logo" src="/static/img/logo.png" alt="{{COMPANY}}">
     <h1 data-i="gate_title">Canlı uçuş izleme</h1>
     <p data-i="gate_sub">İzlemek için size verilen şifreyi girin.</p>
+    <label for="nm" data-i="name">Ad soyad</label>
+    <input id="nm" type="text" maxlength="60" autocomplete="name" autocapitalize="words" spellcheck="false" required>
     <label for="pw" data-i="password">Şifre</label>
     <input id="pw" type="password" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" required>
     <div id="gate-err" class="gate-err" role="alert" hidden></div>
@@ -28,14 +30,15 @@
 <div id="view" class="view" hidden>
   <iframe id="ops" class="ops" title="Canlı uçuş" allow="fullscreen"></iframe>
   <div id="cams" class="cams"></div>
+  <div id="watchers" class="iz-watch" hidden></div>
 </div>
 
 <!-- Yayın bitti -->
 <main id="ended" class="gate" hidden>
   <div class="gate-card">
     <img class="gate-logo" src="/static/img/logo.png" alt="{{COMPANY}}">
-    <h1 data-i="ended_title">Yayın sona erdi</h1>
-    <p data-i="ended_sub">Bu izleme bağlantısı artık etkin değil.</p>
+    <h1 id="ended-title" data-i="ended_title">Yayın sona erdi</h1>
+    <p id="ended-sub" data-i="ended_sub">Bu izleme bağlantısı artık etkin değil.</p>
   </div>
 </main>
 <script type="module" src="/static/izle/izle.js?v={{VER}}"></script>

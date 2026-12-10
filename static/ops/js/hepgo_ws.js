@@ -830,6 +830,8 @@ function mesajIsle(m){
     case "log": logIsle(m); break;
     case "pong": break;
     case "ended": izleUst({t: "izle-ended"}); break;
+    case "kicked": izleUst({t: "izle-kicked"}); break;
+    case "viewers": izleUst({t: "izle-viewers", n: Number(m.n) || 0}); break;
     case "error":
       if (m.error === "auth"){ yetkiYok = true; durumYaz("yetki"); }
       else hwToast(String(m.error || "Sunucu hatası"), "hata", "HEPGO");
@@ -874,6 +876,7 @@ function wsBaglan(){
     for (const bid of Object.keys(KOPRULER)) KOPRULER[bid].online = false;
     DURUM = {}; LINK_DURUM = {}; LINK_ZAMAN = {};
     baglantiListesiYayinla();
+    if (IZLE && ev && ev.code === 4411){ yetkiYok = true; durumYaz("yetki"); izleUst({t: "izle-kicked"}); return; }   // yönetici izleyiciyi çıkardı
     if (IZLE && ev && (ev.code === 4410 || ev.code === 4403)){   // yayın bitti / şifre oturumu düştü: üst sayfa (static/izle) ekranı değiştirir
       yetkiYok = true; durumYaz("yetki"); izleUst({t: ev.code === 4410 ? "izle-ended" : "izle-auth"}); return;
     }

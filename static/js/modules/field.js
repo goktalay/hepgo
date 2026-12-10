@@ -454,6 +454,21 @@ async function renderTask(view, id, ctx) {
     const copy = async (txt, what) => { try { await navigator.clipboard.writeText(txt); toast(what); } catch { toast('Kopyalanamadı; metni elle seçin', 'err'); } };
     const STATE = { ETKIN: ['green', 'Etkin'], IPTAL: ['gray', 'İptal edildi'], SURESI_DOLDU: ['gray', 'Süresi doldu'] };
     const listEl = h('div');
+    const reload = async () => drawList((await api.get(`/api/field/tasks/${t.id}/shares`)).shares);
+    // Kim izliyor (yalnız Sistem Yöneticisi; diğer kullanıcılar yalnız sayıyı görür): ad soyad · cihaz · IP · ne zamandır + Çıkar
+    const viewerRows = s => !d.can_kick || !(s.viewers?.length || s.blocked?.length) ? null : h('div', { style: { marginTop: '6px', display: 'grid', gap: '4px' } },
+      (s.viewers || []).map(v => h('div', { class: 'small', style: { display: 'flex', alignItems: 'center', gap: '8px' } },
+        h('div', { class: 'grow', style: { minWidth: '0' } }, h('b', null, v.name || 'Adsız izleyici'),
+          h('span', { class: 'muted' }, ` · ${[v.device, v.ip, tr('{d} tarihinden beri', { d: fmtDateTime(v.since) }), v.tabs > 1 ? tr('{n} sekme', { n: v.tabs }) : null].filter(Boolean).join(' · ')}`)),
+        h('button', { class: 'btn small', type: 'button', title: 'Yayını hemen kesilir; bu cihaz şifreyi yeniden girse de izleyemez', onclick: async () => {
+          if (!await confirmDialog(tr('{n} yayından çıkarılsın mı?', { n: v.name || 'İzleyici' }), 'Yayını hemen kesilir ve bu cihaz, engel kaldırılana kadar şifreyle de yeniden giremez.', { okLabel: 'Çıkar', danger: true })) return;
+          try { await api.post(`/api/field/shares/${s.id}/kick`, { vid: v.vid }); toast('İzleyici çıkarıldı'); await reload(); } catch (err) { toastError(err); }
+        } }, 'Çıkar'))),
+      (s.blocked || []).map(v => h('div', { class: 'small muted', style: { display: 'flex', alignItems: 'center', gap: '8px' } },
+        h('div', { class: 'grow', style: { minWidth: '0' } }, `${v.name || 'Adsız izleyici'} · ${[v.device, v.ip].filter(Boolean).join(' · ')} — ${tr('çıkarıldı')}`),
+        h('button', { class: 'btn small', type: 'button', onclick: async () => {
+          try { await api.post(`/api/field/shares/${s.id}/unblock`, { vid: v.vid }); toast('Engel kaldırıldı'); await reload(); } catch (err) { toastError(err); }
+        } }, 'Engeli Kaldır'))));
     const drawList = shares => clear(listEl, shares.length ? h('div', { class: 'pick-list', style: { maxHeight: '32vh' } }, shares.map(s => {
       const live = s.state === 'ETKIN';
       return h('div', { class: 'pick', style: { cursor: 'default', alignItems: 'flex-start' } },
@@ -462,16 +477,19 @@ async function renderTask(view, id, ctx) {
           h('div', { class: 'small muted' }, [s.drones.join(', '), s.cameras.length ? s.cameras.join(', ') : 'Kamera yok'].join(' · ')),
           h('div', { class: 'small muted' }, [s.expires_at ? tr('{d} tarihine kadar', { d: fmtDateTime(s.expires_at) }) : 'Görev bitene kadar',
             tr('{n} giriş', { n: s.views }), s.watching ? tr('{n} kişi izliyor', { n: s.watching }) : null].filter(Boolean).join(' · ')),
-          live ? h('div', { class: 'small mono', style: { wordBreak: 'break-all', userSelect: 'all' } }, abs(s.path)) : null),
+          live ? h('div', { class: 'small mono', style: { wordBreak: 'break-all', userSelect: 'all' } }, abs(s.path)) : null,
+          live ? viewerRows(s) : null),
         h('span', { class: `badge ${STATE[s.state][0]}` }, STATE[s.state][1]),
         live ? h('button', { class: 'btn small', type: 'button', onclick: () => copy(abs(s.path), 'Link kopyalandı') }, 'Kopyala') : null,
         live && d.can_edit ? h('button', { class: 'btn small', type: 'button', title: 'Link hemen çalışmaz olur; izleyenlerin yayını kesilir', onclick: async () => {
           if (!await confirmDialog('İzleme linki iptal edilsin mi?', 'Link hemen çalışmaz olur ve şu an izleyenlerin yayını kesilir.', { okLabel: 'İptal Et', danger: true })) return;
-          try { await api.del(`/api/field/shares/${s.id}`); toast('İzleme linki iptal edildi'); drawList((await api.get(`/api/field/tasks/${t.id}/shares`)).shares); }
+          try { await api.del(`/api/field/shares/${s.id}`); toast('İzleme linki iptal edildi'); await reload(); }
           catch (err) { toastError(err); }
         } }, 'İptal Et') : null);
     })) : h('div', { class: 'empty small' }, 'Bu görev için henüz izleme linki yok.'));
     drawList(d.shares);
+    // izleyen sayısı / listesi pencere açıkken kendiliğinden tazelenir
+    const tick = setInterval(() => { if (!listEl.isConnected) return clearInterval(tick); reload().catch(() => {}); }, 5000);
 
     const pickF = new Set(d.drones.length === 1 ? [d.drones[0].id] : []), pickC = new Set();
     const picker = (items, set, label) => h('div', { class: 'pick-list multi', style: { maxHeight: '150px' } }, items.map(it => {

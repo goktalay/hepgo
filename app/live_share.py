@@ -21,9 +21,11 @@ Gizlilik / güvenlik:
   yanıtı verir (linkin varlığı sızmaz). Şifre denemesi IP + link başına sınırlıdır.
 """
 import asyncio
+import base64
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import time
 from datetime import datetime, timedelta
@@ -57,7 +59,34 @@ PUBLIC_FIELDS = ('lat', 'lon', 'alt', 'alt_rel', 'hdg', 'yaw', 'roll', 'pitch', 
                  'mission_seq', 'mission_count', 'wp_dist', 'rpm', 'type', 'type_name', 'autopilot', 'last_hb', 'updated')
 
 _fails = {}      # (ip, token) → [zaman…]
-_viewers = {}    # share id → açık telemetri bağlantısı sayısı
+_live = {}       # share id → {bağlantı no: {'vid', 'ip', 'ua', 'since', 'kick'}} (açık telemetri bağlantıları)
+_conn_seq = [0]
+NAME_MIN, NAME_MAX = 3, 60     # izleyicinin girişte yazdığı ad soyad
+KICK_MAX = 200                 # link başına saklanan çıkarılmış cihaz sayısı
+DEVICE_PREFIX = 'izd_'         # cihaz kimliği çerezi (uzun ömürlü; çıkarılan cihaz şifreyi yeniden girse de giremez)
+DEVICE_S = 365 * 86400
+VID_RE = re.compile(r'^[0-9a-f]{16}$')
+
+
+def watching(share_id):
+    """Şu an izleyen kişi sayısı: aynı cihazın birden çok sekmesi tek sayılır."""
+    return len({c['vid'] for c in _live.get(share_id, {}).values()})
+
+
+def _kicked(share):
+    try:
+        v = json.loads(share.get('kicked') or '[]')
+    except ValueError:
+        return []
+    return [k for k in v if isinstance(k, dict) and VID_RE.match(str(k.get('vid') or ''))] if isinstance(v, list) else []
+
+
+def _device(ua):
+    """Tarayıcı kimliğinden kısa cihaz özeti (yöneticiye gösterilir)."""
+    ua = ua or ''
+    os_ = next((n for k, n in (('iPhone', 'iPhone'), ('iPad', 'iPad'), ('Android', 'Android'), ('Windows', 'Windows'), ('Mac OS', 'macOS'), ('Linux', 'Linux')) if k in ua), '')
+    br = next((n for k, n in (('Edg/', 'Edge'), ('OPR/', 'Opera'), ('SamsungBrowser', 'Samsung'), ('Firefox/', 'Firefox'), ('Chrome/', 'Chrome'), ('Safari/', 'Safari')) if k in ua), '')
+    return ' · '.join(x for x in (os_, br) if x) or 'Bilinmeyen cihaz'
 
 
 # ---------------- yardımcılar ----------------
@@ -146,25 +175,51 @@ def _cookie_name(share):
     return COOKIE_PREFIX + hashlib.sha256(share['token'].encode()).hexdigest()[:12]
 
 
-def _sign(share, exp):
+def _sign(share, exp, vid, name=''):
     key = hashlib.sha256(f"{share['pw_hash']}|{share['token']}".encode()).digest()   # şifre değişir / link silinirse çerez düşer
-    return hmac.new(key, f"{share['id']}:{exp}".encode(), hashlib.sha256).hexdigest()
+    return hmac.new(key, f"{share['id']}:{exp}:{vid}:{name}".encode(), hashlib.sha256).hexdigest()
 
 
-def make_cookie(share, now=None):
+def clean_name(txt):
+    """İzleyicinin girdiği ad soyad: tek satır, denetim karakteri yok, en çok NAME_MAX."""
+    return ' '.join(''.join(ch for ch in str(txt or '') if ch.isprintable()).split())[:NAME_MAX]
+
+
+def make_cookie(share, now=None, vid=None, name=''):
+    """Çerez: <bitiş>.<cihaz kimliği>.<ad soyad, base64>.<imza>. Cihaz kimliği izleyiciyi ayırt eder (sayım, dışarı çıkarma);
+    ad soyad yalnız yöneticiye gösterilir."""
+    vid = vid if vid and VID_RE.match(vid) else secrets.token_hex(8)
     exp = int((now or time.time()) + SESSION_S)
     if share['expires_at']:
         exp = min(exp, int(datetime.fromisoformat(share['expires_at']).timestamp()))
-    return f'{exp}.{_sign(share, exp)}', exp
+    b = base64.urlsafe_b64encode(clean_name(name).encode()).decode().rstrip('=')
+    return f'{exp}.{vid}.{b}.{_sign(share, exp, vid, b)}', exp
+
+
+def cookie_name_of(value):
+    """Çerezdeki ad soyad (imza cookie_vid ile doğrulanmış olmalı)."""
+    try:
+        b = (value or '').split('.')[2]
+        return clean_name(base64.urlsafe_b64decode(b + '=' * (-len(b) % 4)).decode())
+    except (ValueError, IndexError, UnicodeDecodeError):
+        return ''
+
+
+def cookie_vid(share, value, now=None):
+    """Geçerli çerezin cihaz kimliği; çerez geçersizse None (çıkarılmış cihaz denetimi cookie_ok'ta)."""
+    try:
+        exp_s, vid, b, sig = (value or '').split('.')
+        exp = int(exp_s)
+    except (ValueError, AttributeError):
+        return None
+    if not VID_RE.match(vid) or exp <= (now or time.time()) or not hmac.compare_digest(sig, _sign(share, exp, vid, b)):
+        return None
+    return vid
 
 
 def cookie_ok(share, value, now=None):
-    try:
-        exp_s, sig = (value or '').split('.', 1)
-        exp = int(exp_s)
-    except ValueError:
-        return False
-    return exp > (now or time.time()) and hmac.compare_digest(sig, _sign(share, exp))
+    vid = cookie_vid(share, value, now)
+    return vid is not None and vid not in {k['vid'] for k in _kicked(share)}
 
 
 def _client_ip(scope_headers, client):
@@ -220,7 +275,17 @@ def _share_out(conn, s, names):
             'drones': [names['f'].get(i) or f'#{i}' for i in _ids(s['flight_ids'])],
             'cameras': [names['c'].get(i) or f'#{i}' for i in _ids(s['camera_ids'])],
             'expires_at': s['expires_at'], 'created_at': s['created_at'], 'created_by_name': s.get('created_by_name'),
-            'views': s['views'], 'last_view': s['last_view'], 'watching': _viewers.get(s['id'], 0)}
+            'views': s['views'], 'last_view': s['last_view'], 'watching': watching(s['id'])}
+
+
+def _viewer_detail(s):
+    """Yalnız Sistem Yöneticisi: kim izliyor (cihaz başına) + çıkarılmış cihazlar."""
+    by = {}
+    for c in _live.get(s['id'], {}).values():
+        v = by.setdefault(c['vid'], {'vid': c['vid'], 'name': c['name'], 'ip': c['ip'], 'device': _device(c['ua']), 'since': c['since'], 'tabs': 0})
+        v['tabs'] += 1
+        v['since'] = min(v['since'], c['since'])
+    return {'viewers': sorted(by.values(), key=lambda v: v['since']), 'blocked': _kicked(s)}
 
 
 @router.get('/api/field/tasks/{tid}/shares')
@@ -239,7 +304,8 @@ def list_shares(tid: int, user=Depends(live_user), conn=db.DB):
     return {'task': {'id': t['id'], 'code': t['code'], 'status': t['status'], 'open': t['status'] in OPEN_TASK},
             'can_edit': 'field.live' in user.get('write_modules', []),
             'drones': [{'id': f['id'], 'label': f['label'], 'name': f['name']} for f in flights], 'cameras': cams,
-            'shares': [_share_out(conn, s, names) for s in rows]}
+            'can_kick': auth.ADMIN in user['roles'],
+            'shares': [{**_share_out(conn, s, names), **(_viewer_detail(s) if auth.ADMIN in user['roles'] else {})} for s in rows]}
 
 
 @router.post('/api/field/tasks/{tid}/shares')
@@ -290,9 +356,52 @@ def revoke_share(sid: int, user=Depends(live_user), conn=db.DB):
     return {'ok': True}   # açık izleyiciler RECHECK_S içinde düşer
 
 
+class KickIn(BaseModel):
+    vid: str
+
+
+def _kick_share(conn, user, sid):
+    if auth.ADMIN not in user['roles']:
+        raise HTTPException(403, 'İzleyiciyi yalnız Sistem Yöneticisi çıkarabilir')
+    s = db.row(conn.execute('SELECT * FROM field_live_shares WHERE id = ?', (sid,)))
+    if not s:
+        raise HTTPException(404, 'İzleme linki bulunamadı')
+    return s
+
+
+@router.post('/api/field/shares/{sid}/kick')
+def kick_viewer(sid: int, body: KickIn, user=Depends(live_user), conn=db.DB):
+    """İzleyiciyi dışarı çıkarır: yayını hemen kesilir, cihazı bu linke şifreyle de yeniden giremez (engel kaldırılana kadar)."""
+    s = _kick_share(conn, user, sid)
+    if not VID_RE.match(body.vid):
+        raise HTTPException(422, 'Geçersiz izleyici')
+    conns = [c for c in _live.get(sid, {}).values() if c['vid'] == body.vid]
+    lst = _kicked(s)
+    if body.vid not in {k['vid'] for k in lst}:
+        c = conns[0] if conns else {}
+        lst.append({'vid': body.vid, 'name': c.get('name') or '', 'ip': c.get('ip') or '', 'device': _device(c.get('ua')) if c else '', 'at': db.now()})
+        conn.execute('UPDATE field_live_shares SET kicked = ? WHERE id = ?', (json.dumps(lst[-KICK_MAX:], ensure_ascii=False), sid))
+        db.audit(conn, user['id'], 'Canlı izleme linkinden izleyici çıkardı', 'field_task', s['task_id'], f"link #{sid} · {c.get('name') or '-'} · {c.get('ip') or '-'}")
+        conn.commit()
+    for c in conns:
+        c['kick'] = True   # telemetri döngüsü bir sonraki turda (≤ 1/TEL_HZ sn) kapatır
+    return {'ok': True}
+
+
+@router.post('/api/field/shares/{sid}/unblock')
+def unblock_viewer(sid: int, body: KickIn, user=Depends(live_user), conn=db.DB):
+    s = _kick_share(conn, user, sid)
+    lst = [k for k in _kicked(s) if k['vid'] != body.vid]
+    conn.execute('UPDATE field_live_shares SET kicked = ? WHERE id = ?', (json.dumps(lst, ensure_ascii=False), sid))
+    db.audit(conn, user['id'], 'Canlı izleme linkinde izleyici engelini kaldırdı', 'field_task', s['task_id'], f'link #{sid}')
+    conn.commit()
+    return {'ok': True}
+
+
 # ---------------- dış izleyici (oturumsuz) ----------------
 class LoginIn(BaseModel):
     password: str
+    name: str = ''
 
 
 def _no_store(response):
@@ -330,9 +439,19 @@ def pub_login(token: str, body: LoginIn, request: Request, response: Response, c
         _fails.setdefault(key, []).append(time.time())
         raise HTTPException(403, 'Bağlantı geçersiz ya da şifre hatalı')
     _fails.pop(key, None)
-    value, exp = make_cookie(share)
+    name = clean_name(body.name)
+    if len(name) < NAME_MIN:   # yalnız doğru şifreden sonra söylenir
+        raise HTTPException(422, 'name')
+    dev = DEVICE_PREFIX + _cookie_name(share)[len(COOKIE_PREFIX):]
+    vid = request.cookies.get(dev) or ''
+    vid = vid if VID_RE.match(vid) else secrets.token_hex(8)
+    if vid in {k['vid'] for k in _kicked(share)}:   # yalnız doğru şifreden sonra söylenir
+        raise HTTPException(403, 'kicked')
+    secure = config.FORCE_SECURE_COOKIE or auth.is_https(request)
+    response.set_cookie(dev, vid, httponly=True, samesite='lax', max_age=DEVICE_S, secure=secure, path='/')
+    value, exp = make_cookie(share, vid=vid, name=name)
     response.set_cookie(_cookie_name(share), value, httponly=True, samesite='lax', max_age=max(1, exp - int(time.time())),
-                        secure=config.FORCE_SECURE_COOKIE or auth.is_https(request), path='/')
+                        secure=secure, path='/')
     conn.execute('UPDATE field_live_shares SET views = views + 1, last_view = ? WHERE id = ?', (db.now(), share['id']))
     conn.commit()
     return _info(conn, share)
@@ -437,11 +556,19 @@ async def ws_pub_live(ws: WebSocket, token: str):
     if share is None:
         return
     sid = share['id']
-    if _viewers.get(sid, 0) >= VIEWERS_MAX:
+    if len(_live.get(sid, {})) >= VIEWERS_MAX:
         await ws.send_text(json.dumps({'t': 'error', 'error': 'İzleyici sayısı sınırda; biraz sonra yeniden deneyin'}, ensure_ascii=False))
         await ws.close(code=4429)
         return
-    _viewers[sid] = _viewers.get(sid, 0) + 1
+    _conn_seq[0] += 1
+    cid = _conn_seq[0]
+    me = {'vid': cookie_vid(share, ws.cookies.get(_cookie_name(share))), 'name': cookie_name_of(ws.cookies.get(_cookie_name(share))), 'ip': _client_ip(ws.headers, ws.client),
+          'ua': (ws.headers.get('user-agent') or '')[:300], 'since': db.now(), 'kick': False}
+    _live.setdefault(sid, {})[cid] = me
+
+    async def kicked():
+        await ws.send_text(json.dumps({'t': 'kicked'}))
+        await ws.close(code=4411)
     drain = asyncio.create_task(_drain(ws))
     try:
         share, task, flights, drones = await asyncio.to_thread(_ops_load, token)
@@ -450,11 +577,20 @@ async def ws_pub_live(ws: WebSocket, token: str):
         await ws.send_text(json.dumps(_hello(task, flights, {d['key']: drone_state(d) for d in drones}), ensure_ascii=False))
         checked = time.time()
         last, sent = {}, {}
+        seen = None
         while not drain.done():
             now = time.time()
+            if me['kick']:
+                return await kicked()
+            n = watching(sid)
+            if n != seen:   # izleyici yalnız SAYIYI görür
+                seen = n
+                await ws.send_text(json.dumps({'t': 'viewers', 'n': n}))
             if now - checked >= RECHECK_S:   # iptal / süre / görev kapanışı / dron listesi değişimi
                 checked = now
                 share, task2, flights2, drones = await asyncio.to_thread(_ops_load, token)
+                if share is not None and me['vid'] in {k['vid'] for k in _kicked(share)}:
+                    return await kicked()
                 if share is None or not cookie_ok(share, ws.cookies.get(_cookie_name(share))) or share['task_status'] not in OPEN_TASK:
                     await ws.send_text(json.dumps({'t': 'ended'}))
                     await ws.close(code=4410)
@@ -476,11 +612,9 @@ async def ws_pub_live(ws: WebSocket, token: str):
         pass
     finally:
         drain.cancel()
-        n = _viewers.get(sid, 1) - 1
-        if n > 0:
-            _viewers[sid] = n
-        else:
-            _viewers.pop(sid, None)
+        _live.get(sid, {}).pop(cid, None)
+        if not _live.get(sid):
+            _live.pop(sid, None)
 
 
 @ws_router.websocket('/ws/pub/izle/{token}/video')
@@ -502,9 +636,10 @@ async def ws_pub_video(ws: WebSocket, token: str):
         while True:
             await asyncio.sleep(RECHECK_S)
             s = await asyncio.to_thread(_load, token)
-            if s is None or cam_id not in _ids(s['camera_ids']) or s['task_status'] not in OPEN_TASK:
+            out = s is not None and cookie_vid(s, ws.cookies.get(_cookie_name(s))) in {k['vid'] for k in _kicked(s)}   # dışarı çıkarıldı
+            if out or s is None or cam_id not in _ids(s['camera_ids']) or s['task_status'] not in OPEN_TASK:
                 try:
-                    await ws.close(code=4410)
+                    await ws.close(code=4411 if out else 4410)
                 except Exception:   # noqa: BLE001
                     pass
                 return

@@ -39,3 +39,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .iz-fab { top: auto; bottom: 40px; }
   .iz-list { top: auto; bottom: 78px; }
 }
+.iz-watch { position: absolute; left: 12px; bottom: 40px; z-index: 6; display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px;
+  border-radius: 999px; background: rgba(11, 18, 32, .82); border: 1px solid rgba(255, 255, 255, .16); color: #dbe4f0; font: 600 12px/1.2 system-ui, sans-serif;
+  pointer-events: none; backdrop-filter: blur(6px); }
+.iz-watch svg { width: 14px; height: 14px; }
+@media (max-width: 700px) { .iz-watch { left: auto; right: 12px; } }

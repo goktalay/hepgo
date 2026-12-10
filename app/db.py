@@ -1664,6 +1664,7 @@ CREATE TABLE IF NOT EXISTS field_live_shares (
     expires_at  TEXT,                                     -- NULL: görev bitene kadar
     revoked_at  TEXT,
     views       INTEGER NOT NULL DEFAULT 0,               -- başarılı şifre girişi sayısı
+    kicked      TEXT NOT NULL DEFAULT '[]',               -- JSON: dışarı çıkarılan cihazlar [{vid, ip, device, at}]
     last_view   TEXT,
     created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
     created_at  TEXT NOT NULL
@@ -3417,6 +3418,8 @@ def _migrate(conn):
     for t in ('field_equipment', 'field_task_equipment'):   # ekipman stoktaki ürüne bağlı (ürün ararken seçilir)
         if 'product_id' not in {r[1] for r in conn.execute(f'PRAGMA table_info({t})')}:
             conn.execute(f'ALTER TABLE {t} ADD COLUMN product_id INTEGER REFERENCES products(id) ON DELETE SET NULL')
+    if 'kicked' not in {r[1] for r in conn.execute('PRAGMA table_info(field_live_shares)')}:   # izleme linki: dışarı çıkarılan cihazlar
+        conn.execute("ALTER TABLE field_live_shares ADD COLUMN kicked TEXT NOT NULL DEFAULT '[]'")
     if 'equip_init' not in {r[1] for r in conn.execute('PRAGMA table_info(field_tasks)')}:   # standart liste göreve kopyalandı mı
         conn.execute('ALTER TABLE field_tasks ADD COLUMN equip_init INTEGER NOT NULL DEFAULT 0')
     # Mesaj menüsü (WhatsApp tarzı): yanıt, iletildi, düzenlendi, herkesten silindi, değişiklik zamanı (açık sohbetler tazelensin)

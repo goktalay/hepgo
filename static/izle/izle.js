@@ -11,12 +11,14 @@ const $ = id => document.getElementById(id);
 
 // ---------------- dil ----------------
 const TEXT = {
-  tr: { gate_title: 'Canlı uçuş izleme', gate_sub: 'İzlemek için size verilen şifreyi girin.', password: 'Şifre', watch: 'İzle',
+  tr: { gate_title: 'Canlı uçuş izleme', gate_sub: 'İzlemek için adınızı ve size verilen şifreyi girin.', name: 'Ad soyad', need_name: 'Lütfen adınızı ve soyadınızı yazın.', password: 'Şifre', watch: 'İzle',
     ended_title: 'Yayın sona erdi', ended_sub: 'Bu izleme bağlantısı artık etkin değil.', bad: 'Bağlantı geçersiz ya da şifre hatalı.',
-    many: 'Çok fazla deneme yapıldı; birkaç dakika sonra yeniden deneyin.', net: 'Sunucuya ulaşılamadı; yeniden deneyin.', cams: 'Kameralar', open: 'açık' },
-  en: { gate_title: 'Live flight view', gate_sub: 'Enter the password you were given to watch.', password: 'Password', watch: 'Watch',
+    many: 'Çok fazla deneme yapıldı; birkaç dakika sonra yeniden deneyin.', net: 'Sunucuya ulaşılamadı; yeniden deneyin.', cams: 'Kameralar', open: 'açık', watching: '{n} kişi izliyor',
+    kicked_title: 'İzleme erişiminiz kaldırıldı', kicked_sub: 'Yayın yöneticisi bu cihazın izlemesini sonlandırdı.', kicked: 'Bu cihazın izleme erişimi kaldırıldı.' },
+  en: { gate_title: 'Live flight view', gate_sub: 'Enter your name and the password you were given.', name: 'Full name', need_name: 'Please enter your first and last name.', password: 'Password', watch: 'Watch',
     ended_title: 'The broadcast has ended', ended_sub: 'This viewing link is no longer active.', bad: 'The link is invalid or the password is wrong.',
-    many: 'Too many attempts; try again in a few minutes.', net: 'Could not reach the server; try again.', cams: 'Cameras', open: 'open' },
+    many: 'Too many attempts; try again in a few minutes.', net: 'Could not reach the server; try again.', cams: 'Cameras', open: 'open', watching: '{n} watching',
+    kicked_title: 'Your access was removed', kicked_sub: 'The broadcast manager ended viewing on this device.', kicked: 'Viewing access for this device was removed.' },
 };
 // Kamera penceresi metinleri (drone_camera.js Türkçe kaynak metinle çalışır; uygulamanın tam sözlüğü buraya yüklenmez)
 registerCatalog('en', {
@@ -51,25 +53,26 @@ async function boot() {
   try { res = await getJson(API); } catch { res = { status: 0, body: null }; }
   if (res.body && res.body.auth) return start(res.body);
   show('gate');
-  $('pw').focus();
+  $('nm').focus();
 }
 $('gate-form').addEventListener('submit', async ev => {
   ev.preventDefault();
   const btn = $('gate-btn'), err = $('gate-err');
   btn.disabled = true; err.hidden = true;
   try {
-    const res = await getJson(`${API}/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: $('pw').value }) });
+    const res = await getJson(`${API}/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: $('pw').value, name: $('nm').value.trim() }) });
     if (res.status === 200 && res.body && res.body.auth) { $('pw').value = ''; return start(res.body); }
-    err.textContent = T(res.status === 429 ? 'many' : res.status === 403 || res.status === 422 ? 'bad' : 'net');
+    err.textContent = T(res.status === 429 ? 'many' : res.body?.detail === 'kicked' ? 'kicked' : res.body?.detail === 'name' ? 'need_name' : res.status === 403 || res.status === 422 ? 'bad' : 'net');
   } catch { err.textContent = T('net'); }
   err.hidden = false; btn.disabled = false; $('pw').select();
 });
 
 // ---------------- izleme ----------------
 let wins = null, ended = false;
-function finish() {
+function finish(kicked = false) {
   if (ended) return;
   ended = true;
+  if (kicked) { $('ended-title').textContent = T('kicked_title'); $('ended-sub').textContent = T('kicked_sub'); }
   try { wins?.dispose(); } catch { /* */ }
   $('ops').removeAttribute('src');
   show('ended');
@@ -84,6 +87,12 @@ function start(info) {
   window.addEventListener('message', e => {
     if (e.origin !== location.origin || e.source !== frame.contentWindow || !e.data || typeof e.data !== 'object') return;
     if (e.data.t === 'izle-ended') finish();
+    else if (e.data.t === 'izle-kicked') finish(true);
+    else if (e.data.t === 'izle-viewers') {   // yalnız sayı: kimlerin izlediği izleyiciye gönderilmez
+      const w = $('watchers'), n = Number(e.data.n) || 0;
+      w.hidden = n < 1;
+      w.replaceChildren(icon('eye'), ` ${T('watching').replace('{n}', n)}`);
+    }
     else if (e.data.t === 'izle-auth' && !ended) location.reload();   // şifre oturumu düştü: şifre ekranına dön
   });
   if (info.cameras.length) cameras(info, frame);

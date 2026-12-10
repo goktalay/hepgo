@@ -111,10 +111,14 @@
     var h = hedef(g);
     var liste = [];
     try { liste = (typeof FLIGHTS !== "undefined" && FLIGHTS) ? FLIGHTS : []; } catch (e) {}
-    if (!h || !(Number(h.bridge_id) > 0)) return null;
-    var aday = null;
-    for (var i = 0; i < liste.length; i++) {
-      var f = liste[i];
+    if (!h || !Number(h.bridge_id)) return null;
+    var aday = null, i, f;
+    if (Number(h.bridge_id) < 0) {   // sanal dron (sunucudaki SITL): köprü kimliği = -dron kimliği
+      for (i = 0; i < liste.length; i++) if (Number(liste[i].sim_bridge_id) === Number(h.bridge_id)) return liste[i];
+      return null;
+    }
+    for (i = 0; i < liste.length; i++) {
+      f = liste[i];
       if (Number(f.bridge_id) !== Number(h.bridge_id) || f.protocol === "sanal") continue;
       if (Number(f.sysid) === Number(h.sysid)) return f;
       if (f.sysid === null || f.sysid === undefined) aday = aday || f;
@@ -173,7 +177,7 @@
       var info = f ? OZET[f.id] : null;
       var bas = kart.querySelector(".dron-kart-baslik");
       var btn = kart.querySelector(".hepgo-mp-kart-btn");
-      if (!f || !bas) {   // sanal dron / köprüsüz uçuş: aktarım yok
+      if (!f || !bas) {   // köprüsüz uçuş: aktarım yok
         if (btn) btn.remove();
         continue;
       }
@@ -280,9 +284,9 @@
         ekle(T("Kapanma"), Math.round((r.idle_timeout_s || 1800) / 60) + " " + T("dk hareketsizlikte"));
         govde.appendChild(kv);
       } else if (!r.bridge_online) {
-        govde.appendChild(el("div", "hepgo-mp-not", T("Köprü bağlı değil")));
+        govde.appendChild(el("div", "hepgo-mp-not", T(r.sim ? "Sanal dron henüz çalışmıyor" : "Köprü bağlı değil")));
       } else if (r.bridge_supported === false) {
-        govde.appendChild(el("div", "hepgo-mp-hata", T("Köprüyü güncelleyin") + " (Linux ≥" + r.min_versions.linux + " / Windows ≥" + r.min_versions.windows + ") · " + (r.bridge_ver || "?")));
+        govde.appendChild(el("div", "hepgo-mp-hata", r.sim ? T("Bu kurulumda sanal dron SITL ile çalışmıyor; Mission Planner bağlanamaz") : T("Köprüyü güncelleyin") + " (Linux ≥" + r.min_versions.linux + " / Windows ≥" + r.min_versions.windows + ") · " + (r.bridge_ver || "?")));
       }
       if (!r.active && r.planned_port) {   // kapalıyken de bu drona ayrılan port görünür
         var pl = el("div", "hepgo-mp-kv");

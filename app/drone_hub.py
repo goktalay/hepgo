@@ -1271,7 +1271,7 @@ class SitlDrone:
         self.sysid = int(flight.get('sysid') or 1)
         self.tip = drone_sitl.model_tipi(flight.get('drone_model'))
         self.host, self.platform, self.ver = 'sunucu', 'sitl', 'ArduPilot SITL'
-        self.caps = ['set_home', 'param', 'reboot', 'mission_set_current', 'altitude_change', 'arm_force', 'mission_start', 'mission_clear']
+        self.caps = ['set_home', 'param', 'reboot', 'mission_set_current', 'altitude_change', 'arm_force', 'mission_start', 'mission_clear', _mpr.CAP]
         self.session_id, self.packets, self.connected_at, self.last_seen = None, 0, db.now(), time.time()
         self.closing, self.log, self.tlog, self.tlog_path = None, None, None, None
         self.parser = _mav()
@@ -1290,7 +1290,7 @@ class SitlDrone:
     def info(self):
         return {'bridge_id': self.id, 'name': self.name, 'host': self.host, 'platform': self.platform, 'bridge_ver': self.ver, 'caps': self.caps,
                 'connected_at': self.connected_at, 'packets': self.packets, 'session_id': None, 'sim': True, 'sitl': True, 'sitl_state': self.state,
-                'drone_id': self.drone_id, 'task_id': self.task_id, 'flight_id': self.flight_id,
+                'drone_id': self.drone_id, 'task_id': self.task_id, 'flight_id': self.flight_id, 'mp_relays': _mpr.bridge_info_extra(self),
                 'drones': {str(s): st.d for s, st in self.drones.items()}}
 
     def _event(self, text, severity=6):
@@ -1309,7 +1309,12 @@ class SitlDrone:
         self.packets += 1
         self.last_seen = time.time()
         if self.loop is not None and not self.loop.is_closed():
-            self.loop.call_soon_threadsafe(_feed_mavlink, self, data)
+            self.loop.call_soon_threadsafe(self._feed, data)
+
+    def _feed(self, data):   # olay döngüsü: telemetri + (açıksa) Mission Planner aktarımı — gerçek köprüdeki ws_bridge yolunun karşılığı
+        msgs = _feed_mavlink(self, data)
+        if _mpr.RELAYS:
+            _mpr.from_drone(self, data, msgs)
 
     def _on_state(self, state, err=None):
         if state == 'lost' and self.loop is not None and not self.loop.is_closed():
@@ -1415,7 +1420,7 @@ class SitlDrone:
                     await ex(None, self._kayitli_yaz, kayitlar)
                 if n % 5 == 0:   # izleyici var mı
                     now = time.time()
-                    if any(v.task_id == self.task_id for v in VIEWERS.values()):
+                    if any(v.task_id == self.task_id for v in VIEWERS.values()) or _mpr.sim_keepalive(self.id):   # MP bağlıyken de çalışır
                         self.last_viewer = now
                     elif now - self.last_viewer > SIM_IDLE:
                         break

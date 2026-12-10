@@ -1,6 +1,6 @@
 """Canlı Uçuş › Mission Planner aktarımı (app/drone_mprelay.py; protokol v1.4 raw_up / cap 'mp_relay') — uçtan uca:
 sahte köprü WebSocket'i (caps mp_relay) + sahte Mission Planner UDP soketi.
-  - yetki: görev üyesi olmayan → 403; komut yetkisi olmayan görev üyesi okur ama açamaz; sanal dron / köprüsüz / eski köprü reddi
+  - yetki: görev üyesi olmayan → 403; komut yetkisi olmayan görev üyesi okur ama açamaz; çalışmayan sanal dron / köprüsüz / eski köprü reddi; sanal dron (SITL) aktarımı
   - aç → UDPCl adresi; HEARTBEAT her iki yön (MP → köprü ikili 0x01+ham, dron → MP); kilit yalnız GCS kalp atışıyla
   - IP kilidi: başka IP (127.0.0.2) reddedilir + denetim günlüğü; "IP kilidini sıfırla" sonrası yeni IP kilitlenir
   - isteğe bağlı eşleştirme (pair_sysid): yanlış sysid'li kalp atışı kilitlemez
@@ -132,7 +132,9 @@ def main():
         assert st['port_range'] == [14780, 14789] and st['can_manage'] is True and st['min_versions'] == {'linux': '1.1.6', 'windows': '1.1.0'}, st
         assert a.post(f'/api/field/flights/{fid}/mp-relay').status_code == 409
         r = a.post(f'/api/field/flights/{sfid}/mp-relay')
-        assert r.status_code == 400 and 'Sanal' in r.text, r.text
+        assert r.status_code == 409 and 'Sanal dron çalışmıyor' in r.text, r.text   # sanal dron: SITL çalışırken açılır (aşağıda sanal_dron)
+        sst = ok(a.get(f'/api/field/flights/{sfid}/mp-relay'))
+        assert sst['sim'] is True and sst['available'] is True and sst['bridge_online'] is False and sst['bridge_id'] == -sd['id'], sst
 
         # --- yetki: görev üyesi olmayan → 403; komut yetkisi olmayan üye okur, açamaz ---
         with TestClient(app, base_url='https://testserver') as y:
@@ -328,7 +330,65 @@ def main():
         with db.connect() as conn:
             reasons = [r[0] for r in conn.execute("SELECT detail FROM audit_logs WHERE action = 'Mission Planner aktarımı kapandı' ORDER BY id")]
         assert len(reasons) == 3 and 'kapatıldı' in reasons[0] and 'hareketsizlik' in reasons[1] and 'görev kapandı' in reasons[2], reasons
+    sanal_dron()
     print('Mission Planner aktarımı testleri geçti.')
+
+
+def sanal_dron():
+    """Sanal dron (drone_hub.SitlDrone; köprü kimliği -dron kimliği): MP baytları SITL bağlantısına write_raw ile, SITL baytları MP'ye."""
+    import asyncio
+    from app import drone_hub, drone_mprelay
+
+    class Link:
+        def __init__(self):
+            self.got, self.running = [], True
+
+        def write_raw(self, data):
+            self.got.append(bytes(data))
+            return True
+
+    class Sim:
+        id, caps, drones, link, param_izleyici = -99, [drone_mprelay.CAP], {}, Link(), None
+
+    async def run():
+        sim = Sim()
+        user = {'id': 1, 'full_name': 'Test'}
+        flight = {'id': 990001, 'task_id': 1, 'drone_id': 99, 'drone_code': 'DR-99', 'bridge_id': -99, 'sysid': 1}
+        try:
+            await drone_mprelay.open_relay(flight, user)
+            raise AssertionError('çalışmayan sanal dronda aktarım açıldı')
+        except RuntimeError as e:
+            assert 'Sanal dron' in str(e), e
+        drone_hub.SIMS[-99] = sim
+        eski = drone_mprelay._task_statuses
+        drone_mprelay._task_statuses = lambda ids: {i: 'GOREVDE' for i in ids}   # bakım döngüsü uydurma görevi "kapalı" saymasın
+        try:
+            r, yeni = await drone_mprelay.open_relay(flight, user, host='127.0.0.1')
+            assert yeni and r.sim and r.izleyici is None and r.port == drone_mprelay.preferred_port(flight), r.port
+            s = udp_sock()
+            hb = gcs_hb()
+            s.sendto(hb, ('127.0.0.1', r.port))
+            for _ in range(50):
+                await asyncio.sleep(0.05)
+                if sim.link.got:
+                    break
+            assert sim.link.got == [hb] and r.locked_ip == '127.0.0.1' and r.info()['bridge_online'], (sim.link.got, r.locked_ip)
+            assert drone_mprelay.sim_keepalive(-99) and not drone_mprelay.sim_keepalive(-98)
+            d = drone_hb(1)
+            drone_mprelay.from_drone(sim, d, [])
+            await asyncio.sleep(0.2)
+            assert recv_udp(s) == d, 'SITL verisi MP\'ye gitmedi'
+            sim.link.running = False
+            sim.link.write_raw = lambda data: False   # SITL bağlantısı yok: sayılır, atılır
+            s.sendto(hb, ('127.0.0.1', r.port))
+            await asyncio.sleep(0.3)
+            assert r.dropped_offline == 1, r.dropped_offline
+            s.close()
+            assert drone_mprelay.close_relay(flight['id'], 'test')
+        finally:
+            drone_mprelay._task_statuses = eski
+            drone_hub.SIMS.pop(-99, None)
+    asyncio.run(run())
 
 
 if __name__ == '__main__':

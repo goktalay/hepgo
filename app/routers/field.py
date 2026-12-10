@@ -608,7 +608,8 @@ class MpRelayIn(BaseModel):
 
 def _mp_flight(fid, user, write):
     """Uçuş + görev bağlamı ve yetki: Canlı Uçuş okuma + görev üyesi / saha yöneticisi; açma/kapama/sıfırlama için ayrıca
-    drone_mprelay.can_manage (komut yetkisi). Sanal dron ve köprüsüz uçuş için aktarım yok."""
+    drone_mprelay.can_manage (komut yetkisi). Sanal dronun "köprüsü" sunucudaki SITL'dir (kimlik -dron kimliği);
+    köprüsüz gerçek uçuş için aktarım yok."""
     with db.connect() as conn:
         f = flight_row(conn, fid)
         t = get_task(conn, f['task_id'])
@@ -621,6 +622,8 @@ def _mp_flight(fid, user, write):
         d = db.row(conn.execute('SELECT code, protocol FROM drone_drones WHERE id = ?', (f['drone_id'],))) if f['drone_id'] else None
     f['drone_code'] = (d or {}).get('code')
     f['protocol'] = (d or {}).get('protocol') or 'mavlink'
+    if f['protocol'] == 'sanal' and f['drone_id']:
+        f['bridge_id'] = -int(f['drone_id'])   # drone_hub.SIMS anahtarı
     f['task_status'] = t['status']
     f['task_code'] = t['code']
     return f
@@ -629,14 +632,14 @@ def _mp_flight(fid, user, write):
 def _mp_status(f, request):
     from .drone import _req_host
     r = drone_mprelay.get(f['id'])
-    b = drone_hub.BRIDGES.get(f['bridge_id']) if f['bridge_id'] else None
+    b = drone_hub._bridge_or_sim(f['bridge_id']) if f['bridge_id'] else None
     base = {'flight_id': f['id'], 'task_id': f['task_id'], 'bridge_id': f['bridge_id'], 'sysid': f['sysid'], 'protocol': f['protocol'],
             'bridge_online': b is not None, 'bridge_ver': b.ver if b else None, 'bridge_platform': b.platform if b else None,
             'bridge_supported': drone_mprelay.bridge_supported(b) if b else None, 'update_hint': drone_mprelay.update_hint(),
             'min_versions': drone_mprelay.MIN_VERSIONS, 'host': drone_mprelay.PUBLIC_HOST or _req_host(request) or None,
             'port_range': [drone_mprelay.UDP_BASE, drone_mprelay.UDP_BASE + drone_mprelay.UDP_COUNT - 1], 'idle_timeout_s': drone_mprelay.IDLE_S,
             'planned_port': drone_mprelay.preferred_port(f),   # dron başına kararlı port (TCP ve UDP aynı numara)
-            'available': f['protocol'] != 'sanal' and bool(f['bridge_id']) and f['task_status'] in drone_mprelay.OPEN_TASK}
+            'sim': f['protocol'] == 'sanal', 'available': bool(f['bridge_id']) and f['task_status'] in drone_mprelay.OPEN_TASK}
     return {**base, **(r.info() if r else {'active': False})}
 
 
@@ -661,8 +664,6 @@ async def mp_relay_status(fid: int, request: Request, user=Depends(auth.current_
 @router.post('/flights/{fid}/mp-relay')
 async def mp_relay_open(fid: int, request: Request, body: Optional[MpRelayIn] = None, user=Depends(auth.current_user)):
     f = await run_in_threadpool(_mp_flight, fid, user, True)
-    if f['protocol'] == 'sanal':
-        raise HTTPException(400, 'Sanal dron için Mission Planner aktarımı yok (Uçuş Simülatörü kendi bağlantısını verir)')
     if not f['bridge_id']:
         raise HTTPException(400, 'Uçuşa köprü atanmadı (Uçuş Yönetimi › Düzenle › Bağlantı)')
     if f['task_status'] not in drone_mprelay.OPEN_TASK:

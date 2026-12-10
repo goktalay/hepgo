@@ -27,6 +27,11 @@ ile de bağlanayım." Simülatördeki mekanizmanın (app/flightsim.py _udp_ac/_U
   UDP_BASE + (dron kimliği % UDP_COUNT); doluysa sıradaki boş port. TCP akışı MAVLink çerçevelerine bölünür (v1 0xFE / v2 0xFD) ve
   her çerçeve UDP datagramıyla aynı denetimlerden (IP kilidi, eşleştirme, hız sınırı) geçer; dron verisi en son veri gönderen
   bağlantıya (TCP ya da UDP) yazılır. Kilitlenmemiş TCP bağlantısı TCP_AUTH_S içinde GCS kalp atışı göndermezse kapatılır.
+- SANAL DRON (kullanıcı isteği: "sanal dronda neden yok"): görevin sanal dronu gerçek bir ArduPilot SITL sürecidir (drone_hub.SitlDrone;
+  köprü kimliği -dron_kimliği, cap 'mp_relay'). Aktarım aynıdır; köprü WS'i yerine ham baytlar SITL bağlantısına doğrudan yazılır
+  (kopru_core.MavLink.write_raw) ve SITL'den gelen ham baytlar MP'ye gider. MP PARAM_SET'leri sanal dronun kendi parametre izleyicisine
+  (kaynak 'mp') işlenir. MP bağlıyken sanal dron izleyici kalmasa da durmaz (sim_keepalive). SITL kapalı kurulumdaki basit SimDrone
+  MAVLink konuşmadığı için desteklenmez.
 """
 import asyncio
 import os
@@ -131,7 +136,8 @@ class Relay:
         self.task_id = int(flight['task_id'])
         self.drone_id = flight.get('drone_id')
         self.drone_code = flight.get('drone_code')
-        self.bridge_id = int(flight['bridge_id'])
+        self.bridge_id = int(flight['bridge_id'])   # gerçek köprü (pozitif) ya da sanal dron (negatif, -dron kimliği)
+        self.sim = self.bridge_id < 0
         self.sysid = int(flight['sysid']) if flight.get('sysid') else None
         self.opened_by = user['id']
         self.opened_by_name = user.get('full_name') or user.get('username') or ''
@@ -164,7 +170,7 @@ class Relay:
         self.queue = asyncio.Queue(maxsize=1000)
         self.sender = None
         self.izleyici = None
-        if self.drone_id:
+        if self.drone_id and not self.sim:   # sanal dronun kendi izleyicisi var (SitlDrone.param_izleyici)
             try:
                 self.izleyici = drone_params.Izleyici(self.drone_id, self._param_note, gercek=True)
             except Exception:   # noqa: BLE001
@@ -173,7 +179,7 @@ class Relay:
     # ---- durum ----
     def info(self):
         hub = _hub()
-        b = hub.BRIDGES.get(self.bridge_id)
+        b = hub._bridge_or_sim(self.bridge_id)
         now = time.time()
         return {'active': not self.closed, 'flight_id': self.flight_id, 'task_id': self.task_id, 'drone_id': self.drone_id, 'bridge_id': self.bridge_id,
                 'sysid': self.sysid, 'host': self.host, 'port': self.port, 'address': f'{self.host}:{self.port}' if self.host and self.port else None,
@@ -350,9 +356,17 @@ class Relay:
         self.last_rx = self.last_activity = now
         self.rx_pk += 1
         self.rx_bytes += len(data)
-        b = _hub().BRIDGES.get(self.bridge_id)
+        b = _hub()._bridge_or_sim(self.bridge_id)
         if b is None or not bridge_supported(b):
             self.dropped_offline += 1
+        elif self.sim:   # sanal dron: ham bayt SITL bağlantısına (iş parçacığı kilitli yazma)
+            try:
+                if b.link is None or not b.link.write_raw(data):
+                    self.dropped_offline += 1
+                elif getattr(b, 'param_izleyici', None) is not None:
+                    b.param_izleyici.gcs_bayt(data)   # MP PARAM_SET → kalıcı kayıt (simülatördeki yakalamayla aynı)
+            except Exception:   # noqa: BLE001
+                self.dropped_offline += 1
         else:
             try:
                 self.queue.put_nowait(bytes([RAW_UP]) + data)
@@ -363,7 +377,7 @@ class Relay:
     async def _send_loop(self):
         while True:
             frame = await self.queue.get()
-            b = _hub().BRIDGES.get(self.bridge_id)
+            b = _hub()._bridge_or_sim(self.bridge_id)
             if b is None:
                 self.dropped_offline += 1
                 continue
@@ -397,13 +411,13 @@ class Relay:
     def _target_sysid(self, b=None):
         if self.sysid:
             return self.sysid
-        b = b or _hub().BRIDGES.get(self.bridge_id)
+        b = b or _hub()._bridge_or_sim(self.bridge_id)
         if b is not None and b.drones:
             return sorted(b.drones)[0]
         return 1
 
     def _mode_text(self, custom_mode):
-        b = _hub().BRIDGES.get(self.bridge_id)
+        b = _hub()._bridge_or_sim(self.bridge_id)
         st = b.drones.get(self._target_sysid(b)) if b is not None else None
         vtype = (st.d.get('type') if st else None) or 2
         return _hub()._mode_name(vtype, int(custom_mode))
@@ -479,7 +493,7 @@ class Relay:
 
     def _event(self, text, sev='bilgi', genel=False):
         hub = _hub()
-        b = hub.BRIDGES.get(self.bridge_id)
+        b = hub._bridge_or_sim(self.bridge_id)
         if b is None:
             return
         sysid = self._target_sysid(b)
@@ -499,7 +513,8 @@ class Relay:
         def work():
             try:
                 with db.connect() as conn:
-                    db.audit(conn, user_id, action, 'field_flight', rid, f"{fid or ''} · köprü {self.bridge_id} · {detail}"[:500])
+                    kim = 'sanal dron' if self.sim else f'köprü {self.bridge_id}'
+                    db.audit(conn, user_id, action, 'field_flight', rid, f"{fid or ''} · {kim} · {detail}"[:500])
                     conn.commit()
             except Exception:   # noqa: BLE001
                 pass
@@ -525,9 +540,13 @@ async def open_relay(flight, user, pair_sysid=None, host=None):
     if cur is not None:
         return cur, False
     hub = _hub()
-    b = hub.BRIDGES.get(int(flight['bridge_id']))
+    b = hub._bridge_or_sim(int(flight['bridge_id']))
+    sim = int(flight['bridge_id']) < 0
     if b is None:
-        raise RuntimeError('Köprü bağlı değil: Mission Planner aktarımı köprü çevrimiçiyken açılır')
+        raise RuntimeError('Sanal dron çalışmıyor: Canlı Uçuş ekranı açıkken yeniden deneyin' if sim
+                           else 'Köprü bağlı değil: Mission Planner aktarımı köprü çevrimiçiyken açılır')
+    if sim and not bridge_supported(b):
+        raise RuntimeError('Bu kurulumda sanal dron SITL ile çalışmıyor; Mission Planner bağlanamaz')
     if not bridge_supported(b):
         raise RuntimeError(f"{update_hint()} — bu köprü {b.ver or 'eski sürüm'}, Mission Planner aktarımını desteklemiyor")
     if pair_sysid is not None and not (1 <= int(pair_sysid) <= 255):
@@ -580,6 +599,12 @@ def from_drone(bridge, data, msgs):
             r.to_mp(buf)
 
 
+def sim_keepalive(bridge_id):
+    """Sanal dron (drone_hub.SitlDrone.run): Mission Planner bağlıyken izleyici kalmasa da SITL durdurulmaz."""
+    now = time.time()
+    return any(r.last_rx and now - r.last_rx < CONNECTED_S for r in for_bridge(bridge_id))
+
+
 def izleyici(bridge_id, sysid):
     """PARAM_VALUE yankısı (drone_hub._feed_msgs) için: bu köprü + sysid'e ait açık aktarımın parametre izleyicisi."""
     for r in for_bridge(bridge_id):
@@ -619,12 +644,12 @@ async def _maintenance():
             if now - r.last_activity > IDLE_S:
                 close_relay(fid, f'{IDLE_S // 60} dk hareketsizlik')
                 continue
-            if r.bridge_id in hub.BRIDGES:
+            if hub._bridge_or_sim(r.bridge_id) is not None:
                 r.offline_since = None
             elif r.offline_since is None:
                 r.offline_since = now
             elif now - r.offline_since > BRIDGE_GRACE_S:
-                close_relay(fid, 'köprü çevrimdışı')
+                close_relay(fid, 'sanal dron durdu' if r.sim else 'köprü çevrimdışı')
         if RELAYS and now - last_task_check >= TASK_CHECK_S:
             last_task_check = now
             try:

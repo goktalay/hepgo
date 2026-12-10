@@ -18,7 +18,7 @@
   if (document.documentElement.dataset.hepgoIzle) return;   // dış izleme linki: salt okunur
   var SOZ = {
     "Lua scriptleri": { en: "Lua scripts" }, "Scriptler AÇIK": { en: "Scripts ON" }, "Scriptler KAPALI": { en: "Scripts OFF" },
-    "Durum bilinmiyor": { en: "State unknown" }, "Aç": { en: "Enable" }, "Kapat": { en: "Disable" }, "Yenile": { en: "Refresh" },
+    "Durum bilinmiyor": { en: "State unknown" }, "Aç": { en: "Enable" }, "Açık": { en: "On" }, "Kapalı": { en: "Off" }, "Kapat": { en: "Disable" }, "Yenile": { en: "Refresh" },
     "Script ekle": { en: "Add script" }, "Sil": { en: "Delete" }, "Sürdür": { en: "Resume" }, "İptal": { en: "Cancel" }, "Tamam": { en: "OK" },
     "Dronda script dosyası yok.": { en: "No script files on the drone." }, "Dosyalar okunuyor…": { en: "Reading files…" },
     "Yükleniyor": { en: "Uploading" }, "Yükleme kesildi": { en: "Upload interrupted" }, "Yüklendi": { en: "Uploaded" }, "Yükleme hatası": { en: "Upload failed" },
@@ -82,34 +82,36 @@
     return { taban: "/api/field/flights/" + f.id + "/scripts", sorgu: "?sysid=" + encodeURIComponent(h.sysid) };
   }
 
-  // ---- kart düğmesi ----
+  // ---- kart kutusu (telemetri ızgarasında BAT / GPS gibi hücre; eskiden başlıkta "LUA" düğmesiydi) ----
   function kartDugmeleri() {
     var kartlar = document.querySelectorAll("[id^='dronKart_']");
     for (var i = 0; i < kartlar.length; i++) {
       var kart = kartlar[i], g = Number(kart.id.slice(9));
-      var bas = kart.querySelector(".dron-kart-baslik"), btn = kart.querySelector(".hepgo-scr-kart-btn");
-      if (!bas || !ucus(g) || !hedef(g)) { if (btn) btn.remove(); continue; }
+      var izgara = kart.querySelector(".dk-telemetri"), dinamik = izgara ? izgara.querySelector(".dk-tel-dinamik") : null;
+      var btn = kart.querySelector(".hepgo-scr-hucre"), eski = kart.querySelector(".hepgo-scr-kart-btn");
+      if (eski) eski.remove();
+      if (!izgara || !dinamik || !ucus(g) || !hedef(g)) { if (btn) btn.remove(); continue; }
       if (!btn) {
-        btn = el("button", "hepgo-scr-kart-btn", "LUA");
+        btn = el("button", "dk-tel-hucre dk-hucre-btn hepgo-hucre hepgo-scr-hucre");
         btn.type = "button";
+        btn.appendChild(el("i", "fa-solid fa-file-code"));
+        btn.appendChild(el("span", "dk-tel-deger"));
+        btn.appendChild(el("span", "dk-tel-etiket", "LUA"));
         (function (gg, b) {
-          var durdur = function (ev) { ev.stopPropagation(); };
-          b.addEventListener("click", durdur);
-          b.addEventListener("pointerup", durdur);
-          b.addEventListener("pointerdown", function (ev) {
-            if (ev.button !== 0 && ev.pointerType === "mouse") return;
+          b.addEventListener("click", function (ev) {   // ızgara sürüklenirken hücreler tıklama almaz (stil.css .surukleniyor)
             ev.stopPropagation(); ev.preventDefault();
             pencereAc(gg, { x: ev.clientX, y: ev.clientY });
           });
         })(g, btn);
-        var once = bas.querySelector(".hepgo-mp-kart-btn") || bas.querySelector(".hk-bagla");
-        if (once) bas.insertBefore(btn, once); else bas.appendChild(btn);
+        izgara.insertBefore(btn, dinamik.nextSibling);   // sıra: … GPS, LUA, MP, TİP …
       }
       var s = durum(g), scr = s ? s.scr : null;
       var acik = scr !== null && scr !== undefined && Number(scr) >= 1;
       var bilinmiyor = scr === null || scr === undefined;
       btn.classList.toggle("acik", acik);
       btn.classList.toggle("bilinmiyor", bilinmiyor);
+      var deger = bilinmiyor ? "\u2014" : acik ? T("Açık") : T("Kapalı");
+      if (btn.children[1].textContent !== deger) btn.children[1].textContent = deger;
       btn.title = T("Lua scriptleri") + " · " + (bilinmiyor ? T("Durum bilinmiyor") : acik ? T("Scriptler AÇIK") : T("Scriptler KAPALI"));
     }
   }

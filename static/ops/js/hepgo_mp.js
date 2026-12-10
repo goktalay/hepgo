@@ -24,6 +24,7 @@
     "Mission Planner": {},
     "MISSION PLANNER": {},
     "Mission Planner aktarımı": { en: "Mission Planner relay", de: "Mission-Planner-Weiterleitung", fr: "Relais Mission Planner", es: "Retransmisión a Mission Planner", ru: "Ретрансляция в Mission Planner", ar: "ترحيل Mission Planner" },
+    "Bağlı": { en: "Linked", de: "Verbunden", fr: "Connecté", es: "Conectado", ru: "Подключено", ar: "متصل" },
     "Kapalı": { en: "Off", de: "Aus", fr: "Désactivé", es: "Desactivado", ru: "Выключено", ar: "مغلق" },
     "Açık · MP bekleniyor": { en: "On · waiting for MP", de: "An · warte auf MP", fr: "Actif · en attente de MP", es: "Activo · esperando MP", ru: "Включено · ожидание MP", ar: "مفتوح · بانتظار MP" },
     "Açık · MP bağlı": { en: "On · MP connected", de: "An · MP verbunden", fr: "Actif · MP connecté", es: "Activo · MP conectado", ru: "Включено · MP подключён", ar: "مفتوح · MP متصل" },
@@ -97,9 +98,7 @@
       ".hepgo-mp-not{opacity:.75;font-size:10.5px;line-height:1.4}" +
       ".hepgo-mp-not ol{margin:2px 0 0 16px;padding:0}" +
       ".hepgo-mp-hata{color:#ff9d9d}" +
-      ".hepgo-mp-kart-btn{flex:0 0 auto;margin:0 4px;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;line-height:1.4;cursor:pointer;white-space:nowrap;border:1px solid rgba(255,190,60,.5);background:rgba(255,190,60,.12);color:#ffc65a}" +
-      ".hepgo-mp-kart-btn.kapali{border-color:rgba(150,150,150,.4);background:rgba(150,150,150,.1);color:#aab}" +
-      ".hepgo-mp-kart-btn.bagli{border-color:rgba(60,200,110,.55);background:rgba(60,200,110,.14);color:#5fdc8f}";
+      "";
     document.head.appendChild(st);
   }
 
@@ -169,6 +168,8 @@
       kartRozetleri();
     }).catch(function () {});
   }
+  // Kart içindeki MP kutusu (telemetri ızgarasında BAT / GPS gibi hücre): aktarım kapalıyken kopuk zincir, açılınca zincir;
+  // Mission Planner bağlanınca yeşil. Tıklayınca aktarım penceresi açılır. (Eskiden başlıkta "MP" düğmesiydi.)
   function kartRozetleri() {
     var kartlar = document.querySelectorAll("[id^='dronKart_']");
     for (var i = 0; i < kartlar.length; i++) {
@@ -176,37 +177,41 @@
       var g = Number(kart.id.slice(9));
       var f = ucusBul(g);
       var info = f ? OZET[f.id] : null;
-      var bas = kart.querySelector(".dron-kart-baslik");
-      var btn = kart.querySelector(".hepgo-mp-kart-btn");
-      if (!f || !bas) {   // köprüsüz uçuş: aktarım yok
+      var izgara = kart.querySelector(".dk-telemetri"), dinamik = izgara ? izgara.querySelector(".dk-tel-dinamik") : null;
+      var btn = kart.querySelector(".hepgo-mp-hucre");
+      var eski = kart.querySelector(".hepgo-mp-kart-btn");
+      if (eski) eski.remove();
+      if (!f || !izgara || !dinamik) {   // köprüsüz uçuş: aktarım yok
         if (btn) btn.remove();
         continue;
       }
       if (!btn) {
-        btn = el("button", "hepgo-mp-kart-btn", "MP");
+        btn = el("button", "dk-tel-hucre dk-hucre-btn hepgo-hucre hepgo-mp-hucre");
         btn.type = "button";
+        btn.appendChild(el("i", "fa-solid fa-link-slash"));
+        btn.appendChild(el("span", "dk-tel-deger"));
+        btn.appendChild(el("span", "dk-tel-etiket", "MP"));
         (function (gg, b) {
-          var durdur = function (ev) { ev.stopPropagation(); };   // başlık tıklaması kartı küçültmesin
-          b.addEventListener("click", durdur);
-          b.addEventListener("pointerup", durdur);
-          b.addEventListener("pointerdown", function (ev) {
-            if (ev.button !== 0 && ev.pointerType === "mouse") return;
+          b.addEventListener("click", function (ev) {   // ızgara sürüklenirken hücreler tıklama almaz (stil.css .surukleniyor)
             ev.stopPropagation(); ev.preventDefault();
             mpPencereAc(gg, { x: ev.clientX, y: ev.clientY });
           });
         })(g, btn);
-        var bagla = bas.querySelector(".hk-bagla");
-        if (bagla) bas.insertBefore(btn, bagla); else bas.appendChild(btn);
+        var lua = izgara.querySelector(".hepgo-scr-hucre");
+        izgara.insertBefore(btn, (lua || dinamik).nextSibling);   // sıra: … GPS, LUA, MP, TİP …
       }
-      btn.classList.toggle("bagli", !!(info && info.connected));
-      btn.classList.toggle("kapali", !info);
-      if (!info) {
-        btn.textContent = "MP";
-        btn.title = T("Mission Planner aktarımı") + " (TCP / UDPCl) · " + T("Kapalı");
-      } else {
-        btn.textContent = "MP :" + info.port + (info.connected ? " \u25cf" : " \u25cb");
-        btn.title = T("Mission Planner aktarımı") + " · TCP / UDPCl " + (info.address || "") + " · " + (info.connected ? T("Açık · MP bağlı") + " " + (info.locked_ip || "") + (info.transport ? " (" + info.transport.toUpperCase() + ")" : "") : T("Açık · MP bekleniyor"));
+      var durum = !info ? "kapali" : info.connected ? "bagli" : "bekliyor";
+      if (btn.dataset.durum !== durum) {
+        btn.dataset.durum = durum;
+        btn.classList.toggle("bagli", durum === "bagli");
+        btn.classList.toggle("bekliyor", durum === "bekliyor");
+        btn.classList.toggle("kapali", durum === "kapali");
+        btn.firstChild.className = "fa-solid " + (durum === "kapali" ? "fa-link-slash" : "fa-link");
       }
+      var deger = !info ? T("Kapalı") : info.connected ? T("Bağlı") : ":" + info.port;
+      if (btn.children[1].textContent !== deger) btn.children[1].textContent = deger;
+      btn.title = !info ? T("Mission Planner aktarımı") + " (TCP / UDPCl) · " + T("Kapalı")
+        : T("Mission Planner aktarımı") + " · TCP / UDPCl " + (info.address || "") + " · " + (info.connected ? T("Açık · MP bağlı") + " " + (info.locked_ip || "") + (info.transport ? " (" + info.transport.toUpperCase() + ")" : "") : T("Açık · MP bekleniyor"));
     }
   }
 

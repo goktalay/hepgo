@@ -635,6 +635,7 @@ def _mp_status(f, request):
             'bridge_supported': drone_mprelay.bridge_supported(b) if b else None, 'update_hint': drone_mprelay.update_hint(),
             'min_versions': drone_mprelay.MIN_VERSIONS, 'host': drone_mprelay.PUBLIC_HOST or _req_host(request) or None,
             'port_range': [drone_mprelay.UDP_BASE, drone_mprelay.UDP_BASE + drone_mprelay.UDP_COUNT - 1], 'idle_timeout_s': drone_mprelay.IDLE_S,
+            'planned_port': drone_mprelay.preferred_port(f),   # dron başına kararlı port (TCP ve UDP aynı numara)
             'available': f['protocol'] != 'sanal' and bool(f['bridge_id']) and f['task_status'] in drone_mprelay.OPEN_TASK}
     return {**base, **(r.info() if r else {'active': False})}
 
@@ -661,7 +662,7 @@ async def mp_relay_status(fid: int, request: Request, user=Depends(auth.current_
 async def mp_relay_open(fid: int, request: Request, body: Optional[MpRelayIn] = None, user=Depends(auth.current_user)):
     f = await run_in_threadpool(_mp_flight, fid, user, True)
     if f['protocol'] == 'sanal':
-        raise HTTPException(400, 'Sanal dron için Mission Planner aktarımı yok (Uçuş Simülatörü kendi UDP bağlantısını verir)')
+        raise HTTPException(400, 'Sanal dron için Mission Planner aktarımı yok (Uçuş Simülatörü kendi bağlantısını verir)')
     if not f['bridge_id']:
         raise HTTPException(400, 'Uçuşa köprü atanmadı (Uçuş Yönetimi › Düzenle › Bağlantı)')
     if f['task_status'] not in drone_mprelay.OPEN_TASK:

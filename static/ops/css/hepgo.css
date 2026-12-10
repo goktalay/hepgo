@@ -381,6 +381,7 @@ html[data-hepgo-izle] .dk-kamera-satir,
 html[data-hepgo-izle] .dk-param-serit,
 html[data-hepgo-izle] .dk-mini-popup,
 html[data-hepgo-izle] .dk-param-popup,
+html[data-hepgo-izle] .hepgo-mp-kart-btn,
 html[data-hepgo-izle] .dk-islem-btn,
 html[data-hepgo-izle] .gorev-dugmeler { display: none !important; }
 /* Telemetri hücreleri yalnız gösterge: tıklayınca açılan komut pencereleri (mod / irtifa / ARM / işlemler) açılmaz */
@@ -391,3 +392,5 @@ html[data-hepgo-izle] .dron-kart.hk-baglantisiz { filter: none; opacity: 1; }
 @media (max-width: 700px) {
   html[data-hepgo-izle] .dron-kart.ayrik { width: calc(100vw - 62px) !important; max-width: 400px; }
 }
+/* MP düğmesi (port numarasıyla) varken dron adına yer kalsın: köprü çipi daralır */
+.dron-kart-baslik .hepgo-mp-kart-btn ~ .hk-bagla { max-width: 84px; }

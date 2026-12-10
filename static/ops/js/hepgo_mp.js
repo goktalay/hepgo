@@ -12,8 +12,8 @@
 //   DELETE /api/field/flights/<ucus>/mp-relay        kapat
 //   POST   /api/field/flights/<ucus>/mp-relay/reset-ip
 // Arayuz: dron karti › ISLEMLER › "Mission Planner" (yeni grup) ve
-// aktarim acikken kart basliginda (baglanti cipinin solunda) "MP" dugmesi (yesil: MP bagli,
-// sari: bekleniyor). Pencere: adres (UDPCl) + Kopyala, bagli MP IP'si,
+// koprulu her gercek dronun kart basliginda (baglanti cipinin solunda) "MP" dugmesi (gri: kapali, yesil: MP bagli,
+// sari: bekleniyor). Pencere: adres (TCP ve UDPCl; dron basina ayri port) + Kopyala, bagli MP IP'si,
 // son paket, sayaclar, Kapat, IP kilidini sifirla, MP adimlari.
 // Dil: HEPGO dili (parent <html lang>) — 7 dil (tr/en/de/fr/es/ru/ar).
 // =================================================================
@@ -53,6 +53,12 @@
     "İlk bağlanan bilgisayarın IP'si kilitlenir; başka bilgisayardan bağlanmak için kilidi sıfırlayın.": { en: "The first connecting computer's IP is locked; reset the lock to connect from another computer.", de: "Die IP des ersten verbundenen Rechners wird gesperrt; für einen anderen Rechner Sperre zurücksetzen.", fr: "L'IP du premier ordinateur connecté est verrouillée ; réinitialisez pour en changer.", es: "Se bloquea la IP del primer equipo conectado; restablezca el bloqueo para usar otro.", ru: "IP первого подключившегося компьютера закрепляется; для другого компьютера сбросьте привязку.", ar: "يُقفل عنوان IP لأول حاسوب يتصل؛ أعد تعيين القفل للاتصال من حاسوب آخر." },
     "HEPGO ve Mission Planner aynı anda komut verebilir; MP komutları konsolda \"Mission Planner:\" satırıyla görünür.": { en: "HEPGO and Mission Planner can both command at once; MP commands appear in the console as \"Mission Planner:\" lines.", de: "HEPGO und Mission Planner können gleichzeitig steuern; MP-Befehle erscheinen in der Konsole als „Mission Planner:“-Zeilen.", fr: "HEPGO et Mission Planner peuvent commander en même temps ; les commandes MP apparaissent dans la console (« Mission Planner: »).", es: "HEPGO y Mission Planner pueden enviar órdenes a la vez; las de MP aparecen en la consola como «Mission Planner:».", ru: "HEPGO и Mission Planner могут управлять одновременно; команды MP видны в консоли строками «Mission Planner:».", ar: "يمكن لـ HEPGO وMission Planner إرسال الأوامر معًا؛ تظهر أوامر MP في وحدة التحكم بسطر \"Mission Planner:\"." },
     "Mission Planner aktarımı kapatılsın mı?": { en: "Close the Mission Planner relay?", de: "Mission-Planner-Weiterleitung schließen?", fr: "Fermer le relais Mission Planner ?", es: "¿Cerrar la retransmisión a Mission Planner?", ru: "Закрыть ретрансляцию в Mission Planner?", ar: "هل تريد إغلاق ترحيل Mission Planner؟" },
+    "Sağ üstte bağlantı türünü TCP seçin, Connect'e basın (UDPCl de çalışır).": { en: "Top right: choose link type TCP and press Connect (UDPCl also works).", de: "Oben rechts Verbindungstyp TCP wählen und Connect drücken (UDPCl geht auch).", fr: "En haut à droite : choisissez TCP puis Connect (UDPCl fonctionne aussi).", es: "Arriba a la derecha: elija TCP y pulse Connect (UDPCl también funciona).", ru: "Справа вверху выберите TCP и нажмите Connect (UDPCl тоже работает).", ar: "في أعلى اليمين اختر TCP ثم اضغط Connect (يعمل UDPCl أيضًا)." },
+    "Sunucu": { en: "Host", de: "Host", fr: "Hôte", es: "Host", ru: "Хост", ar: "الخادم" },
+    "Port": {},
+    "Bağlantı türü": { en: "Link type", de: "Verbindungstyp", fr: "Type de liaison", es: "Tipo de enlace", ru: "Тип соединения", ar: "نوع الاتصال" },
+    "Bu drona ayrılan port (TCP ve UDP)": { en: "Port reserved for this drone (TCP and UDP)", de: "Für diese Drohne reservierter Port (TCP und UDP)", fr: "Port réservé à ce drone (TCP et UDP)", es: "Puerto reservado para este dron (TCP y UDP)", ru: "Порт этого дрона (TCP и UDP)", ar: "المنفذ المخصص لهذه الطائرة (TCP و UDP)" },
+    "Her dronun portu ayrıdır; bağlantı açılınca dışarıdan erişilir.": { en: "Each drone has its own port; it is reachable from outside once the link is opened.", de: "Jede Drohne hat einen eigenen Port; nach dem Öffnen von außen erreichbar.", fr: "Chaque drone a son propre port ; accessible de l'extérieur une fois la liaison ouverte.", es: "Cada dron tiene su propio puerto; accesible desde fuera al abrir el enlace.", ru: "У каждого дрона свой порт; доступен извне после открытия.", ar: "لكل طائرة منفذها؛ يمكن الوصول إليه من الخارج بعد فتح الاتصال." },
     "Hata": { en: "Error", de: "Fehler", fr: "Erreur", es: "Error", ru: "Ошибка", ar: "خطأ" }
   };
   function dil() {
@@ -92,6 +98,7 @@
       ".hepgo-mp-not ol{margin:2px 0 0 16px;padding:0}" +
       ".hepgo-mp-hata{color:#ff9d9d}" +
       ".hepgo-mp-kart-btn{flex:0 0 auto;margin:0 4px;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;line-height:1.4;cursor:pointer;white-space:nowrap;border:1px solid rgba(255,190,60,.5);background:rgba(255,190,60,.12);color:#ffc65a}" +
+      ".hepgo-mp-kart-btn.kapali{border-color:rgba(150,150,150,.4);background:rgba(150,150,150,.1);color:#aab}" +
       ".hepgo-mp-kart-btn.bagli{border-color:rgba(60,200,110,.55);background:rgba(60,200,110,.14);color:#5fdc8f}";
     document.head.appendChild(st);
   }
@@ -149,7 +156,7 @@
   var OZET = {};   // flight_id → info
   function ozetYenile() {
     var gid = gorevId();
-    if (!gid) return;
+    if (!gid || document.documentElement.dataset.hepgoIzle) return;   // dış izleyicide (salt okunur kip) aktarım arayüzü yok
     fetchJson("/api/field/tasks/" + gid + "/mp-relays").then(function (r) {
       var yeni = {};
       (r && r.items || []).forEach(function (x) { yeni[x.flight_id] = x; });
@@ -166,7 +173,7 @@
       var info = f ? OZET[f.id] : null;
       var bas = kart.querySelector(".dron-kart-baslik");
       var btn = kart.querySelector(".hepgo-mp-kart-btn");
-      if (!info || !bas) {
+      if (!f || !bas) {   // sanal dron / köprüsüz uçuş: aktarım yok
         if (btn) btn.remove();
         continue;
       }
@@ -186,9 +193,15 @@
         var bagla = bas.querySelector(".hk-bagla");
         if (bagla) bas.insertBefore(btn, bagla); else bas.appendChild(btn);
       }
-      btn.classList.toggle("bagli", !!info.connected);
-      btn.textContent = info.connected ? "MP \u25cf" : "MP \u25cb";
-      btn.title = T("Mission Planner aktarımı") + " · " + (info.address || "") + " · " + (info.connected ? T("Açık · MP bağlı") + " " + (info.locked_ip || "") : T("Açık · MP bekleniyor"));
+      btn.classList.toggle("bagli", !!(info && info.connected));
+      btn.classList.toggle("kapali", !info);
+      if (!info) {
+        btn.textContent = "MP";
+        btn.title = T("Mission Planner aktarımı") + " (TCP / UDPCl) · " + T("Kapalı");
+      } else {
+        btn.textContent = "MP :" + info.port + (info.connected ? " \u25cf" : " \u25cb");
+        btn.title = T("Mission Planner aktarımı") + " · TCP / UDPCl " + (info.address || "") + " · " + (info.connected ? T("Açık · MP bağlı") + " " + (info.locked_ip || "") + (info.transport ? " (" + info.transport.toUpperCase() + ")" : "") : T("Açık · MP bekleniyor"));
+      }
     }
   }
 
@@ -243,18 +256,22 @@
       ust.appendChild(el("span", "hepgo-mp-rozet " + durum, durum === "kapali" ? T("Kapalı") : durum === "bagli" ? T("Açık · MP bağlı") : T("Açık · MP bekleniyor")));
       govde.appendChild(ust);
       if (r.active) {
-        var adres = el("div", "hepgo-mp-adres");
-        adres.appendChild(el("span", null, "UDPCl"));
-        var kod = el("code", null, r.address || ("?:" + r.port));
-        adres.appendChild(kod);
-        var kb = el("button", null, T("Kopyala"));
-        kb.type = "button";
-        kb.addEventListener("click", function () { kopyala(r.address || ""); });
-        adres.appendChild(kb);
-        govde.appendChild(adres);
+        ["TCP", "UDPCl"].forEach(function (tur) {   // aynı adres ve port iki türde de dinlenir
+          var adres = el("div", "hepgo-mp-adres");
+          adres.appendChild(el("span", null, tur));
+          adres.appendChild(el("code", null, r.address || ("?:" + r.port)));
+          var kb = el("button", null, T("Kopyala"));
+          kb.type = "button";
+          kb.addEventListener("click", function () { kopyala(r.address || ""); });
+          adres.appendChild(kb);
+          govde.appendChild(adres);
+        });
         var kv = el("div", "hepgo-mp-kv");
         var ekle = function (k, v) { kv.appendChild(el("span", null, k)); var s = el("span", null, v); s.title = v; kv.appendChild(s); };
+        ekle(T("Sunucu"), r.host || "—");
+        ekle(T("Port"), String(r.port) + " (TCP + UDP)");
         ekle(T("Bağlı MP"), r.locked_ip ? (r.peer || r.locked_ip) : T("bekleniyor"));
+        ekle(T("Bağlantı türü"), r.transport ? r.transport.toUpperCase() : "—");
         ekle(T("Son paket"), sure(r.last_rx_ago));
         ekle(T("Paketler"), "MP→ " + r.rx_packets + " · →MP " + r.tx_packets);
         var dr = r.dropped || {};
@@ -266,6 +283,13 @@
         govde.appendChild(el("div", "hepgo-mp-not", T("Köprü bağlı değil")));
       } else if (r.bridge_supported === false) {
         govde.appendChild(el("div", "hepgo-mp-hata", T("Köprüyü güncelleyin") + " (Linux ≥" + r.min_versions.linux + " / Windows ≥" + r.min_versions.windows + ") · " + (r.bridge_ver || "?")));
+      }
+      if (!r.active && r.planned_port) {   // kapalıyken de bu drona ayrılan port görünür
+        var pl = el("div", "hepgo-mp-kv");
+        pl.appendChild(el("span", null, T("Sunucu"))); pl.appendChild(el("span", null, r.host || "—"));
+        pl.appendChild(el("span", null, T("Port"))); pl.appendChild(el("span", null, String(r.planned_port) + " (TCP + UDP)"));
+        govde.appendChild(pl);
+        govde.appendChild(el("div", "hepgo-mp-not", T("Bu drona ayrılan port (TCP ve UDP)") + " · " + T("Her dronun portu ayrıdır; bağlantı açılınca dışarıdan erişilir.")));
       }
       var db = el("div", "hepgo-mp-dugmeler");
       if (!r.can_manage) {
@@ -300,7 +324,7 @@
       var not = el("div", "hepgo-mp-not");
       not.appendChild(el("b", null, T("MP adımları")));
       var ol = el("ol");
-      [T("Sağ üstte bağlantı türünü UDPCl seçin, Connect'e basın."), T("Sunucu adresini ve portu girin (yukarıdaki adres)."),
+      [T("Sağ üstte bağlantı türünü TCP seçin, Connect'e basın (UDPCl de çalışır)."), T("Sunucu adresini ve portu girin (yukarıdaki adres)."),
         T("İlk bağlanan bilgisayarın IP'si kilitlenir; başka bilgisayardan bağlanmak için kilidi sıfırlayın."),
         T("HEPGO ve Mission Planner aynı anda komut verebilir; MP komutları konsolda \"Mission Planner:\" satırıyla görünür.")]
         .forEach(function (s) { ol.appendChild(el("li", null, s)); });
@@ -334,7 +358,7 @@
           b.type = "button";
           b.innerHTML = "<i class='fa-solid fa-tower-broadcast dk-islem-hucre-ikon'></i><span class='dk-islem-hucre-metin'></span>";
           b.querySelector(".dk-islem-hucre-metin").textContent = "Mission Planner";
-          b.title = T("Mission Planner aktarımı") + " (UDPCl)";
+          b.title = T("Mission Planner aktarımı") + " (TCP / UDPCl)";
           b.addEventListener("click", function (ev) {
             ev.stopPropagation();
             var fk = { x: ev.clientX, y: ev.clientY };

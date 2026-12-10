@@ -246,6 +246,37 @@ def main():
             ws.send_bytes(drone_hb(9) + drone_hb(7, armed=True))
             assert recv_udp(mp_b) == drone_hb(7, armed=True)
 
+            # --- TCP (Mission Planner › TCP): aynı port numarası; akış çerçevelere bölünür; IP kilidi aynen geçerli ---
+            fr, rest, skip = drone_mprelay.split_frames(b'xx' + gcs_hb(255) + drone_hb(7) + gcs_hb(1)[:5])
+            assert fr == [gcs_hb(255), drone_hb(7)] and rest == gcs_hb(1)[:5] and skip == 2, (fr, rest, skip)
+            bad = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            bad.bind(('127.0.0.2', 0)); bad.settimeout(5); bad.connect(('127.0.0.1', port))
+            bad.sendall(gcs_hb(255))
+            try:
+                assert bad.recv(100) == b''   # kilit dışı IP: bağlantı hemen kapatılır
+            except ConnectionResetError:
+                pass
+            bad.close()
+            tcp = socket.create_connection(('127.0.0.1', port), timeout=5)
+            hb = gcs_hb(255)
+            tcp.sendall(hb[:7]); time.sleep(0.2); tcp.sendall(hb[7:])   # çerçeve iki parçada gelse de tek parça iletilir
+            assert recv_raw_up(ws)[1:] == hb
+            st = ok(a.get(f'/api/field/flights/{fid}/mp-relay'))
+            assert st['transport'] == 'tcp' and st['tcp_clients'] == 1 and st['connected'] is True and st['planned_port'] in range(14780, 14790), st
+            ws.send_bytes(drone_hb(9) + drone_hb(7))
+            tcp.settimeout(5)
+            assert tcp.recv(4096) == drone_hb(7)   # dron verisi TCP bağlantısına yazılır (yalnız uçuşun dronu)
+            tcp.sendall(arm)
+            assert recv_raw_up(ws)[1:] == arm
+            tcp.close()
+            assert wait(lambda: ok(a.get(f'/api/field/flights/{fid}/mp-relay'))['transport'] is None)
+            mp_b.sendto(gcs_hb(255), ('127.0.0.1', port))   # TCP kapanınca UDP istemcisi kaldığı yerden sürer
+            assert recv_raw_up(ws)[1:] == gcs_hb(255)
+            assert ok(a.get(f'/api/field/flights/{fid}/mp-relay'))['transport'] == 'udp'
+            drain_udp(mp_b)
+            ws.send_bytes(drone_hb(7))
+            assert recv_udp(mp_b) == drone_hb(7)
+
             # IP kilidini sıfırla → yeni IP (127.0.0.2) kilitlenebilir
             assert a.post(f'/api/field/flights/{fid2}/mp-relay/reset-ip').status_code == 404   # o uçuşta aktarım yok
             st = ok(a.post(f'/api/field/flights/{fid}/mp-relay/reset-ip'))
@@ -260,6 +291,9 @@ def main():
             assert st['active'] is False and drone_mprelay.get(fid) is None, st
             probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             probe.bind(('0.0.0.0', port))   # bağlanabiliyorsa port gerçekten kapandı
+            tprobe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            tprobe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            tprobe.bind(('0.0.0.0', port)); tprobe.close()   # TCP dinleyicisi de kapandı
             probe.close()
             assert wait(lambda: audit_count('Mission Planner aktarımı kapandı') == 1)
             assert drone_hub.BRIDGES[b['id']].info()['mp_relays'] == []

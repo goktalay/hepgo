@@ -22,6 +22,11 @@ ile de bağlanayım." Simülatördeki mekanizmanın (app/flightsim.py _udp_ac/_U
   MP'nin ARM/DISARM, mod değişikliği, kalkış/iniş/RTL, görev yükleme/temizleme, PARAM_SET komutları dron konsoluna ve genel konsola
   "Mission Planner: …" satırı olarak düşer; HEPGO'nun kalkış/görev akışı sürerken gelirse ÇAKIŞMA uyarısıdır. MP PARAM_SET'leri, yankı
   PARAM_VALUE gelince dronun kalıcı parametre kaydına (drone_params, kaynak 'mp') işlenir (simülatördeki MP yakalamasıyla aynı mantık).
+- TCP (kullanıcı isteği: "dronlar için TCP bağlantı export et, her drona ayrı port"): aynı port numarası UDP'nin yanında TCP olarak da
+  dinlenir (Mission Planner › bağlantı türü TCP › sunucu adresi + port). Port dron başına KARARLIDIR: tercih edilen port
+  UDP_BASE + (dron kimliği % UDP_COUNT); doluysa sıradaki boş port. TCP akışı MAVLink çerçevelerine bölünür (v1 0xFE / v2 0xFD) ve
+  her çerçeve UDP datagramıyla aynı denetimlerden (IP kilidi, eşleştirme, hız sınırı) geçer; dron verisi en son veri gönderen
+  bağlantıya (TCP ya da UDP) yazılır. Kilitlenmemiş TCP bağlantısı TCP_AUTH_S içinde GCS kalp atışı göndermezse kapatılır.
 """
 import asyncio
 import os
@@ -36,6 +41,10 @@ IDLE_S = max(60, int(float(os.environ.get('LIVE_MP_IDLE_MIN', '30')) * 60))
 BRIDGE_GRACE_S = 120          # köprü bu kadar çevrimdışı kalırsa aktarım kapanır (kısa kopmalarda MP bağlantısı korunur)
 CONNECTED_S = 10              # son MP paketi bu kadar yeniyse "bağlı"
 MAX_DGRAM = 2048
+TCP_MAX_CONNS = 4             # aktarım başına eşzamanlı TCP bağlantısı (tarayıcılar portu tüketmesin)
+TCP_AUTH_S = 20               # kilit kurulmadan (GCS kalp atışı gelmeden) açık kalabilecek süre
+TCP_GARBAGE = 16 * 1024       # çerçeve dışı bu kadar bayt gönderen bağlantı kapatılır
+TCP_WBUF = 1024 * 1024        # MP yavaşsa yazma tamponu bu boyutu aşınca dron verisi atılır
 RATE_PPS, RATE_BPS = 300, 256 * 1024
 RAW_UP = 0x01                 # sunucu → köprü ikili çerçeve türü (protokol v1.4)
 CAP = 'mp_relay'
@@ -91,6 +100,31 @@ class _Proto(asyncio.DatagramProtocol):
         pass
 
 
+def preferred_port(flight):
+    """Dron (yoksa uçuş) başına kararlı tercih portu: aynı dron her açılışta aynı portu alır (port doluysa sıradaki boş)."""
+    key = flight.get('drone_id') or flight.get('id') or 0
+    return UDP_BASE + int(key) % UDP_COUNT
+
+
+def split_frames(buf):
+    """TCP akışından tam MAVLink çerçevelerini ayırır → (çerçeveler, kalan, atılan bayt). v1: 0xFE, uzunluk+8; v2: 0xFD, uzunluk+12 (+13 imza)."""
+    frames, skipped, i, n = [], 0, 0, len(buf)
+    while i < n:
+        m = buf[i]
+        if m not in MAV_MAGIC:
+            i += 1
+            skipped += 1
+            continue
+        if n - i < 3:
+            break
+        size = buf[i + 1] + (8 if m == 0xFE else 12 + (13 if buf[i + 2] & 1 else 0))
+        if n - i < size:
+            break
+        frames.append(bytes(buf[i:i + size]))
+        i += size
+    return frames, buf[i:], skipped
+
+
 class Relay:
     def __init__(self, flight, user, pair_sysid, host):
         self.flight_id = int(flight['id'])
@@ -107,6 +141,10 @@ class Relay:
         self.host = host
         self.port = None
         self.transport = None
+        self.tcp_server = None
+        self.tcp_conns = set()       # açık TCP bağlantıları (yazıcılar)
+        self.tcp_writer = None       # dron verisinin yazıldığı etkin TCP bağlantısı (None: UDP)
+        self.prefer = preferred_port(flight)
         self.loop = None
         self.locked_ip = None
         self.peer = None             # (ip, port) son MP adresi
@@ -141,6 +179,7 @@ class Relay:
                 'sysid': self.sysid, 'host': self.host, 'port': self.port, 'address': f'{self.host}:{self.port}' if self.host and self.port else None,
                 'opened_at': self.opened_iso, 'opened_by': self.opened_by_name, 'pair_sysid': self.pair_sysid,
                 'locked_ip': self.locked_ip, 'peer': f'{self.peer[0]}:{self.peer[1]}' if self.peer else None,
+                'transport': None if self.peer is None else 'tcp' if self.tcp_writer is not None else 'udp', 'tcp_clients': len(self.tcp_conns),
                 'connected': bool(self.last_rx and now - self.last_rx < CONNECTED_S),
                 'last_rx': self.last_rx, 'last_tx': self.last_tx, 'last_rx_ago': round(now - self.last_rx, 1) if self.last_rx else None,
                 'rx_packets': self.rx_pk, 'rx_bytes': self.rx_bytes, 'tx_packets': self.tx_pk, 'tx_bytes': self.tx_bytes,
@@ -154,7 +193,9 @@ class Relay:
         self.loop = asyncio.get_running_loop()
         used = {r.port for r in RELAYS.values() if r is not self}
         last = None
-        for p in range(UDP_BASE, UDP_BASE + UDP_COUNT):
+        start = self.prefer - UDP_BASE
+        for k in range(UDP_COUNT):   # tercih edilen porttan başlayıp sarar: aynı dron hep aynı portu alır
+            p = UDP_BASE + (start + k) % UDP_COUNT
             if p in used:
                 continue
             try:
@@ -162,10 +203,16 @@ class Relay:
             except OSError as e:
                 last = e
                 continue
-            self.transport, self.port = tr, p
+            try:
+                srv = await asyncio.start_server(self._tcp_client, '0.0.0.0', p)
+            except OSError as e:   # UDP boş ama TCP dolu: ikisi aynı numarada olmalı
+                tr.close()
+                last = e
+                continue
+            self.transport, self.tcp_server, self.port = tr, srv, p
             break
         else:
-            raise RuntimeError(f'Boş UDP portu yok ({UDP_BASE}–{UDP_BASE + UDP_COUNT - 1}): {last}')
+            raise RuntimeError(f'Boş port yok ({UDP_BASE}–{UDP_BASE + UDP_COUNT - 1}): {last}')
         self.sender = self.loop.create_task(self._send_loop())
 
     def close(self, reason):
@@ -177,8 +224,76 @@ class Relay:
                 self.transport.close()
         except Exception:   # noqa: BLE001
             pass
+        try:
+            if self.tcp_server is not None:
+                self.tcp_server.close()
+        except Exception:   # noqa: BLE001
+            pass
+        self._tcp_drop_all()
         if self.sender is not None:
             self.sender.cancel()
+
+    # ---- TCP (Mission Planner › TCP) ----
+    def _tcp_drop_all(self):
+        for w in list(self.tcp_conns):
+            try:
+                w.close()
+            except Exception:   # noqa: BLE001
+                pass
+        self.tcp_conns.clear()
+        if self.tcp_writer is not None:
+            self.tcp_writer, self.peer = None, None
+
+    async def _tcp_client(self, reader, writer):
+        addr = (writer.get_extra_info('peername') or ('', 0))[:2]
+        if self.closed or len(self.tcp_conns) >= TCP_MAX_CONNS or (self.locked_ip is not None and addr[0] != self.locked_ip):
+            if self.locked_ip is not None and addr[0] != self.locked_ip:
+                self._reject(addr)
+            writer.close()
+            return
+        self.tcp_conns.add(writer)
+        buf, garbage, t0 = b'', 0, time.time()
+        try:
+            while not self.closed:
+                mine = writer is self.tcp_writer
+                try:
+                    data = await asyncio.wait_for(reader.read(4096), None if mine else TCP_AUTH_S)
+                except asyncio.TimeoutError:
+                    if writer is not self.tcp_writer and time.time() - t0 >= TCP_AUTH_S:
+                        break   # kalp atışı göndermeyen bağlantı (tarayıcı / yanlış istemci)
+                    continue
+                if not data:
+                    break
+                frames, buf, skipped = split_frames(buf + data)
+                garbage += skipped
+                if skipped:
+                    self.dropped_invalid += 1
+                if garbage > TCP_GARBAGE or len(buf) > MAX_DGRAM:
+                    break
+                for fr in frames:
+                    try:
+                        self.from_mp(fr, addr, writer)
+                    except Exception:   # noqa: BLE001
+                        pass
+        except Exception:   # noqa: BLE001 — bağlantı koptu
+            pass
+        finally:
+            self.tcp_conns.discard(writer)
+            if writer is self.tcp_writer:
+                self.tcp_writer, self.peer = None, None
+                self._event(f'Mission Planner TCP bağlantısı kapandı: {addr[0]}:{addr[1]}', 'bilgi')
+            try:
+                writer.close()
+            except Exception:   # noqa: BLE001
+                pass
+
+    def _reject(self, addr):
+        ip = addr[0]
+        self.dropped_ip += 1
+        if ip not in self.rejected_ips and len(self.rejected_ips) < 50:
+            self.rejected_ips.add(ip)
+            self._event(f'Mission Planner: kilit dışı adres reddedildi ({ip})', 'uyari')
+            self._audit('Mission Planner aktarımı: kilit dışı IP reddedildi', f'{ip}:{addr[1]} · kilit {self.locked_ip}')
 
     # ---- MP → köprü ----
     def _rate_ok(self, n):
@@ -200,7 +315,9 @@ class Relay:
         except Exception:   # noqa: BLE001
             return []
 
-    def from_mp(self, data, addr):
+    def from_mp(self, data, addr, writer=None):
+        """MP'den gelen tek datagram (UDP) ya da tek MAVLink çerçevesi (TCP; writer = o bağlantı)."""
+        yol = 'TCP' if writer is not None else 'UDP'
         if self.closed:
             return
         if not data or len(data) > MAX_DGRAM or data[0] not in MAV_MAGIC:
@@ -214,19 +331,18 @@ class Relay:
                 self.dropped_invalid += 1   # kilit yalnız (eşleşen) GCS kalp atışıyla kurulur
                 return
             self.locked_ip, self.peer, self.connected_at = ip, addr, time.time()
-            self._event(f'Mission Planner bağlandı: {ip}:{addr[1]}', 'basari', genel=True)
-            self._audit('Mission Planner aktarımı: MP bağlandı', f'{ip}:{addr[1]}' + (f' · eşleştirme sysid {self.pair_sysid}' if self.pair_sysid else ''))
+            self.tcp_writer = writer
+            self._event(f'Mission Planner bağlandı ({yol}): {ip}:{addr[1]}', 'basari', genel=True)
+            self._audit('Mission Planner aktarımı: MP bağlandı', f'{yol} {ip}:{addr[1]}' + (f' · eşleştirme sysid {self.pair_sysid}' if self.pair_sysid else ''))
         elif ip != self.locked_ip:
-            self.dropped_ip += 1
-            if ip not in self.rejected_ips and len(self.rejected_ips) < 50:
-                self.rejected_ips.add(ip)
-                self._event(f'Mission Planner: kilit dışı adres reddedildi ({ip})', 'uyari')
-                self._audit('Mission Planner aktarımı: kilit dışı IP reddedildi', f'{ip}:{addr[1]} · kilit {self.locked_ip}')
+            self._reject(addr)
             return
         else:
             msgs = None
-            if addr != self.peer:
-                self.peer = addr   # aynı IP, yeni kaynak portu (MP yeniden bağlandı)
+            if addr != self.peer or writer is not self.tcp_writer:   # aynı IP: yeni kaynak portu / TCP↔UDP geçişi (MP yeniden bağlandı)
+                if self.peer is None or writer is not self.tcp_writer:
+                    self._event(f'Mission Planner bağlandı ({yol}): {ip}:{addr[1]}', 'basari')
+                self.peer, self.tcp_writer = addr, writer
         if not self._rate_ok(len(data)):
             self.dropped_rate += 1
             return
@@ -263,7 +379,14 @@ class Relay:
         if self.closed or self.peer is None or self.transport is None:
             return
         try:
-            self.transport.sendto(data, self.peer)
+            w = self.tcp_writer
+            if w is not None:
+                if w.transport.get_write_buffer_size() > TCP_WBUF:   # MP okumuyor: biriktirme, at
+                    self.dropped_rate += 1
+                    return
+                w.write(data)
+            else:
+                self.transport.sendto(data, self.peer)
         except Exception:   # noqa: BLE001
             return
         self.tx_pk += 1
@@ -413,8 +536,8 @@ async def open_relay(flight, user, pair_sysid=None, host=None):
     await r.open()
     RELAYS[r.flight_id] = r
     _ensure_maintenance()
-    r._event(f"Mission Planner aktarımı açıldı: UDPCl {r.host or '<sunucu>'}:{r.port} ({r.opened_by_name})", 'bilgi', genel=True)
-    r._audit('Mission Planner aktarımı açıldı', f"UDP {r.port}" + (f' · eşleştirme sysid {r.pair_sysid}' if r.pair_sysid else ''), user['id'])
+    r._event(f"Mission Planner aktarımı açıldı: TCP / UDPCl {r.host or '<sunucu>'}:{r.port} ({r.opened_by_name})", 'bilgi', genel=True)
+    r._audit('Mission Planner aktarımı açıldı', f"TCP+UDP {r.port}" + (f' · eşleştirme sysid {r.pair_sysid}' if r.pair_sysid else ''), user['id'])
     return r, True
 
 
@@ -435,6 +558,7 @@ def reset_ip(flight_id, user):
         return None
     old = r.locked_ip
     r.locked_ip, r.peer, r.connected_at = None, None, None
+    r._tcp_drop_all()
     r.rejected_ips = set()
     r._event(f"Mission Planner IP kilidi sıfırlandı ({old or '—'}); sonraki GCS kalp atışı yeni adresi kilitler", 'uyari', genel=True)
     r._audit('Mission Planner aktarımı: IP kilidi sıfırlandı', f"eski {old or '—'}", user['id'])

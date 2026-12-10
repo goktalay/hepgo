@@ -232,6 +232,27 @@ from . import live_share  # noqa: E402 — Canlı izleme linki (dış izleyici, 
 app.include_router(live_share.router)
 app.include_router(live_share.ws_router)
 
+_OPS_REF_RE = re.compile(r'((?:src|href)=")((?:js|css)/[A-Za-z0-9_./-]+\.(?:js|css))(")')
+
+
+@app.get('/static/ops/index.html', include_in_schema=False)
+def ops_index():
+    """Canlı Uçuş harekât ekranı: sayfanın kendi betik/stil adreslerine dosya damgası (?v=mtime+boyut) eklenir. Sayfa no-cache'tir ama
+    Cloudflare .js/.css yanıtlarına saatlerce tarayıcı önbelleği koyar; damgasız adreste güncelleme sonrası eski betik çalışıyordu
+    (kullanıcı: "MP düğmesi yok"). Damga dosya değişince değişir → tarayıcı yeni adresi ister. Statik bağlamadan ÖNCE tanımlıdır."""
+    root = config.STATIC_DIR / 'ops'
+    html_file = root / 'index.html'
+
+    def stamp(m):
+        try:
+            st = (root / m.group(2)).stat()
+        except OSError:
+            return m.group(0)
+        return f'{m.group(1)}{m.group(2)}?v={st.st_mtime_ns // 1_000_000:x}{st.st_size:x}{m.group(3)}'
+    html = _OPS_REF_RE.sub(stamp, html_file.read_text(encoding='utf-8'))
+    return HTMLResponse(html, headers={'Cache-Control': 'no-cache'})
+
+
 app.mount('/static', StaticFiles(directory=config.STATIC_DIR), name='static')
 
 

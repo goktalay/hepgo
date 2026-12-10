@@ -1538,7 +1538,7 @@ CREATE TABLE IF NOT EXISTS field_tasks (
     end_km      REAL,
     road_note   TEXT
 );
--- Görevdeki her uçak (sipariş) YA DA dron (Dron Envanteri) için bir uçuş. launch: ARAC_USTU | RAMPA
+-- Görevdeki her uçak (sipariş) YA DA dron (Dron Envanteri) için bir uçuş. launch: ARAC_USTU | RAMPA | TASIYICI_DRON
 -- order_id (üretimden gelen uçak) ve drone_id (dron envanteri) birbirinin yerine geçer; en az biri dolu olmalıdır.
 -- Bağlantı bilgileri (Dron Yönetimi Faz 1) UÇUŞ düzeyindedir: bridge_id (Dron Köprüleri), sysid (MAVLink sistem kimliği),
 -- link (JSON: {type:'serial'|'tcp'|'udp', host?, port?, serial?, baud?} — köprünün drona yerel bağlantısı).
@@ -1583,6 +1583,7 @@ CREATE TABLE IF NOT EXISTS drone_drones (
     name        TEXT NOT NULL,
     serial      TEXT UNIQUE COLLATE NOCASE,
     model       TEXT,
+    sim_type    TEXT,                                   -- araç tipi (drone_sitl.TIP_ESLEME anahtarı: multirotor | hexarotor | helikopter | sabit_kanat | vtol); sanal dron bu tipte başlar; boş → model metninden sezilir
     protocol    TEXT NOT NULL DEFAULT 'mavlink',        -- mavlink | sanal (sunucu içi simülatör) | dji
     order_id    INTEGER REFERENCES orders(id) ON DELETE SET NULL,          -- üretimden gelen uçak bağı (isteğe bağlı)
     pilot_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,           -- sorumlu pilot
@@ -3788,6 +3789,8 @@ def _migrate_drone_links(conn):
     if db_cols and 'caps' not in db_cols:   # v1.3: köprünün son bildirdiği yetenekler (görüntü köprüsü rozeti çevrimdışıyken de görünsün)
         conn.execute('ALTER TABLE drone_bridges ADD COLUMN caps TEXT')
     dd_cols = {r[1] for r in conn.execute('PRAGMA table_info(drone_drones)')}
+    if dd_cols and 'sim_type' not in dd_cols:   # araç tipi (sanal dron bu tipte başlar; Canlı Uçuş ikon / fırlatma mantığı)
+        conn.execute('ALTER TABLE drone_drones ADD COLUMN sim_type TEXT')
     old = [c for c in ('conn_type', 'conn_host', 'conn_port', 'conn_serial', 'conn_baud', 'bridge_id', 'sysid') if c in dd_cols]
     if not old:
         return

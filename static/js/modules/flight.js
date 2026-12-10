@@ -14,7 +14,7 @@ import { aircraftReviewModal } from './mrp.js';
 import { render3D } from './replay3d.js';
 import { logBadge, logFormatBadge } from './tools.js';
 
-const LAUNCH = { ARAC_USTU: 'Araç Üstü', RAMPA: 'Fırlatma Rampası' };
+const LAUNCH = { ARAC_USTU: 'Araç Üstü', RAMPA: 'Fırlatma Rampası', TASIYICI_DRON: 'Taşıyıcı Dron' };
 const NOTE_COLORS = { GORUS: 'blue', IYILESTIRME: 'purple', ARIZA: 'red', GOZLEM: 'green', DIGER: 'gray' };
 const VIDEO_EXT = /\.(mp4|mov|m4v|webm|mkv|avi|3gp|ts)$/i;
 const clock = s => { s = Math.round(s || 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };

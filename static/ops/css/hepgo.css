@@ -333,9 +333,18 @@ body.tam-ekran-modu #altOrtaPanel {
 body.tam-ekran-modu #altOrtaBaslik { background: rgba(11,14,17,.55); }
 body.tam-ekran-modu #konsolYari { background: rgba(0,0,0,.55); }
 /* Görev rozeti tam ekranda gereksiz: görev bilgisi üst bantta */
-body.hepgo-tam #hepgoGorevRozet { display: none !important; }
+/* Kullanıcı isteği: üst bant (firma logosu + görev + saat) HİÇ gösterilmez; logo, görev bilgisi ve Geri ortadaki yüzen görev etiketindedir. */
+#hepgoUstBar { display: none !important; }
+#hepgoGorevRozet { pointer-events: auto; padding: 5px 12px 5px 6px; gap: 9px; border-radius: 999px; font-size: 13px; }
+#hepgoRozetLogo { height: 26px; width: auto; max-width: 130px; object-fit: contain; display: block; }
+#hepgoRozetLogo[hidden] { display: none; }
+#hepgoRozetGeri { flex: 0 0 auto; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0;
+  border-radius: 50%; border: 1px solid var(--cizgi); background: transparent; color: var(--metin); cursor: pointer; }
+#hepgoRozetGeri:hover { background: rgba(127,127,127,.25); }
+#hepgoRozetGeri i { color: inherit; font-size: 13px; }
+html[data-hepgo-izle] #hepgoRozetGeri { display: none; }
 /* Bildirimler tam ekranda yüzen üst bandın altından başlasın */
-body.hepgo-tam #umToastKap { top: 76px; }
+body.hepgo-tam #umToastKap { top: 56px; }
 
 /* ---- "← Geri" (tam ekran üst bandı, sol uç; §21 geri bildirim "çok şık olsun") -----------------------
    Yuvarlak, yarı saydam; üzerine gelince kapsüle genişler ve "Geri" yazısı belirir. Tam ekrandan çıkar + HEPGO'da geri döner.

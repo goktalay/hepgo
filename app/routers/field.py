@@ -29,7 +29,7 @@ STATUS_TEXT = {
     'RAPOR_TAMAMLANDI': 'Rapor Tamamlandı',
     'IPTAL': 'İptal',
 }
-LAUNCH_TEXT = {'ARAC_USTU': 'Araç Üstü', 'RAMPA': 'Fırlatma Rampası'}
+LAUNCH_TEXT = {'ARAC_USTU': 'Araç Üstü', 'RAMPA': 'Fırlatma Rampası', 'TASIYICI_DRON': 'Taşıyıcı Dron'}
 EXPENSE_CATEGORIES = ['Yakıt', 'Konaklama', 'Yemek', 'Ulaşım / otoyol', 'Malzeme', 'Diğer']
 FINISHED = ('GOREV_TAMAMLANDI', 'BASARISIZ')
 OPEN = ('BASLANGIC', 'GOREVDE')                 # açık görev: uçak eklenir/kaldırılır, canlı uçuş yapılır

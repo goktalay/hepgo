@@ -286,6 +286,7 @@ function gorevBilgiAyarla(task){
   if (rozet && metin){
     metin.textContent = kod;
     if (GOREV_BILGI.location_name){ const k = document.createElement("small"); k.textContent = " · " + GOREV_BILGI.location_name; metin.appendChild(k); }
+    if (GOREV_BILGI.pilot_name){ const pl = document.createElement("small"); pl.textContent = " · Pilot: " + GOREV_BILGI.pilot_name; metin.appendChild(pl); }   // üst bant kalktı: pilot da etikette
     rozet.style.display = "";
   }
 }
@@ -527,6 +528,7 @@ function kopruKaydet(info, online){
   KOPRULER[bid] = {bridge_id: Number(info.bridge_id), name: info.name || (eski && eski.name) || ("Köprü " + bid),
                    host: info.host || (eski && eski.host) || "", platform: info.platform || (eski && eski.platform) || "",
                    bridge_ver: info.bridge_ver || (eski && eski.bridge_ver) || "", online: !!online,
+                   ramp: info.ramp || (eski && eski.ramp) || null,   // sanal rampa (lat, lon, hdg, angle) → hepgo_govde.js 3B rampa
                    sira: eski ? eski.sira : ++KOPRU_SIRA_SAYAC};
   const dronlar = info.drones || {};
   for (const sid of Object.keys(dronlar)) durumYukle(info.bridge_id, Number(sid), dronlar[sid]);

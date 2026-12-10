@@ -105,7 +105,7 @@
     <button id="btnBaglantiPanel" data-i18n-title="mbBaglanti" title="Bağlantı yöneticisi"><i class="fa-solid fa-tower-broadcast"></i></button>
   </div>
   <!-- HEPGO: görev rozeti (sağ üst; hepgo_ws.js görev kodu/yerini yazar) ve görev bağlamı yokken bilgi kutusu -->
-  <div id="hepgoGorevRozet" style="display:none;"><i class="fa-solid fa-plane-up"></i> <span id="hepgoGorevRozetMetin"></span></div>
+  <div id="hepgoGorevRozet" style="display:none;"><button id="hepgoRozetGeri" type="button" title="Geri" aria-label="Geri"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></button><img id="hepgoRozetLogo" alt="" hidden><i class="fa-solid fa-plane-up hepgo-rozet-ikon"></i> <span id="hepgoGorevRozetMetin"></span></div>
   <div id="hepgoBilgiKutu" style="display:none;">
     <i class="fa-solid fa-plane-up hepgo-bilgi-ikon"></i>
     <div id="hepgoBilgiBaslik" class="hepgo-bilgi-baslik"></div>
@@ -856,6 +856,7 @@
 <!-- Canlı Uçuş › Mission Planner aktarımı (İŞLEMLER › Mission Planner + kart "MP" düğmesi; app/drone_mprelay.py) -->
 <script src="js/hepgo_mp.js"></script>
 <script src="js/hepgo_kart.js"></script>
+<script src="js/hepgo_govde.js"></script>
 <!-- IS50 / IS51: DOM düzelticileri en sonda -->
 <script src="js/pencere_iskelet.js"></script>
 <script src="js/panel_durumcubugu.js"></script>

@@ -114,7 +114,7 @@ async function renderDrones(view, ctx, m, head) {
       h('tbody', null, list.map(d => h('tr', { class: 'click', onclick: () => { location.hash = `#/drone/drones/${d.id}`; } },
         h('td', null, h('b', { class: 'mono' }, d.code), d.active ? null : h('div', null, h('span', { class: 'badge gray' }, 'Pasif'))),
         h('td', null, h('b', null, d.name), h('div', { class: 'small muted' }, [d.model, d.serial ? `SN ${d.serial}` : null].filter(Boolean).join(' · '))),
-        h('td', null, protoBadge(d)),
+        h('td', null, protoBadge(d), d.sim_type_text ? h('div', { class: 'small muted' }, d.sim_type_text) : null),
         h('td', null, d.pilot_name || h('span', { class: 'muted' }, '—')),
         h('td', null, h('span', { class: `badge ${DRONE_BADGE[d.status] || 'gray'}` }, d.status_text)),
         h('td', null, d.open_task_code ? h('span', { class: 'badge blue' }, d.open_task_code) : h('span', { class: 'small muted' }, tr('{n} görev', { n: d.task_count }))),
@@ -147,8 +147,17 @@ async function droneForm(d, m, done) {
     sanal: 'Sunucu içi simülatör: köprü gerekmez; Canlı Uçuş\'ta gerçek dron gibi uçar (eğitim ve deneme için).',
     dji: 'DJI SDK köprüsü ile telemetri; MAVLink komutları sınırlıdır.',
   };
-  const setHint = () => { protoHint.textContent = hints[protocol] || ''; };
+  // Araç tipi (sim_type): sanal dronda ZORUNLU — SITL bu tipte başlar (yeni sanal dronda seçim boş gelir: kullanıcı seçer). Gerçek dronda isteğe bağlı.
+  let simType = d?.sim_type || null;
+  const typeHint = h('div', { class: 'hint' });
+  const setHint = () => {
+    protoHint.textContent = hints[protocol] || '';
+    typeHint.textContent = protocol === 'sanal'
+      ? 'Sanal dron bu tipte başlar. Sabit kanat haritada CAYMAZ gövdesiyle görünür; fırlatma yöntemi (rampa, araç üstü, taşıyıcı dron) saha görevindeki uçuşta seçilir.'
+      : 'İsteğe bağlı. Sabit kanat seçilirse Canlı Uçuş haritasında CAYMAZ gövdesiyle görünür.';
+  };
   const protoSeg = segmented(PROTOCOLS, protocol, k => { protocol = k; setHint(); });
+  const typeSeg = segmented(Object.entries(m.sim_types || {}), simType, k => { simType = k; });
   setHint();
   const pilot = sel(pilots.map(p => [p.id, p.full_name]), d?.pilot_id, { empty: 'Pilot seçilmedi' });
   const status = sel(Object.entries(m.drone_status), d?.status || 'AKTIF');
@@ -159,6 +168,7 @@ async function droneForm(d, m, done) {
     wide: true,
     body: h('div', null,
       h('div', { class: 'field' }, h('label', null, 'Tür'), protoSeg, protoHint),
+      h('div', { class: 'field' }, h('label', null, 'Araç tipi'), typeSeg, typeHint),
       h('div', { class: 'row' }, field('Dron adı', name), field('Model', model)),
       h('div', { class: 'row' }, field('Seri no', serial), field('Sorumlu pilot', pilot)),
       h('div', { class: 'row' }, field('Durum', status), field('Not', note)),
@@ -166,10 +176,11 @@ async function droneForm(d, m, done) {
     actions: [{ label: 'Vazgeç' }, {
       label: d ? 'Kaydet' : 'Ekle', class: 'primary', onClick: async () => {
         const body = {
-          name: name.value.trim(), model: model.value.trim() || null, serial: serial.value.trim() || null, protocol,
+          name: name.value.trim(), model: model.value.trim() || null, serial: serial.value.trim() || null, protocol, sim_type: simType,
           pilot_id: num(pilot.value), status: status.value, note: note.value.trim() || null, active: active.checked,
         };
         if (!body.name) throw new Error('Dron adı gerekli');
+        if (protocol === 'sanal' && !simType) throw new Error('Sanal dron için araç tipini seçin');
         if (d) { await api.put(`/api/drone/drones/${d.id}`, body); toast('Dron güncellendi'); } else { const r = await api.post('/api/drone/drones', body); toast(tr('{code} eklendi', { code: r.code })); }
         done?.();
       },
@@ -204,6 +215,7 @@ async function renderDroneDetail(view, id, ctx, m) {
           h('dl', { class: 'kv' },
             ...kv('Durum', h('span', { class: `badge ${DRONE_BADGE[d.status] || 'gray'}` }, d.status_text)),
             ...kv('Tür', protoBadge(d)),
+            ...kv('Araç tipi', d.sim_type_text),
             ...kv('Sorumlu pilot', d.pilot_name),
             ...kv('Üretim bağı', d.order_code ? `${d.queue_no || ''} ${d.order_code}`.trim() : null),
             ...kv('Açık görev', d.open_task_code ? h('span', { class: 'badge blue' }, d.open_task_code) : null),
@@ -562,6 +574,9 @@ async function renderLive(view, ctx, m, head, sp) {
     allow: 'geolocation', title: tr('Canlı Uçuş — görev {id} harekât ekranı', { id: task }) });
   view.classList.add('ops-view');
   view.dataset.immersive = '1';   // HEPGO tam ekran → başlık/alt bar gizlenir
+  // Kullanıcı isteği: Canlı Uçuş'ta HEPGO üst başlığı ve alt bandı HİÇ görünmez (tam ekran olmasa da); firma logosu, görev bilgisi ve
+  // "Geri" düğmesi harekât ekranının ortasındaki yüzen görev etiketindedir (static/ops: #hepgoGorevRozet).
+  document.body.classList.add('ops-full');
   const scroller = view.closest('.scroller');
   scroller?.classList.add('ops-scroll');
   const onMsg = e => {
@@ -577,6 +592,7 @@ async function renderLive(view, ctx, m, head, sp) {
     window.removeEventListener('message', onMsg);
     delete view.dataset.immersive;
     document.body.classList.remove('immersive');
+    document.body.classList.remove('ops-full');
     view.classList.remove('ops-view');
     scroller?.classList.remove('ops-scroll');
   });

@@ -99,7 +99,7 @@ export function printWipReport(order, plane, company) {
 
 // ---------- Saha görev formu: görev, uçuşlar, yol ve masraflar; imzalı ----------
 export function printTaskForm(t, company) {
-  const launch = { ARAC_USTU: 'Araç Üstü', RAMPA: 'Fırlatma Rampası' };
+  const launch = { ARAC_USTU: 'Araç Üstü', RAMPA: 'Fırlatma Rampası', TASIYICI_DRON: 'Taşıyıcı Dron' };
   const drivers = [...new Set([t.driver_name, ...(t.vehicles || []).map(v => v.driver_name)].filter(Boolean))].join(', ');
   const money = v => `${Number(v || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₺`;
   const kv = rows => h('table', { class: 'pf-table' }, h('tbody', null,

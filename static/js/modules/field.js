@@ -27,7 +27,8 @@ const START_WARNINGS = [
   'Kumanda ve telemetri bağlantısını test edin.',
   'Ekipteki herkesin koruyucu ekipmanı tam olmalı.',
 ];
-const LAUNCH = { ARAC_USTU: 'Araç Üstü', RAMPA: 'Fırlatma Rampası' };
+const LAUNCH = { ARAC_USTU: 'Araç Üstü', RAMPA: 'Fırlatma Rampası', TASIYICI_DRON: 'Taşıyıcı Dron' };
+const LAUNCH_BADGE = { ARAC_USTU: 'blue', RAMPA: 'purple', TASIYICI_DRON: 'teal' };
 const IN_ASSEMBLY = ['MONTAJ', 'SAHADA_MONTAJ'];   // montajı bitmemiş uçak
 const TASK_OPEN = ['BASLANGIC', 'GOREVDE'];        // uçuş eklenip kaldırılabilen görev durumları
 // Uçuş bağlantısı (field_flights.bridge_id / link / sysid): bağlantı bilgisi dron kaydına değil, görevdeki uçuşa yazılır
@@ -413,7 +414,7 @@ async function renderTask(view, id, ctx) {
           f.drone_id ? h('span', { class: `badge ${isVirtual(f) ? 'purple' : 'blue'}`, style: { marginTop: '3px' } }, PROTOCOL_TEXT[f.protocol || f.drone_protocol] || 'Dron') : null,
           IN_ASSEMBLY.includes(f.order_status) ? h('span', { class: 'badge yellow', style: { marginTop: '3px' } }, 'Sahada montaj') : null),
         h('td', null, f.product_name || f.drone_model || '—', h('div', { class: 'small muted mono' }, f.product_serial || '')),
-        h('td', null, f.launch ? h('span', { class: `badge ${f.launch === 'RAMPA' ? 'purple' : 'blue'}` }, LAUNCH[f.launch]) : h('span', { class: 'muted' }, 'Seçilmedi')),
+        h('td', null, f.launch ? h('span', { class: `badge ${LAUNCH_BADGE[f.launch] || 'blue'}` }, LAUNCH[f.launch] || f.launch) : h('span', { class: 'muted' }, 'Seçilmedi')),
         h('td', null, linkCell(f)),
         h('td', null, f.log_status ? logBadge(f.log_status) : h('span', { class: 'muted' }, 'Yüklenmedi'),
           f.log_file ? h('div', { class: 'small muted' }, f.log_file) : null,
@@ -605,6 +606,8 @@ async function renderTask(view, id, ctx) {
       b.addEventListener('click', () => { launch = k; choice.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
       return b;
     }));
+    const launchHint = (f.protocol || f.drone_protocol) === 'sanal'
+      ? h('div', { class: 'hint' }, 'Sanal sabit kanatta: rampa seçilirse haritada 3B rampa belirir ve uçak rampadan fırlatılır; araç üstünde bırakma hızına dek yerde hızlanır; taşıyıcı drondan bırakma benzetilmez.') : null;
     const note = h('textarea', { class: 'input', rows: 2, disabled: !can }, f.note || '');
     // --- Bağlantı: köprü (Dron Köprüleri) → tür (seri/TCP/UDP) → erişim alanları → MAVLink sysid. Köprü seçilmeden tür/alanlar görünmez.
     // Bağlantı bilgisi dron kaydına değil, bu uçuşa (field_flights) yazılır. Sanal dron: köprü yok, yalnız sysid.
@@ -738,7 +741,7 @@ async function renderTask(view, id, ctx) {
       onClose: () => { progress.abort(); videoProgress.abort(); },   // pencere kapanırsa süren yükleme iptal edilir
       // Katlanabilir paneller: [Uçuş bilgileri] [Bağlantı] [Uçuş logu] [Uçuş videoları (n)] — ilk panel açık
       body: h('div', { class: 'flight-edit' },
-        fold('Uçuş bilgileri', [field('Fırlatma sistemi', choice), field('Uçuş notu', note)], { open: true }),
+        fold('Uçuş bilgileri', [field('Fırlatma sistemi', h('div', null, choice, launchHint)), field('Uçuş notu', note)], { open: true }),
         linkFold,
         fold('Uçuş logu', h('div', null,
           f.log_status ? h('div', { style: { marginBottom: '8px' } }, logBadge(f.log_status), ' ', logFormatBadge({ file_name: f.log_file }), ' ', h('span', { class: 'small muted' }, f.log_file || ''),

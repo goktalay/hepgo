@@ -26,6 +26,9 @@ cameras_user = auth.require_module('drone.cameras')   # Dron Kameraları (görü
 
 DRONE_STATUS = {'AKTIF': 'Aktif', 'BAKIMDA': 'Bakımda', 'ARIZALI': 'Arızalı', 'PASIF': 'Pasif'}
 PROTOCOLS = {'mavlink': 'MAVLink', 'sanal': 'Sanal Dron', 'dji': 'DJI'}
+# Araç tipi (drone_drones.sim_type; anahtarlar drone_sitl.TIP_ESLEME ile aynı): sanal dron bu tipte SITL ile başlar; Canlı Uçuş'ta sabit kanat
+# CAYMAZ gövdesiyle çizilir, fırlatma yöntemi (rampa / araç üstü / taşıyıcı dron) sabit kanatta anlamlıdır. Sıra = formdaki sıra.
+SIM_TYPES = {'multirotor': 'Çok Rotorlu (Multi)', 'sabit_kanat': 'Sabit Kanat', 'vtol': 'VTOL', 'hexarotor': 'Hexa', 'helikopter': 'Helikopter'}
 SESSION_STATUS = {'ACIK': 'Açık', 'KAPANDI': 'Kapandı', 'KOPTU': 'Koptu', 'KESILDI': 'Kesildi (sunucu yeniden başladı)'}
 PLATFORMS = ('android', 'windows', 'linux', 'macos', 'other')
 CAMERA_KINDS = {'rtsp': 'RTSP', 'rtp': 'RTP'}   # Dron Kameraları bağlantı türü (şimdilik yalnız bu ikisi)
@@ -43,6 +46,7 @@ class DroneIn(BaseModel):
     serial: Optional[str] = None
     model: Optional[str] = None
     protocol: str = 'mavlink'       # mavlink | sanal | dji
+    sim_type: Optional[str] = None  # araç tipi (SIM_TYPES); sanal dronda zorunlu — SITL bu tipte başlar
     order_id: Optional[int] = None
     pilot_id: Optional[int] = None
     status: str = 'AKTIF'
@@ -166,7 +170,7 @@ def bridge_code(conn, request_host, key):
 # ---------------- Meta ----------------
 @router.get('/meta')
 def meta(user=Depends(auth.current_user)):
-    return {'drone_status': DRONE_STATUS, 'protocols': PROTOCOLS, 'session_status': SESSION_STATUS, 'platforms': PLATFORMS,
+    return {'drone_status': DRONE_STATUS, 'protocols': PROTOCOLS, 'sim_types': SIM_TYPES, 'session_status': SESSION_STATUS, 'platforms': PLATFORMS,
             'conn_types': CONN_TYPES, 'route_kinds': ROUTE_KINDS, 'wp_actions': WP_ACTIONS, 'commands': sorted(drone_hub.CMD_NAMES),
             'can': {'drones': 'drone.drones' in user['modules'], 'live': 'field.live' in user['modules'],
                     'routes': 'drone.routes' in user['modules'], 'bridges': 'drone.bridges' in user['modules'],
@@ -195,6 +199,7 @@ def _drones(conn, where='1=1', args=()):
     for r in rows:
         r['status_text'] = DRONE_STATUS.get(r['status'], r['status'])
         r['protocol_text'] = PROTOCOLS.get(r['protocol'], r['protocol'])
+        r['sim_type_text'] = SIM_TYPES.get(r.get('sim_type'))
     return rows
 
 
@@ -203,6 +208,11 @@ def _check_drone_refs(conn, body):
         raise HTTPException(400, 'Geçersiz durum')
     if body.protocol not in PROTOCOLS:
         raise HTTPException(400, 'Dron türü MAVLink, Sanal Dron ya da DJI olmalı')
+    if body.sim_type is not None and body.sim_type not in SIM_TYPES:
+        raise HTTPException(400, 'Geçersiz araç tipi')
+    if body.protocol == 'sanal' and not body.sim_type:   # eski istemci / tip gönderilmedi: model metninden sezilir (önceki davranış), kayda yazılır
+        sezgi = drone_sitl.model_tipi(body.model)
+        body.sim_type = sezgi if sezgi in SIM_TYPES else None
     if body.pilot_id and not conn.execute('SELECT 1 FROM users u JOIN user_roles r ON r.user_id = u.id WHERE u.id = ? AND r.role = ?',
                                           (body.pilot_id, auth.PILOT)).fetchone():
         raise HTTPException(400, 'Seçilen kişi pilot değil')
@@ -247,9 +257,9 @@ def add_drone(body: DroneIn, user=Depends(drones_user), conn=db.DB):
         raise HTTPException(400, 'Bu seri numarası kayıtlı')
     code = db.next_code(conn, 'drone_drones', 'code', 'D')
     cur = conn.execute(
-        '''INSERT INTO drone_drones (code, name, serial, model, protocol, order_id, pilot_id, status, note, active, created_by, created_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
-        (code, name, serial, _clean(body.model, 80), body.protocol, body.order_id, body.pilot_id, body.status,
+        '''INSERT INTO drone_drones (code, name, serial, model, sim_type, protocol, order_id, pilot_id, status, note, active, created_by, created_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+        (code, name, serial, _clean(body.model, 80), body.sim_type, body.protocol, body.order_id, body.pilot_id, body.status,
          _clean(body.note, 1000), int(body.active), user['id'], db.now()))
     db.audit(conn, user['id'], 'Dron ekledi', 'drone', cur.lastrowid, f'{code} {name} · {PROTOCOLS[body.protocol]}')
     return {'id': cur.lastrowid, 'code': code}
@@ -268,9 +278,9 @@ def update_drone(did: int, body: DroneIn, user=Depends(drones_user), conn=db.DB)
     if serial and conn.execute('SELECT 1 FROM drone_drones WHERE serial = ? COLLATE NOCASE AND id != ?', (serial, did)).fetchone():
         raise HTTPException(400, 'Bu seri numarası başka bir dronda kayıtlı')
     conn.execute(
-        '''UPDATE drone_drones SET name = ?, serial = ?, model = ?, protocol = ?, order_id = ?, pilot_id = ?, status = ?, note = ?, active = ?,
+        '''UPDATE drone_drones SET name = ?, serial = ?, model = ?, sim_type = ?, protocol = ?, order_id = ?, pilot_id = ?, status = ?, note = ?, active = ?,
                   updated_at = ? WHERE id = ?''',
-        (name, serial, _clean(body.model, 80), body.protocol, body.order_id, body.pilot_id, body.status,
+        (name, serial, _clean(body.model, 80), body.sim_type, body.protocol, body.order_id, body.pilot_id, body.status,
          _clean(body.note, 1000), int(body.active), db.now(), did))
     db.audit(conn, user['id'], 'Dron güncelledi', 'drone', did, f"{old['code']} {name}")
     return {'ok': True}
@@ -295,7 +305,7 @@ def delete_drone(did: int, user=Depends(drones_user), conn=db.DB):
 # Sanal dron: HEPGO paneli + Mission Planner (simülatör) değişiklikleri; MAVLink (gerçek) dron: Canlı Uçuş › Mission Planner aktarımı açıkken
 # MP'den (ve HEPGO panelinden) yazılan parametreler (app/drone_mprelay.py). DJI için tutulmaz.
 def _sanal_dron(conn, did):
-    d = db.row(conn.execute('SELECT id, code, name, protocol, model FROM drone_drones WHERE id = ?', (did,)))
+    d = db.row(conn.execute('SELECT id, code, name, protocol, model, sim_type FROM drone_drones WHERE id = ?', (did,)))
     if not d:
         raise HTTPException(404, 'Dron bulunamadı')
     if d['protocol'] not in ('sanal', 'mavlink'):
@@ -309,7 +319,7 @@ def list_sitl_params(did: int, user=Depends(drones_user), conn=db.DB):
     d = _sanal_dron(conn, did)
     items = drone_params.yukle(did, conn)
     # §20.1 sanal montaj: SITL ikilisi SIM_SRV_REV tanıyor mu (rozet metni) + kayıtlı SERVOn_REVERSED'den üretilen maske
-    tip = drone_sitl.model_tipi(d.get('model'))
+    tip = drone_hub.flight_frame('sanal', d.get('sim_type'), d.get('model'))   # kayıtlı araç tipi; yoksa model metninden
     sanal_montaj = drone_sitl.sanal_montaj_destegi(tip)
     motor = []
     mask = drone_params.srv_rev_mask(items, tip, motor)
@@ -367,10 +377,10 @@ def delete_sitl_param(did: int, name: str, user=Depends(drones_user), conn=db.DB
 def get_sim_power(did: int, user=Depends(drones_user), conn=db.DB):
     """Dron kaydının simülasyon güç/yakıt seçenekleri: kayıtlı anahtarlar (`options`), sihirbaz önerisi (`suggested`: kayıtlı + tip varsayılanı)."""
     from .. import flightsim_power
-    d = db.row(conn.execute('SELECT id, code, name, protocol, model FROM drone_drones WHERE id = ?', (did,)))
+    d = db.row(conn.execute('SELECT id, code, name, protocol, model, sim_type FROM drone_drones WHERE id = ?', (did,)))
     if not d:
         raise HTTPException(404, 'Dron bulunamadı')
-    tip = drone_sitl.model_tipi(d.get('model'))
+    tip = drone_hub.flight_frame('sanal', d.get('sim_type'), d.get('model'))   # kayıtlı araç tipi; yoksa model metninden
     opts = drone_params.secenekleri_oku(did, conn)
     return {'drone': d, 'type': tip, 'options': opts, 'suggested': flightsim_power.dogrula({}, tip, drone_params.guc_onerisi(did, conn)),
             'defaults': flightsim_power.varsayilanlar(tip), 'limits': {k: list(v) for k, v in flightsim_power.SINIRLAR.items()},

@@ -953,7 +953,10 @@
   function geri() {
     var pdoc = null;
     try { pdoc = window.parent && window.parent !== window ? window.parent.document : null; } catch (e) { pdoc = null; }
-    var devam = function () { if (!parentGonder({ t: "ops-back" })) { try { history.back(); } catch (e) {} } };
+    var devam = function () {   // parentGonder başka kapsamda (Bölüm 1) tanımlı: burada doğrudan postMessage (eski kod ReferenceError veriyordu)
+      try { if (window.parent && window.parent !== window) { window.parent.postMessage({ t: "ops-back" }, window.location.origin); return; } } catch (e) {}
+      try { history.back(); } catch (e) {}
+    };
     try {
       if (pdoc && pdoc.fullscreenElement && pdoc.exitFullscreen) { pdoc.exitFullscreen().then(devam, devam); return; }
     } catch (e) {}
@@ -962,6 +965,21 @@
   try {
     var gb = document.getElementById("hepgoUstGeri");
     if (gb) gb.addEventListener("click", function (e) { e.preventDefault(); geri(); });
+    var rg = document.getElementById("hepgoRozetGeri");   // yüzen görev etiketindeki Geri (üst bant artık gösterilmez)
+    if (rg) rg.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); geri(); });
+  } catch (e) {}
+  // Yüzen görev etiketi: firma logosu (Sistem Ayarları'ndaki logo; yoksa HEPGO) — üst başlık/bant yerine (kullanıcı isteği).
+  // Dış izleme linkinde /api/meta oturum ister: logo gelmezse uçak simgesi kalır.
+  try {
+    fetch("/api/meta", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
+      if (!m) return;
+      meta = meta || m;
+      var l = document.getElementById("hepgoRozetLogo"), ik = document.querySelector("#hepgoGorevRozet .hepgo-rozet-ikon");
+      if (!l) return;
+      l.onload = function () { l.hidden = false; if (ik) ik.style.display = "none"; };
+      l.alt = m.company || "";
+      l.src = m.logo_url || "/static/img/hepgo-logo.png";
+    }).catch(function () {});
   } catch (e) {}
   try {
     var pd = window.parent.document;

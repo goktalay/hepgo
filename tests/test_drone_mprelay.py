@@ -398,3 +398,28 @@ def sanal_dron():
 
 if __name__ == '__main__':
     main()
+
+
+def arac_tipi_ve_firlatma():
+    """Dağıtım 126: uçuşun araç tipi (dron kaydı → yoksa sanalda modelden) ve sanal sabit kanadın fırlatma parametreleri."""
+    from app import drone_hub as hub
+    assert hub.flight_frame('sanal', 'sabit_kanat', 'GT-1 VTOL') == 'sabit_kanat'      # kayıtlı tip modelden önce gelir
+    assert hub.flight_frame('sanal', None, 'GT-1 VTOL') == 'vtol'                      # tip yok: model metninden
+    assert hub.flight_frame('sanal', None, None) == 'multirotor'
+    assert hub.flight_frame('mavlink', None, 'Caymaz sabit kanat') is None             # gerçek dron: telemetri (MAV_TYPE) belirler
+    assert hub.flight_frame('mavlink', 'sabit_kanat', None) == 'sabit_kanat'
+    assert hub.flight_frame('sanal', 'ucan_daire', None) == 'multirotor'               # bilinmeyen tip yok sayılır
+    rampa, arac, yok, tasiyici = (dict(hub.launch_params(x)) for x in ('RAMPA', 'ARAC_USTU', None, 'TASIYICI_DRON'))
+    assert rampa['TKOFF_THR_MINACC'] > 0 and rampa['TKOFF_LVL_PITCH'] == hub.RAMP_ANGLE and rampa['TKOFF_ROTATE_SPD'] == 0
+    assert arac['TKOFF_THR_MINACC'] == 0 and arac['TKOFF_ROTATE_SPD'] > 10
+    assert yok['TKOFF_THR_MINACC'] == 0 and yok['TKOFF_ROTATE_SPD'] == 0 and tasiyici == yok   # önceki yöntemin ivme tetiği sıfırlanır
+    assert not any(ad.startswith(('SERVO3', 'CRASH')) for ad in rampa)                 # simülatörün yer parametreleri canlı uçuşa taşınmaz
+    f = {'id': 1, 'drone_id': 7, 'label': 'D-7', 'sysid': 1, 'drone_model': None}
+    s = hub.SitlDrone(1, dict(f, frame='sabit_kanat', launch='RAMPA'), (39.9, 32.8))
+    assert s.tip == 'sabit_kanat' and s.rampa_modeli and s.info()['ramp'] == {'lat': 39.9, 'lon': 32.8, 'hdg': hub.RAMP_HEADING, 'angle': hub.RAMP_ANGLE}
+    s = hub.SitlDrone(1, dict(f, frame='multirotor', launch='RAMPA'), (39.9, 32.8))    # fırlatma yalnız sabit kanatta
+    assert s.launch is None and not s.rampa_modeli and s.info()['ramp'] is None
+    print('araç tipi + fırlatma: tamam')
+
+
+arac_tipi_ve_firlatma()

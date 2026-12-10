@@ -854,7 +854,7 @@ def task_live(conn, task_id):
         return None, []
     rows = db.rows(conn.execute(
         '''SELECT f.id, f.order_id, f.drone_id, f.bridge_id, f.sysid, f.link, o.queue_no, o.code AS order_code, p.name AS product_name,
-                  d.code AS drone_code, d.name AS drone_name, d.protocol AS drone_protocol, d.model AS drone_model, b.name AS bridge_name
+                  d.code AS drone_code, d.name AS drone_name, d.protocol AS drone_protocol, d.model AS drone_model, d.sim_type AS drone_sim_type, f.launch, b.name AS bridge_name
            FROM field_flights f
            LEFT JOIN orders o ON o.id = f.order_id LEFT JOIN products p ON p.id = o.product_id
            LEFT JOIN drone_drones d ON d.id = f.drone_id LEFT JOIN drone_bridges b ON b.id = f.bridge_id
@@ -866,8 +866,36 @@ def task_live(conn, task_id):
                         'label': r['queue_no'] or r['order_code'] or r['drone_code'] or f"#{r['id']}",
                         'name': r['product_name'] or r['drone_name'], 'protocol': protocol, 'sysid': r['sysid'],
                         'bridge_id': r['bridge_id'], 'bridge_name': r['bridge_name'], 'bridge_online': r['bridge_id'] in BRIDGES,
-                        'drone_model': r['drone_model'], 'link': parse_link(r['link']), 'sim_bridge_id': -r['drone_id'] if protocol == 'sanal' and r['drone_id'] else None})
+                        'drone_model': r['drone_model'], 'frame': flight_frame(protocol, r['drone_sim_type'], r['drone_model']), 'launch': r['launch'],
+                        'link': parse_link(r['link']), 'sim_bridge_id': -r['drone_id'] if protocol == 'sanal' and r['drone_id'] else None})
     return task, flights
+
+
+def flight_frame(protocol, sim_type, model):
+    """Uçuşun araç tipi (drone_sitl.TIP_ESLEME anahtarı): dron kaydındaki tip; yoksa sanal dronda model metninden sezilir (SITL her durumda bir
+    tiple başlar), gerçek dronda None (ikon telemetrideki MAV_TYPE'a göre seçilir)."""
+    if sim_type in drone_sitl.TIP_ESLEME:
+        return sim_type
+    return drone_sitl.model_tipi(model) if protocol == 'sanal' else None
+
+
+RAMP_ANGLE = 15.0     # sanal fırlatma rampasının eğimi (°): TKOFF_LVL_PITCH ve haritadaki 3B rampa aynı değeri kullanır
+RAMP_TRIGGER_S = 1.2  # ARM → mancınık tetiği arası (sn)
+RAMP_HEADING = 0.0    # sanal rampanın yönü (°): SITL ev yönü (drone_sitl baslat yon varsayılanı)
+
+
+def launch_params(launch):
+    """Sanal sabit kanadın fırlatma yöntemine göre ArduPlane kalkış parametreleri (ad, değer) — uçuş simülatörüyle aynı değerler
+    (flightsim.launch_parametreleri). Her kalkışta yazılır: SITL parametre belleği oturumlar arasında kalır, yöntem değişince önceki yöntemin
+    ivme tetiği (TKOFF_THR_MINACC) uçağı yerde bekletmesin. RAMPA: mancınık ivmesi algılanınca gaz. ARAC_USTU: bırakma hızına dek yerde.
+    Diğer (seçilmedi / TASIYICI_DRON): tetiksiz olağan kalkış — taşıyıcı drondan havada bırakma SITL'de benzetilmez."""
+    from . import flightsim   # geç içe aktarma (flightsim_hub → drone_hub döngüsü)
+    yontem = {'RAMPA': 'ramp', 'ARAC_USTU': 'vehicle'}.get(launch, 'wheels')
+    yer = {ad for ad, _ in flightsim.PLANE_YER_PARAMLARI}
+    out = [(ad, deger) for ad, deger in flightsim.launch_parametreleri({'method': yontem, 'angle_deg': RAMP_ANGLE}) if ad not in yer]
+    if yontem == 'wheels':
+        out = [(ad, 0.0 if ad == 'TKOFF_ROTATE_SPD' else deger) for ad, deger in out]   # önceki davranış: döndürme hızı beklenmez
+    return out
 
 
 def _task_allowed(flights):
@@ -1273,7 +1301,9 @@ class SitlDrone:
         self.id = -self.drone_id
         self.name = f"Sanal · {flight['label']}"
         self.sysid = int(flight.get('sysid') or 1)
-        self.tip = drone_sitl.model_tipi(flight.get('drone_model'))
+        self.tip = flight.get('frame') or drone_sitl.model_tipi(flight.get('drone_model'))
+        self.launch = flight.get('launch') if self.tip == 'sabit_kanat' else None   # fırlatma yöntemi yalnız sabit kanatta
+        self.rampa_modeli = self.launch == 'RAMPA'   # SITL mancınık modeliyle (plane-catapult) açıldı; kalkışta servo tetiğiyle fırlatılır
         self.host, self.platform, self.ver = 'sunucu', 'sitl', 'ArduPilot SITL'
         self.caps = ['set_home', 'param', 'reboot', 'mission_set_current', 'altitude_change', 'arm_force', 'mission_start', 'mission_clear', _mpr.CAP]
         self.session_id, self.packets, self.connected_at, self.last_seen = None, 0, db.now(), time.time()
@@ -1293,7 +1323,8 @@ class SitlDrone:
 
     def info(self):
         return {'bridge_id': self.id, 'name': self.name, 'host': self.host, 'platform': self.platform, 'bridge_ver': self.ver, 'caps': self.caps,
-                'connected_at': self.connected_at, 'packets': self.packets, 'session_id': None, 'sim': True, 'sitl': True, 'sitl_state': self.state,
+                'connected_at': self.connected_at, 'packets': self.packets, 'session_id': None, 'sim': True, 'sitl': True, 'sitl_state': self.state, 'frame': self.tip, 'launch': self.launch,
+                'ramp': {'lat': self.home[0], 'lon': self.home[1], 'hdg': RAMP_HEADING, 'angle': RAMP_ANGLE} if self.rampa_modeli else None,
                 'drone_id': self.drone_id, 'task_id': self.task_id, 'flight_id': self.flight_id, 'mp_relays': _mpr.bridge_info_extra(self),
                 'drones': {str(s): st.d for s, st in self.drones.items()}}
 
@@ -1391,8 +1422,13 @@ class SitlDrone:
             self.param_izleyici.sanal_montaj = sanal_montaj
             sitl_kayit, self.montaj = drone_params.sitl_kayitlari(self.kayitli_params, sanal_montaj, self.tip)
             self.param_izleyici.srv_rev_mask = self.montaj['mask'] if sanal_montaj else None
+            parm = drone_params.parm_satirlari(self.kayitli_params, sanal_montaj, self.tip)
+            if self.tip == 'sabit_kanat':   # disarm'da itki 0: sanal uçak yerde / rampada kendi kendine kaymasın (uçuş simülatörüyle aynı; kayıtlı değer varsa o geçerli)
+                kayitli = {str(x).split(' ')[0] for x in parm}
+                parm = [f'{ad} {deger:g}' for ad, deger in (('SERVO3_MIN', 1000.0), ('SERVO3_TRIM', 1000.0)) if ad not in kayitli] + parm
             port, err = await ex(None, lambda: drone_sitl.YONETICI.baslat(self.drone_id, self.tip, self.home[0], self.home[1], self.sysid,
-                                                                          konsol=self._konsol, ekstra_parm=drone_params.parm_satirlari(self.kayitli_params, sanal_montaj, self.tip)))
+                                                                          konsol=self._konsol, ekstra_parm=parm,
+                                                                          model='plane-catapult' if self.rampa_modeli else None, yon=RAMP_HEADING))
             if not port:
                 self.state = 'HATA'
                 self._event(err or 'SITL başlatılamadı', 2)
@@ -1845,6 +1881,19 @@ async def _plane_takeoff(b, sim, sysid, hedef, viewer_ws, d, fail):
     Köprü parametre yazmayı desteklemiyorsa ya da yazma reddedilirse dronun kayıtlı TKOFF_ALT değeriyle kalkılır (uyarı yazılır)."""
     hedef = min(hedef, 200.0)   # TKOFF_ALT aralığı 0–200 m
     console_line(b, sysid, 'KOMUT', 'Sabit kanat: TAKEOFF/ARM teyidi bekleniyor...', 'uyari')
+    launch = getattr(b, 'launch', None) if sim and isinstance(b, SitlDrone) else None
+    if sim and isinstance(b, SitlDrone):   # sanal sabit kanat: fırlatma yöntemine göre kalkış parametreleri (her kalkışta; launch_params açıklaması)
+        yazilamayan = []
+        for ad, deger in launch_params(launch):
+            r = await _dispatch(b, sim, sysid, 'param_set', {'name': ad, 'value': float(deger), 'type': 9}, viewer_ws)
+            if not r['ok']:
+                yazilamayan.append(ad)
+        etiket = {'RAMPA': 'Fırlatma rampası (mancınık)', 'ARAC_USTU': 'Araç üstü', 'TASIYICI_DRON': 'Taşıyıcı dron'}.get(launch, 'seçilmedi')
+        if yazilamayan:
+            console_line(b, sysid, 'KOMUT', f"Fırlatma parametreleri yazılamadı: {', '.join(yazilamayan)}", 'uyari')
+        console_line(b, sysid, 'KOMUT', f'Fırlatma yöntemi: {etiket}', 'bilgi')
+        if launch == 'TASIYICI_DRON':
+            console_line(b, sysid, 'KOMUT', 'Taşıyıcı drondan havada bırakma sanal dronda benzetilmez; olağan kalkış yapılır', 'uyari')
     if sim or 'param' in b.caps:
         r = await _dispatch(b, sim, sysid, 'param_set', {'name': 'TKOFF_ALT', 'value': float(hedef), 'type': 9}, viewer_ws)
         if r['ok']:
@@ -1866,9 +1915,41 @@ async def _plane_takeoff(b, sim, sysid, hedef, viewer_ws, d, fail):
             fail('ARM teyidi alınamadı; kalkış başlatılmadı. Pre-arm uyarılarını kontrol edin.')
             return False
     b.drones[int(sysid)].hedef_rel = hedef
+    if launch == 'RAMPA':
+        b.ramp_task = asyncio.create_task(_ramp_launch(b, sysid, d))   # başvuru tutulur (görev çöpe gitmesin)
     console_line(b, sysid, 'KOMUT', f'TAKEOFF modu: sabit kanat kalkışı başladı ({hedef:.0f} m)', 'basari')
     global_line(b, sysid, 'KOMUT', f'D{sysid} TAKEOFF (sabit kanat) {hedef:.0f}m', 'basari')
     return True
+
+
+async def _ramp_launch(b, sysid, d):
+    """Sanal rampa fırlatması (uçuş simülatörüyle aynı dizi; flightsim.py): ARM'dan RAMP_TRIGGER_S sonra MAV_CMD_DO_SET_SERVO ile mancınık
+    tetiği (SITL plane-catapult: servo > 1700 → fırlatma ivmesi) → TKOFF_THR_MINACC ivmeyi algılar, gaz açılır. Uçak rampadan ayrılınca
+    (yer hızı ≥ 8 m/s ya da 2 m irtifa) tetik sıfırlanır (yeniden fırlatılabilsin)."""
+    from . import flightsim
+    servo = flightsim.LAUNCH_SERVO
+    ex = asyncio.get_running_loop().run_in_executor
+
+    def tetik(pwm):
+        try:
+            b.link._cmd_long(sysid, 183, (servo, pwm, 0, 0, 0, 0, 0), 3.0)   # MAV_CMD_DO_SET_SERVO
+            return None
+        except Exception as e:   # noqa: BLE001
+            return str(e)
+
+    await asyncio.sleep(RAMP_TRIGGER_S)
+    if b.link is None or not d.get('armed'):
+        return
+    hata = await ex(None, tetik, 1900)
+    if hata:
+        console_line(b, sysid, 'KOMUT', f'Rampa tetiği gönderilemedi: {hata}', 'hata')
+        return
+    console_line(b, sysid, 'KOMUT', 'Rampa: mancınık tetiklendi', 'basari')
+    ayrildi = await _wait_for(lambda: float(d.get('groundspeed') or 0) >= 8.0 or float(d.get('alt_rel') or 0) >= 2.0, 12.0)
+    console_line(b, sysid, 'KOMUT', 'Rampadan ayrıldı' if ayrildi else 'Rampa: uçak hızlanmadı (fırlatma algılanmadı)', 'basari' if ayrildi else 'uyari')
+    await asyncio.sleep(2.5)
+    if b.link is not None:
+        await ex(None, tetik, 1100)
 
 
 async def _mission_flow(b, sim, sysid, params, viewer_ws):

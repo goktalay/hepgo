@@ -394,3 +394,21 @@ html[data-hepgo-izle] .dron-kart.hk-baglantisiz { filter: none; opacity: 1; }
 }
 /* MP düğmesi (port numarasıyla) varken dron adına yer kalsın: köprü çipi daralır */
 .dron-kart-baslik .hepgo-mp-kart-btn ~ .hk-bagla { max-width: 84px; }
+
+/* ---- Dron kartı ekleri (js/hepgo_kart.js): ayrı pencerede izleme + paneli kapatma düğmeleri, kapalı kart çipi ---- */
+.dron-kart-baslik .hepgo-kart-btn { flex: 0 0 auto; margin: 0 0 0 4px; width: 22px; height: 22px; padding: 0; display: inline-flex; align-items: center;
+  justify-content: center; border-radius: 4px; font-size: 11px; cursor: pointer; border: 1px solid rgba(150,160,175,.35); background: rgba(150,160,175,.08); color: #aab4c2; }
+.dron-kart-baslik .hepgo-kart-btn:hover { border-color: var(--interceptor, #35d0ff); color: var(--interceptor, #35d0ff); }
+.dron-kart-baslik .hepgo-kart-btn ~ .hk-bagla { max-width: 74px; }
+.dron-kart-baslik .hepgo-kart-btn ~ .hk-bagla.sanal { padding-left: 6px; padding-right: 6px; }
+.dron-kart-baslik .hepgo-kart-btn ~ .hk-bagla.sanal span { display: none; }   /* yer açmak için "Sanal" çipi yalnız ikon (metni ipucunda) */
+.dron-kart.hepgo-kart-gizli { display: none !important; }
+#hepgoKartCipler { position: fixed; z-index: 900; left: 52px; top: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; }
+#hepgoKartCipler[hidden] { display: none; }
+.hepgo-kart-cip { display: flex; align-items: center; gap: 7px; width: max-content; max-width: 260px; margin: 0; padding: 5px 10px 5px 8px; border-radius: 6px;
+  cursor: pointer; font: 600 12px/1.2 inherit; color: #dce8f2; background: rgba(13,19,28,.88); border: 1px solid rgba(150,160,175,.3); pointer-events: auto; }
+.hepgo-kart-cip:hover { border-color: var(--interceptor, #35d0ff); }
+.hepgo-kart-cip i { font-size: 12px; color: #6fd08c; flex: 0 0 auto; }
+.hepgo-kart-cip.armed i { color: #ff6b5e; }
+.hepgo-kart-cip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-tema="acik"] .hepgo-kart-cip { color: #16222e; background: rgba(255,255,255,.92); border-color: rgba(90,105,120,.35); }

@@ -32,7 +32,7 @@ ile de bağlanayım." Simülatördeki mekanizmanın (app/flightsim.py _udp_ac/_U
   (kopru_core.MavLink.write_raw) ve SITL'den gelen ham baytlar MP'ye gider. MP PARAM_SET'leri sanal dronun kendi parametre izleyicisine
   (kaynak 'mp') işlenir. SITL kapalı kurulumdaki basit SimDrone MAVLink konuşmadığı için desteklenmez.
 - EKRANA BAĞLI (kullanıcı isteği: "uçuş ekranını kapatınca bağlantıyı kapatması gerekiyor"): görevin Canlı Uçuş ekranını izleyen kimse
-  kalmayınca (drone_hub.VIEWERS; dış izleme linki sayılmaz) aktarım SCREEN_GRACE_S sonra kapanır — süre sayfa yenileme / kısa WS
+  kalmayınca (drone_hub.VIEWERS; dış izleme linki ve ayrı dron izleme penceresi sayılmaz) aktarım SCREEN_GRACE_S sonra kapanır — süre sayfa yenileme / kısa WS
   kopmasını tolere eder. Port kapanır, Mission Planner bağlantısı düşer; ekran yeniden açılınca düğmeyle tekrar açılır.
 """
 import asyncio
@@ -642,7 +642,7 @@ async def _maintenance():
             if now - r.last_activity > IDLE_S:
                 close_relay(fid, f'{IDLE_S // 60} dk hareketsizlik')
                 continue
-            if any(v.task_id == r.task_id for v in hub.VIEWERS.values()):
+            if any(v.task_id == r.task_id and not getattr(v, 'aux', False) for v in hub.VIEWERS.values()):
                 r.no_viewer_since = None
             elif r.no_viewer_since is None:
                 r.no_viewer_since = now

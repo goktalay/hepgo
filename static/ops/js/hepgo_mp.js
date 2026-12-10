@@ -126,6 +126,7 @@
     }
     return aday;
   }
+  window.hepgoUcusBul = ucusBul;   // hepgo_kart.js (dron izleme düğmesi) aynı eşlemeyi kullanır
   function gorevId() { try { return (typeof GOREV_ID !== "undefined") ? GOREV_ID : null; } catch (e) { return null; } }
   function fetchJson(url, secenek) {
     if (typeof hwFetch === "function") return hwFetch(url, secenek);

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dron izleme · HEPGO</title>
+<!-- DRON İZLEME SAYFASI (Canlı Uçuş dron kartındaki "ayrı pencere" düğmesi; çok ekranlı kullanım): yalnız TEK dronun canlı telemetrisi.
+     Hareketli HUD + eklenip çıkarılabilen veri kutuları (Mission Planner "Flight DATA" hızlı görünümü gibi) + isteğe bağlı kamera.
+     Görünüm türü, kutular ve kamera seçimi tarayıcıda saklanır. Aynı oturum çerezi; komut gönderilmez. js/dron_page.js
+     Sayfa app/main.py dron_page ucundan sunulur ({{VER}} → sürümlü /sv/ yolu). -->
+<style>
+  :root{--bg:#05080b;--panel:#0b1118;--tile:#0f1620;--line:#1d2a38;--txt:#dce8f2;--muted:#7f93a6;--accent:#35d0ff;color-scheme:dark}
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+  body{display:flex;flex-direction:column}
+  /* ---- üst şerit ---- */
+  #bar{flex:0 0 auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+  #bar .name{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:38vw}
+  #bar .pill{font:700 11px/1 ui-monospace,monospace;padding:4px 7px;border-radius:4px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+  #bar .pill.ok{color:#5fdc8f;border-color:rgba(60,200,110,.5)}
+  #bar .pill.warn{color:#ffc65a;border-color:rgba(255,190,60,.5)}
+  #bar .pill.bad{color:#ff6b6b;border-color:rgba(255,90,90,.55)}
+  #bar .sp{flex:1 1 auto}
+  #bar select,#bar button{background:var(--tile);color:var(--txt);border:1px solid var(--line);border-radius:5px;font:inherit;font-size:12px;padding:5px 8px;cursor:pointer;max-width:200px}
+  #bar button:hover,#bar select:hover{border-color:var(--accent)}
+  #bar button.on{border-color:var(--accent);color:var(--accent)}
+  #bar label{font-size:11px;color:var(--muted);display:inline-flex;align-items:center;gap:5px}
+  /* ---- gövde: görsel bölme (kamera + HUD) ve veri kutuları ---- */
+  #main{flex:1 1 auto;min-height:0;display:flex;gap:6px;padding:6px}
+  #visual{display:flex;flex-direction:column;gap:6px;min-width:0;min-height:0}
+  #visual > div{position:relative;flex:1 1 0;min-height:0;background:#000;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  #hud canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  #cam .drc-player{position:absolute;inset:0}
+  #data{min-width:0;min-height:0;overflow:auto;display:grid;gap:6px;align-content:start;grid-template-columns:repeat(auto-fill,minmax(var(--tw,170px),1fr))}
+  body[data-layout="yan"] #visual{flex:0 0 46%}
+  body[data-layout="yan"] #data{flex:1 1 auto}
+  body[data-layout="ust"] #main{flex-direction:column}
+  body[data-layout="ust"] #visual{flex:0 0 52%;flex-direction:row}
+  body[data-layout="ust"] #data{flex:1 1 auto}
+  body[data-layout="veri"] #hud{display:none}
+  body[data-layout="veri"] #visual{flex:0 0 40%}
+  body[data-layout="veri"]:not(.has-cam) #visual{display:none}
+  body[data-layout="veri"] #data{flex:1 1 auto}
+  body[data-layout="hud"] #data{display:none}
+  body[data-layout="hud"] #visual{flex:1 1 auto;flex-direction:row}
+  body:not(.has-cam) #cam{display:none}
+  @media (max-width:760px){ body[data-layout="yan"] #main{flex-direction:column} body[data-layout="yan"] #visual{flex:0 0 42%} }
+  /* ---- veri kutusu ---- */
+  .tile{position:relative;container-type:inline-size;background:var(--tile);border:1px solid var(--line);border-radius:6px;padding:8px 8px 10px;text-align:center;min-height:86px;display:flex;flex-direction:column;justify-content:center;cursor:grab;user-select:none}
+  .tile .lb{font-size:12px;color:#c9d6e2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tile .vl{font-weight:500;font-size:clamp(22px,21cqw,72px);line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:clip}
+  .tile .vl.txt{font-size:clamp(18px,13cqw,44px)}
+  .tile .rm{position:absolute;top:2px;right:2px;width:20px;height:20px;border:0;border-radius:4px;background:transparent;color:var(--muted);font-size:14px;line-height:1;cursor:pointer;opacity:0}
+  .tile:hover .rm{opacity:1}
+  .tile .rm:hover{background:rgba(255,90,90,.2);color:#ff6b6b}
+  .tile.drag{opacity:.4}
+  .tile.over{border-color:var(--accent)}
+  body.stale .tile .vl{opacity:.45}
+  #empty{grid-column:1/-1;color:var(--muted);font-size:13px;padding:18px;text-align:center}
+  /* ---- kutu ekleme menüsü ---- */
+  #menu{position:fixed;z-index:20;top:44px;right:10px;width:min(330px,92vw);max-height:calc(100vh - 60px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+  #menu h4{margin:2px 4px 6px;font-size:12px;color:var(--muted);font-weight:600}
+  #menu label{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:5px;font-size:13px;cursor:pointer}
+  #menu label:hover{background:var(--tile)}
+  #menu label i{width:10px;height:10px;border-radius:2px;flex:0 0 auto}
+  #menu .acts{display:flex;gap:6px;margin-top:6px}
+  #menu .acts button{flex:1;background:var(--tile);color:var(--txt);border:1px solid var(--line);border-radius:5px;padding:6px;font-size:12px;cursor:pointer}
+  #err{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body data-layout="yan">
+<div id="bar" hidden>
+  <span class="name" id="b-name"></span>
+  <span class="pill" id="b-link"></span>
+  <span class="pill" id="b-mode"></span>
+  <span class="pill" id="b-arm"></span>
+  <span class="sp"></span>
+  <select id="s-drone" hidden></select>
+  <label><span id="l-layout"></span><select id="s-layout"></select></label>
+  <label><span id="l-cam"></span><select id="s-cam"></select></label>
+  <label><span id="l-size"></span><select id="s-size"></select></label>
+  <button type="button" id="b-add"></button>
+  <button type="button" id="b-full" title="F11"></button>
+</div>
+<div id="main" hidden>
+  <div id="visual"><div id="cam"></div><div id="hud"><canvas></canvas></div></div>
+  <div id="data"></div>
+</div>
+<div id="menu" hidden></div>
+<div id="err" hidden></div>
+<script type="module" src="/sv/{{VER}}/js/dron_page.js"></script>
+</body>
+</html>

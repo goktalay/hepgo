@@ -1,0 +1,213 @@
+// DRON İZLEME SAYFASI (/static/dron.html?task=<görev>&drone=<dron>): Canlı Uçuş dron kartındaki düğmeyle AYRI PENCEREDE açılır (çok ekran).
+// Yalnız tek dronun canlı telemetrisi: hareketli HUD + eklenip çıkarılabilen / sürüklenerek sıralanan veri kutuları + isteğe bağlı kamera.
+// Telemetri /ws/drone/live ({t:'watch', task_id, aux:true} — yardımcı pencere "uçuş ekranı" sayılmaz); komut gönderilmez.
+// Görünüm türü, kutu listesi, kutu boyutu ve dron başına kamera seçimi localStorage 'hepgo.dron.sayfa' altında saklanır.
+// Saf yardımcılar (kutu kataloğu, biçimleme, yerleşim kaydı) modules/dron_page_core.js — tests/test_dron_page.mjs.
+import { initLang, registerCatalog, t } from './i18n.js';
+import './i18n.en.js';
+import './i18n.en.extra.js';
+import './i18n.en.extra2.js';
+import './i18n.de.js';
+import './i18n.fr.js';
+import './i18n.es.js';
+import './i18n.ar.js';
+import './i18n.ru.js';
+import { createPlayer, drawHudFrame, ensureCamCss } from './modules/drone_camera.js';
+import { hudFields } from './modules/drone_camera_core.js';
+import { EN, LAYOUTS, SIZES, STORE_KEY, WIDGETS, bridgeOf, loadPrefs, pickSysid, savePrefs, toggleWidget, moveWidget, widgetValue } from './modules/dron_page_core.js';
+
+registerCatalog('en', EN);
+initLang();
+const q = new URLSearchParams(location.search);
+const taskId = Number(q.get('task')) || 0;
+let droneId = Number(q.get('drone')) || 0;
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const getJson = async url => { const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store' }); if (!r.ok) throw new Error(String(r.status)); return r.json(); };
+const fail = msg => { $('bar').hidden = $('main').hidden = true; $('err').hidden = false; $('err').textContent = msg; };
+const lang = document.documentElement.lang || 'tr';
+
+let prefs = loadPrefs(localStorage.getItem(STORE_KEY));
+const persist = () => { try { localStorage.setItem(STORE_KEY, savePrefs(prefs)); } catch { /* kota / özel kip */ } };
+
+// ---------------- telemetri (kendi soketi; ana ekran kapalıyken de çalışır) ----------------
+const states = new Map();   // `${bridge_id}:${sysid}` → {state, at}
+let flights = [], flight = null, online = false, ws = null, wsTimer = null, closed = false;
+function connect() {
+  if (closed) return;
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/drone/live`);
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'watch', task_id: taskId, aux: true }));
+  ws.onmessage = ev => {
+    let m; try { m = JSON.parse(ev.data); } catch { return; }
+    const now = Date.now();
+    if (m.t === 'status') states.set(`${m.bridge_id}:${m.sysid}`, { state: m.state, at: now });
+    else if (m.t === 'hello') {
+      if (Array.isArray(m.flights) && m.flights.length) { flights = m.flights; pickFlight(); }
+      for (const b of m.bridges || []) for (const [sid, st] of Object.entries(b.drones || {})) states.set(`${b.bridge_id}:${sid}`, { state: st, at: now });
+    } else if (m.t === 'bridge' && m.online === false) {
+      for (const k of [...states.keys()]) if (k.startsWith(`${m.bridge_id}:`)) states.delete(k);
+    }
+  };
+  ws.onclose = () => { if (!closed) wsTimer = setTimeout(connect, 3000); };
+}
+function current() {
+  if (!flight) return null;
+  const bid = bridgeOf(flight);
+  if (bid == null) return null;
+  const sid = pickSysid(flight, [...states.keys()]);
+  return sid == null ? null : states.get(`${bid}:${sid}`) || null;
+}
+const flightName = f => [f.label, f.name].filter((x, i, a) => x && a.indexOf(x) === i).join(' · ') || `#${f.drone_id}`;
+function pickFlight() {
+  flight = flights.find(f => Number(f.drone_id) === droneId) || flights[0] || null;
+  if (flight) droneId = Number(flight.drone_id);
+}
+
+// ---------------- HUD (gökyüzü/yer + yeşil gösterge; kamera penceresiyle aynı çizim) ----------------
+const canvas = $('hud').querySelector('canvas');
+function drawHud(st) {
+  const r = canvas.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = Math.round(r.width), H = Math.round(r.height);
+  if (W < 40 || H < 40) return;
+  if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+  const g = canvas.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const F = hudFields(st, t), s = Math.max(0.7, Math.min(1.4, Math.min(W, H) / 360));
+  g.fillStyle = '#0a1018'; g.fillRect(0, 0, W, H);
+  if (st && F.roll != null && F.pitch != null) {   // yapay ufuk: drawHudFrame'in eğim merdiveniyle aynı ölçek (5·s px/°)
+    const R = Math.hypot(W, H);
+    g.save(); g.translate(W / 2, H / 2); g.rotate(-F.roll * Math.PI / 180); g.translate(0, F.pitch * 5 * s);
+    const sky = g.createLinearGradient(0, -R, 0, 0); sky.addColorStop(0, '#0b3a78'); sky.addColorStop(1, '#3f86d6');
+    const gnd = g.createLinearGradient(0, 0, 0, R); gnd.addColorStop(0, '#7a5a26'); gnd.addColorStop(1, '#3a2a10');
+    g.fillStyle = sky; g.fillRect(-R, -R * 2, R * 2, R * 2);
+    g.fillStyle = gnd; g.fillRect(-R, 0, R * 2, R * 2);
+    g.restore();
+  }
+  drawHudFrame(g, W, H, F, { live: !!st && !document.body.classList.contains('stale'), lag: null, hasDrone: !!st });
+}
+
+// ---------------- veri kutuları ----------------
+const dataEl = $('data');
+const tiles = new Map();   // key → {root, val}
+let dragKey = null;
+function buildTiles() {
+  dataEl.replaceChildren(); tiles.clear();
+  for (const key of prefs.widgets) {
+    const w = WIDGETS[key];
+    if (!w) continue;
+    const root = el('div', 'tile'), val = el('div', `vl${w.text ? ' txt' : ''}`, '—'), rm = el('button', 'rm', '×');
+    val.style.color = w.color;
+    rm.type = 'button'; rm.title = t('Kutuyu kaldır');
+    rm.addEventListener('click', e => { e.stopPropagation(); prefs = toggleWidget(prefs, key, false); persist(); buildTiles(); buildMenu(); });
+    root.draggable = true;
+    root.addEventListener('dragstart', e => { dragKey = key; root.classList.add('drag'); try { e.dataTransfer.setData('text/plain', key); e.dataTransfer.effectAllowed = 'move'; } catch { /* */ } });
+    root.addEventListener('dragend', () => { dragKey = null; root.classList.remove('drag'); dataEl.querySelectorAll('.over').forEach(x => x.classList.remove('over')); });
+    root.addEventListener('dragover', e => { if (dragKey && dragKey !== key) { e.preventDefault(); root.classList.add('over'); } });
+    root.addEventListener('dragleave', () => root.classList.remove('over'));
+    root.addEventListener('drop', e => { e.preventDefault(); if (dragKey && dragKey !== key) { prefs = moveWidget(prefs, dragKey, key); persist(); buildTiles(); } });
+    root.append(el('div', 'lb', `${t(w.label)}${w.unit ? ` (${w.unit})` : ''}`), val, rm);
+    dataEl.append(root); tiles.set(key, { val });
+  }
+  if (!tiles.size) dataEl.append(Object.assign(el('div', null, t('Veri kutusu yok. Sağ üstteki "Veri ekle" ile ekleyin.')), { id: 'empty' }));
+}
+function buildMenu() {
+  const menu = $('menu');
+  menu.replaceChildren(el('h4', null, t('Gösterilecek veriler')));
+  for (const [key, w] of Object.entries(WIDGETS)) {
+    const lb = el('label'), cb = el('input'), sw = el('i');
+    cb.type = 'checkbox'; cb.checked = prefs.widgets.includes(key);
+    cb.addEventListener('change', () => { prefs = toggleWidget(prefs, key, cb.checked); persist(); buildTiles(); });
+    sw.style.background = w.color;
+    lb.append(cb, sw, document.createTextNode(`${t(w.label)}${w.unit ? ` (${w.unit})` : ''}`));
+    menu.append(lb);
+  }
+  const acts = el('div', 'acts'), def = el('button', null, t('Varsayılana dön')), cls = el('button', null, t('Kapat'));
+  def.type = cls.type = 'button';
+  def.addEventListener('click', () => { prefs = { ...loadPrefs(null), layout: prefs.layout, size: prefs.size, cams: prefs.cams }; persist(); buildTiles(); buildMenu(); });
+  cls.addEventListener('click', () => { menu.hidden = true; $('b-add').classList.remove('on'); });
+  acts.append(def, cls); menu.append(acts);
+}
+
+// ---------------- kamera ----------------
+let player = null, cameras = [];
+function setCamera(camId) {
+  try { player?.stop(); } catch { /* */ }
+  player = null; $('cam').replaceChildren();
+  const cam = cameras.find(c => c.id === camId);
+  document.body.classList.toggle('has-cam', !!cam);
+  if (!cam) return;
+  ensureCamCss();
+  player = createPlayer({ cameraId: cam.id, hud: true, getTelemetry: () => current()?.state || null });
+  $('cam').append(player.el);
+}
+function fillCameras() {
+  const sel = $('s-cam'), want = prefs.cams[String(droneId)] ?? cameras.find(c => c.hud_drone_id === droneId)?.id ?? 0;
+  sel.replaceChildren(new Option(t('— kamera yok —'), ''), ...cameras.map(c => new Option(c.name, String(c.id), false, c.id === want)));
+  setCamera(Number(sel.value) || 0);
+}
+
+// ---------------- üst şerit + döngü ----------------
+function setLayout(v) { document.body.dataset.layout = LAYOUTS[v] ? v : 'yan'; }
+function setSize(v) { document.documentElement.style.setProperty('--tw', `${SIZES[v] || SIZES.orta}px`); }
+function header(cur) {
+  const st = cur?.state, fresh = !!cur && Date.now() - cur.at < 4000;
+  document.body.classList.toggle('stale', !fresh);
+  const link = $('b-link'), mode = $('b-mode'), arm = $('b-arm');
+  link.textContent = fresh ? t('CANLI') : cur ? t('VERİ GELMİYOR') : t('BAĞLI DEĞİL');
+  link.className = `pill ${fresh ? 'ok' : cur ? 'warn' : 'bad'}`;
+  mode.textContent = st?.mode || '—';
+  arm.textContent = st?.armed ? 'ARMED' : 'DISARMED';
+  arm.className = `pill ${st?.armed ? 'bad' : 'ok'}`;
+}
+function tick() {
+  const cur = current(), st = cur?.state || null;
+  header(cur);
+  for (const [key, tile] of tiles) {
+    const s = widgetValue(key, st, lang);
+    if (tile.val.textContent !== s) tile.val.textContent = s;
+  }
+  if (document.body.dataset.layout !== 'veri') drawHud(st);
+}
+function title() {
+  const name = flight ? flightName(flight) : `#${droneId}`;
+  $('b-name').textContent = name; $('b-name').title = name;
+  document.title = `${name} · ${t('Dron izleme')} · HEPGO`;
+}
+
+async function main() {
+  if (!taskId) return fail(t('Görev seçilmedi. Bu sayfa Canlı Uçuş ekranındaki dron kartından açılır.'));
+  try {
+    const live = await getJson(`/api/field/tasks/${taskId}/live`);
+    flights = live.flights || [];
+  } catch (e) {
+    return fail(['401', '403'].includes(e.message) ? t('Oturum yok ya da yetkiniz yok; HEPGO\'ya giriş yapın.') : t('Görev bilgisi alınamadı.'));
+  }
+  pickFlight();
+  if (!flight) return fail(t('Bu görevde dron yok.'));
+  try { const tc = await getJson(`/api/drone/tasks/${taskId}/cameras`); cameras = [...(tc.assigned || []), ...(tc.available || [])]; } catch { cameras = []; }
+  $('bar').hidden = $('main').hidden = false;
+  // etiketler / seçiciler
+  $('l-layout').textContent = t('Görünüm'); $('l-cam').textContent = t('Kamera'); $('l-size').textContent = t('Kutu boyutu'); $('b-add').textContent = `+ ${t('Veri ekle')}`;
+  $('b-full').textContent = t('Tam ekran');
+  const sl = $('s-layout'), ss = $('s-size'), sd = $('s-drone');
+  sl.append(...Object.entries(LAYOUTS).map(([k, v]) => new Option(t(v), k, false, k === prefs.layout)));
+  ss.append(...Object.keys(SIZES).map(k => new Option(t({ kucuk: 'Küçük', orta: 'Orta', buyuk: 'Büyük' }[k]), k, false, k === prefs.size)));
+  sl.addEventListener('change', () => { prefs.layout = sl.value; persist(); setLayout(sl.value); });
+  ss.addEventListener('change', () => { prefs.size = ss.value; persist(); setSize(ss.value); });
+  if (flights.length > 1) {
+    sd.hidden = false; sd.title = t('Dron');
+    sd.append(...flights.map(f => new Option(flightName(f), String(f.drone_id), false, Number(f.drone_id) === droneId)));
+    sd.addEventListener('change', () => {
+      droneId = Number(sd.value); pickFlight(); title(); fillCameras();
+      q.set('drone', String(droneId)); history.replaceState(null, '', `${location.pathname}?${q}`);
+    });
+  }
+  $('s-cam').addEventListener('change', () => { const id = Number($('s-cam').value) || 0; prefs.cams[String(droneId)] = id; persist(); setCamera(id); });
+  $('b-add').addEventListener('click', () => { const m = $('menu'); m.hidden = !m.hidden; $('b-add').classList.toggle('on', !m.hidden); });
+  $('b-full').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); });
+  setLayout(prefs.layout); setSize(prefs.size); title(); buildTiles(); buildMenu(); fillCameras();
+  connect();
+  setInterval(tick, 100);
+  window.addEventListener('pagehide', () => { closed = true; clearTimeout(wsTimer); try { ws?.close(); } catch { /* */ } try { player?.stop(); } catch { /* */ } });
+}
+main();

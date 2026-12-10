@@ -253,6 +253,14 @@ def ops_index():
     return HTMLResponse(html, headers={'Cache-Control': 'no-cache'})
 
 
+@app.get('/static/dron.html', include_in_schema=False)
+def dron_page():
+    """Dron izleme sayfası (Canlı Uçuş dron kartındaki düğme; ayrı pencere / ikinci ekran): betiği sürümlü /sv/<sürüm>/ yolundan yüklenir
+    ki göreli içe aktarmaları da sürümlü olsun (Cloudflare tarayıcı önbelleği eski modülü göstermesin)."""
+    html = (config.STATIC_DIR / 'dron.html').read_text(encoding='utf-8').replace('{{VER}}', asset_version())
+    return HTMLResponse(html, headers={'Cache-Control': 'no-cache'})
+
+
 app.mount('/static', StaticFiles(directory=config.STATIC_DIR), name='static')
 
 

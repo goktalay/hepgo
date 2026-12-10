@@ -163,7 +163,7 @@ class DroneState:
         self.d = {'sysid': sysid, 'type': None, 'type_name': None, 'autopilot': None, 'armed': False, 'mode': None, 'mode_num': None,
                   'lat': None, 'lon': None, 'alt': None, 'alt_rel': None, 'hdg': None, 'vx': None, 'vy': None, 'vz': None,
                   'airspeed': None, 'groundspeed': None, 'throttle': None, 'climb': None, 'roll': None, 'pitch': None, 'yaw': None,
-                  'volt': None, 'curr': None, 'batt_pct': None, 'fix': None, 'sats': None, 'hdop': None, 'rpm': None,
+                  'volt': None, 'curr': None, 'batt_pct': None, 'mah': None, 'fix': None, 'sats': None, 'hdop': None, 'rpm': None,
                   'wp_dist': None, 'mission_seq': None, 'mission_count': None, 'home_lat': None, 'home_lon': None, 'home_alt': None,
                   'sensors': None, 'ekf_flags': None, 'prearm': [], 'last_text': None, 'flight_s': 0, 'dist_m': 0.0,
                   'magkal_pct': None, 'magkal_durum': None, 'magkal_rapor': None, 'kalib': None,   # v1.2 pusula kalibrasyonu / kalibrasyon oturumu
@@ -238,6 +238,10 @@ class DroneState:
             d['fix'] = m.fix_type; d['sats'] = m.satellites_visible; d['hdop'] = m.eph / 100 if m.eph != 65535 else None
         elif t == 'RPM':
             d['rpm'] = getattr(m, 'rpm1', None)
+        elif t == 'BATTERY_STATUS':   # kullanılan kapasite (dron izleme sayfası "Kullanılan batarya"); yalnız ana batarya
+            if getattr(m, 'id', 0) != 0:
+                return False
+            d['mah'] = m.current_consumed if m.current_consumed != -1 else None
         else:
             return False
         d['updated'] = time.time()
@@ -256,6 +260,7 @@ class Viewer:
         self.task = None      # hello.task {id, code, status, location_name, lat, lon}
         self.flights = []     # hello.flights (task_live ile aynı satırlar)
         self.sim_id = None    # §14: Uçuş Simülatörü oturumu bağlamı ({t:'watch', sim_id}); allowed = {-(9000+N)}
+        self.aux = False      # yardımcı pencere (dron izleme sayfası, {t:'watch', aux:true}): "uçuş ekranı açık" sayılmaz (drone_mprelay)
         self.sim_only = not can_read(user)   # field.live yok, yalnız drone.sim: görev/köprü akışı görünmez, yalnız izlenen simülatör
 
     def kisitli(self):
@@ -2068,6 +2073,7 @@ async def ws_live(ws: WebSocket):
             if t == 'ping':
                 v.put(json.dumps({'t': 'pong'}))
             elif t == 'watch':
+                v.aux = bool(msg.get('aux'))
                 if msg.get('sim_id'):   # §14: Uçuş Simülatörü oturumu — yalnız o oturumun köprüsü (-(9000+N)); komut yetkisi drone.sim yazma
                     from . import flightsim_hub
                     try:

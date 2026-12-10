@@ -260,7 +260,6 @@ class Viewer:
         self.task = None      # hello.task {id, code, status, location_name, lat, lon}
         self.flights = []     # hello.flights (task_live ile aynı satırlar)
         self.sim_id = None    # §14: Uçuş Simülatörü oturumu bağlamı ({t:'watch', sim_id}); allowed = {-(9000+N)}
-        self.aux = False      # yardımcı pencere (dron izleme sayfası, {t:'watch', aux:true}): "uçuş ekranı açık" sayılmaz (drone_mprelay)
         self.sim_only = not can_read(user)   # field.live yok, yalnız drone.sim: görev/köprü akışı görünmez, yalnız izlenen simülatör
 
     def kisitli(self):
@@ -1425,7 +1424,7 @@ class SitlDrone:
                     await ex(None, self._kayitli_yaz, kayitlar)
                 if n % 5 == 0:   # izleyici var mı
                     now = time.time()
-                    if any(v.task_id == self.task_id for v in VIEWERS.values()):
+                    if any(v.task_id == self.task_id for v in VIEWERS.values()) or _mpr.sim_keepalive(self.id):   # MP bağlıyken de çalışır
                         self.last_viewer = now
                     elif now - self.last_viewer > SIM_IDLE:
                         break
@@ -2073,7 +2072,6 @@ async def ws_live(ws: WebSocket):
             if t == 'ping':
                 v.put(json.dumps({'t': 'pong'}))
             elif t == 'watch':
-                v.aux = bool(msg.get('aux'))
                 if msg.get('sim_id'):   # §14: Uçuş Simülatörü oturumu — yalnız o oturumun köprüsü (-(9000+N)); komut yetkisi drone.sim yazma
                     from . import flightsim_hub
                     try:

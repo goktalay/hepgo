@@ -102,7 +102,6 @@ def audit_count(action):
 
 def main():
     drone_mprelay.MAINT_S = 0.3
-    drone_mprelay.SCREEN_GRACE_S = 10 ** 6   # bu testte uçuş ekranı (izleyici WS) yok; ekran kuralı sanal_dron() içinde sınanır
     drone_mprelay.TASK_CHECK_S = 0.5
     with TestClient(app, base_url='https://testserver') as a:
         login(a, 'admin@test', 'admin-sifre-1')
@@ -374,6 +373,7 @@ def sanal_dron():
                 if sim.link.got:
                     break
             assert sim.link.got == [hb] and r.locked_ip == '127.0.0.1' and r.info()['bridge_online'], (sim.link.got, r.locked_ip)
+            assert drone_mprelay.sim_keepalive(-99)
             d = drone_hb(1)
             drone_mprelay.from_drone(sim, d, [])
             await asyncio.sleep(0.2)
@@ -384,23 +384,14 @@ def sanal_dron():
             await asyncio.sleep(0.3)
             assert r.dropped_offline == 1, r.dropped_offline
             s.close()
-            # uçuş ekranı kapalı (görevi izleyen yok): aktarım SCREEN_GRACE_S sonra kapanır; izleyen varken açık kalır
-            class V:
-                task_id = 1
-            drone_hub.VIEWERS['v'] = V()
-            drone_mprelay.SCREEN_GRACE_S, drone_mprelay.MAINT_S = 1, 0.2
-            await asyncio.sleep(2.5)
-            assert drone_mprelay.get(flight['id']) is not None, 'ekran açıkken aktarım kapandı'
-            drone_hub.VIEWERS.pop('v')
-            for _ in range(60):
-                await asyncio.sleep(0.1)
-                if drone_mprelay.get(flight['id']) is None:
-                    break
-            assert drone_mprelay.get(flight['id']) is None and r.close_reason == 'uçuş ekranı kapandı', r.close_reason
+            # uçuş ekranı kapalı (görevi izleyen yok) olsa da aktarım açık kalır; MP bağlıyken sanal dron ayakta tutulur
+            drone_mprelay.MAINT_S = 0.2
+            await asyncio.sleep(1.5)
+            assert drone_mprelay.get(flight['id']) is not None, 'ekran yokken aktarım kapandı'
+            assert not drone_mprelay.sim_keepalive(-98)
+            assert drone_mprelay.close_relay(flight['id'], 'test')
         finally:
             drone_mprelay._task_statuses = eski
-            drone_hub.VIEWERS.pop('v', None)
-            drone_mprelay.SCREEN_GRACE_S = 10 ** 6
             drone_hub.SIMS.pop(-99, None)
     asyncio.run(run())
 

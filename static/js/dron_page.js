@@ -1,6 +1,6 @@
 // DRON İZLEME SAYFASI (/static/dron.html?task=<görev>&drone=<dron>): Canlı Uçuş dron kartındaki düğmeyle AYRI PENCEREDE açılır (çok ekran).
 // Yalnız tek dronun canlı telemetrisi: hareketli HUD + eklenip çıkarılabilen / sürüklenerek sıralanan veri kutuları + isteğe bağlı kamera.
-// Telemetri /ws/drone/live ({t:'watch', task_id, aux:true} — yardımcı pencere "uçuş ekranı" sayılmaz); komut gönderilmez.
+// Telemetri /ws/drone/live ({t:'watch', task_id}); komut gönderilmez.
 // Görünüm türü, kutu listesi, kutu boyutu ve dron başına kamera seçimi localStorage 'hepgo.dron.sayfa' altında saklanır.
 // Saf yardımcılar (kutu kataloğu, biçimleme, yerleşim kaydı) modules/dron_page_core.js — tests/test_dron_page.mjs.
 import { initLang, registerCatalog, t } from './i18n.js';
@@ -36,7 +36,7 @@ let flights = [], flight = null, online = false, ws = null, wsTimer = null, clos
 function connect() {
   if (closed) return;
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/drone/live`);
-  ws.onopen = () => ws.send(JSON.stringify({ t: 'watch', task_id: taskId, aux: true }));
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'watch', task_id: taskId }));
   ws.onmessage = ev => {
     let m; try { m = JSON.parse(ev.data); } catch { return; }
     const now = Date.now();

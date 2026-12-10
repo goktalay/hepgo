@@ -21,6 +21,10 @@ initLang();
 const q = new URLSearchParams(location.search);
 const taskId = Number(q.get('task')) || 0;
 let droneId = Number(q.get('drone')) || 0;
+// Kartın kendi telemetri hedefi (?bridge=&sysid=; hepgo_kart.js): aynı köprüde birden çok dron varken ya da uçuşa sysid atanmamışken
+// her pencere tıklanan kartın dronunu gösterir (uçuş eşlemesi belirsiz kalsa da). Dron seçiciden başka dron seçilince bırakılır.
+let pinned = q.get('bridge') != null && q.get('sysid') != null && Number.isFinite(Number(q.get('bridge'))) && Number.isFinite(Number(q.get('sysid')))
+  ? `${Number(q.get('bridge'))}:${Number(q.get('sysid'))}` : null;
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const getJson = async url => { const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store' }); if (!r.ok) throw new Error(String(r.status)); return r.json(); };
@@ -51,6 +55,7 @@ function connect() {
   ws.onclose = () => { if (!closed) wsTimer = setTimeout(connect, 3000); };
 }
 function current() {
+  if (pinned) return states.get(pinned) || null;
   if (!flight) return null;
   const bid = bridgeOf(flight);
   if (bid == null) return null;
@@ -169,7 +174,8 @@ function tick() {
   if (document.body.dataset.layout !== 'veri') drawHud(st);
 }
 function title() {
-  const name = flight ? flightName(flight) : `#${droneId}`;
+  let name = flight ? flightName(flight) : `#${droneId}`;
+  if (pinned && flight && flight.sysid == null && flight.sim_bridge_id == null) name += ` · SYS${pinned.split(':')[1]}`;   // uçuşa sysid atanmamış: pencereler ayırt edilsin
   $('b-name').textContent = name; $('b-name').title = name;
   document.title = `${name} · ${t('Dron izleme')} · HEPGO`;
 }
@@ -198,8 +204,8 @@ async function main() {
     sd.hidden = false; sd.title = t('Dron');
     sd.append(...flights.map(f => new Option(flightName(f), String(f.drone_id), false, Number(f.drone_id) === droneId)));
     sd.addEventListener('change', () => {
-      droneId = Number(sd.value); pickFlight(); title(); fillCameras();
-      q.set('drone', String(droneId)); history.replaceState(null, '', `${location.pathname}?${q}`);
+      droneId = Number(sd.value); pinned = null; pickFlight(); title(); fillCameras();
+      q.set('drone', String(droneId)); q.delete('bridge'); q.delete('sysid'); history.replaceState(null, '', `${location.pathname}?${q}`);
     });
   }
   $('s-cam').addEventListener('change', () => { const id = Number($('s-cam').value) || 0; prefs.cams[String(droneId)] = id; persist(); setCamera(id); });

@@ -58,10 +58,14 @@
     return b;
   }
   function izlemeAc(g) {
-    var f = ucus(g), gid = gorev();
+    var f = ucus(g), gid = gorev(), h = hedef(g);
     if (!f || !gid) return;
     var w = null;
-    try { w = window.open("/static/dron.html?task=" + encodeURIComponent(gid) + "&drone=" + encodeURIComponent(f.drone_id), "hepgo-dron-" + f.drone_id, "popup=yes,width=1180,height=720"); } catch (e) {}
+    // Pencere adı KARTA özgüdür (köprü + sysid): aynı köprüdeki iki dron aynı uçuşa eşlense bile her dron AYRI pencerede açılır; aynı
+    // karta yeniden basılınca o dronun penceresi öne gelir. ?bridge=&sysid= sayfaya tam olarak bu kartın telemetrisini gösterir.
+    var ek = h ? "&bridge=" + encodeURIComponent(h.bridge_id) + "&sysid=" + encodeURIComponent(h.sysid) : "";
+    var ad = "hepgo-dron-" + gid + "-" + (h ? String(h.bridge_id).replace("-", "s") + "-" + h.sysid : "d" + f.drone_id);
+    try { w = window.open("/static/dron.html?task=" + encodeURIComponent(gid) + "&drone=" + encodeURIComponent(f.drone_id) + ek, ad, "popup=yes,width=1180,height=720"); } catch (e) {}
     if (w) { try { w.focus(); } catch (e) {} } else if (typeof hwToast === "function") hwToast(T("Pencere açılamadı; tarayıcının açılır pencere engelini kaldırın."), "uyari", "HEPGO");
   }
   function kapat(g, kapali) {

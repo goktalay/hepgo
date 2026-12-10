@@ -706,6 +706,7 @@ function resIsle(m){
   clearTimeout(b.timer);
   delete BEKLEYEN[m.rid];
   const ok = !!m.ok, hata = m.error || "";
+  if (b.ekler && typeof b.ekler.geri === "function") try { b.ekler.geri(ok, m.result, hata); } catch (e) {}   // HEPGO eklentileri (hepgo_mission.js): yanıt geri çağrısı
   const kim = (b.ekler && b.ekler.etiket) ? b.ekler.etiket : ("D" + b.sysid);   // link_open/link_close: dron henüz yok, uçuş etiketi
   if (b.tip !== "arm_check"){
     if (ok){

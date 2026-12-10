@@ -63,7 +63,7 @@ TAKEOFF_ALT = 10.0
 GUIDED_CONFIRM_S = 4.0
 ARM_CONFIRM_S = 6.0
 MISSION_ARM_CONFIRM_S = 5.0
-SEQ_CMDS = {'takeoff', 'mission_start', 'mission_pause', 'mission_resume', 'mission_cancel', 'mission_resume_at'}
+SEQ_CMDS = {'takeoff', 'mission_start', 'mission_pause', 'mission_resume', 'mission_cancel', 'mission_resume_at', 'mission_jump', 'mission_run'}
 MOD_TEYIT_SURESI = 2.5     # GÖKTUNGU gorev.py: set_mode sonrası mod adının telemetride görünmesi için bekleme
 # GÖKTUNGU dron.py v2.4.33: COMMAND_ACK → konsol. Yalnız kullanıcının tetiklediği komutlar bildirilir.
 KOMUT_ADLARI = {22: 'KALKIŞ (TAKEOFF)', 21: 'İNİŞ (LAND)', 20: 'EVE DÖN (RTL)', 400: 'ARM / DISARM', 176: 'MOD DEĞİŞTİRME',
@@ -87,7 +87,8 @@ CMD_NAMES = {'arm', 'disarm', 'set_mode', 'takeoff', 'land', 'rtl', 'goto', 'mis
              'kalib_gyro', 'kalib_baro', 'kalib_ivme', 'kalib_level', 'kalib_esc', 'kalib_radyo',
              'kalib_pusula_baslat', 'kalib_pusula_kabul', 'kalib_pusula_iptal', 'motor_test', 'motor_test_dur', 'log_list', 'log_fetch', 'log_erase',
              # sunucu-içi bileşik komut (bkz. SEQ_CMDS); köprü 'mission_start' yeteneği bildirirse MAV_CMD_MISSION_START olarak da gider
-             'mission_start', 'mission_clear', 'mission_pause', 'mission_resume', 'mission_cancel', 'mission_resume_at'}
+             'mission_start', 'mission_clear', 'mission_pause', 'mission_resume', 'mission_cancel', 'mission_resume_at',
+             'mission_jump', 'mission_run'}   # Mission paneli (hepgo_mission.js): araç sırasındaki adıma atla / görevi çalıştır (AUTO)
 BRIDGE_CAPS = {'set_home', 'param', 'arm_force', 'reboot', 'mission_set_current', 'altitude_change', 'log', 'bakim', 'link', 'mission_start', 'mission_clear',
                'video',   # v1.3: görüntü köprüsü (ayrı WebSocket /ws/drone/video; app/drone_video.py)   # köprünün bildirebileceği yetenekler
                'mp_relay',   # v1.4: Mission Planner aktarımı — sunucu → köprü ikili raw_up çerçevesi (0x01 + ham MAVLink; app/drone_mprelay.py)
@@ -166,7 +167,7 @@ class DroneState:
         self.d = {'sysid': sysid, 'type': None, 'type_name': None, 'autopilot': None, 'armed': False, 'mode': None, 'mode_num': None,
                   'lat': None, 'lon': None, 'alt': None, 'alt_rel': None, 'hdg': None, 'vx': None, 'vy': None, 'vz': None,
                   'airspeed': None, 'groundspeed': None, 'throttle': None, 'climb': None, 'roll': None, 'pitch': None, 'yaw': None,
-                  'volt': None, 'curr': None, 'batt_pct': None, 'mah': None, 'scr': None, 'pkt': 0, 'fix': None, 'sats': None, 'hdop': None, 'rpm': None,
+                  'volt': None, 'curr': None, 'batt_pct': None, 'mah': None, 'scr': None, 'pkt': 0, 'mis_dl': None, 'fix': None, 'sats': None, 'hdop': None, 'rpm': None,
                   'wp_dist': None, 'mission_seq': None, 'mission_count': None, 'home_lat': None, 'home_lon': None, 'home_alt': None,
                   'sensors': None, 'ekf_flags': None, 'prearm': [], 'last_text': None, 'flight_s': 0, 'dist_m': 0.0,
                   'magkal_pct': None, 'magkal_durum': None, 'magkal_rapor': None, 'kalib': None,   # v1.2 pusula kalibrasyonu / kalibrasyon oturumu
@@ -206,6 +207,12 @@ class DroneState:
             d['mission_seq'] = m.seq
             if getattr(m, 'total', 65535) not in (65535, None):
                 d['mission_count'] = m.total
+        elif t == 'MISSION_COUNT':       # görev okuma (mission_download / Mission Planner): ilerleme [alınan, toplam] → Mission paneli
+            if getattr(m, 'mission_type', 0) == 0:
+                d['mis_dl'] = [0, int(m.count)]
+        elif t == 'MISSION_ITEM_INT':
+            if getattr(m, 'mission_type', 0) == 0 and d.get('mis_dl'):
+                d['mis_dl'] = [min(int(m.seq) + 1, d['mis_dl'][1]), d['mis_dl'][1]]
         elif t == 'HOME_POSITION':
             d['home_lat'] = m.latitude / 1e7; d['home_lon'] = m.longitude / 1e7; d['home_alt'] = m.altitude / 1000
         elif t == 'EKF_STATUS_REPORT':
@@ -1824,7 +1831,8 @@ async def _start_sequence(user, b, sim, sysid, name, params, viewer_ws, audit):
         return {'ok': False, 'error': 'baglanti_yok'}
     await _db(audit)
     flow = {'mission_start': _mission_flow, 'mission_pause': _mission_pause, 'mission_resume': _mission_resume,
-            'mission_cancel': _mission_cancel, 'mission_resume_at': _mission_resume_at}[name]
+            'mission_cancel': _mission_cancel, 'mission_resume_at': _mission_resume_at,
+            'mission_jump': _mission_jump, 'mission_run': _mission_run}[name]
     task = asyncio.get_running_loop().create_task(flow(b, sim, sysid, params, viewer_ws))
     _FLOWS[key] = task
     return await task
@@ -2010,7 +2018,7 @@ async def _mission_flow(b, sim, sysid, params, viewer_ws):
         if not r['ok']:
             return r
         await asyncio.sleep(0.3)
-        if not sim and 'mission_start' in b.caps:
+        if (not sim or isinstance(b, SitlDrone)) and 'mission_start' in b.caps:   # SITL gerçek ArduPilot: yerde AUTO, MISSION_START gelmeden kalkmaz
             r = await _dispatch(b, sim, sysid, 'mission_start', {}, viewer_ws)
             if not r['ok']:
                 return r
@@ -2124,6 +2132,60 @@ async def _mission_resume_at(b, sim, sysid, params, viewer_ws):
         toplam = params.get('toplam_oge')
         global_line(b, sysid, 'GÖREV', f"D{sysid} GÖREV SÜRDÜRÜLDÜ ('{params.get('rota') or '?'}') — nokta {seq}"
                     + (f' ({seq + 1}/{toplam})' if toplam else '') + ' itibarıyla devam', 'basari')
+        return {'ok': True}
+    return await _gorev_flow(fn, b, sysid)
+
+
+_MIS_OFF = {}   # (köprü, sysid) → köprünün mission_set_current kaydırması (kopru_core mis_off: yüklemede başa eklenen ev [+ hız] öğesi; öğrenilen değer)
+
+
+async def _mission_jump(b, sim, sysid, params, viewer_ws):
+    """Mission paneli (hepgo_mission.js): ARAÇ sırasındaki (MISSION_CURRENT.seq; drondan okunan listede i. öğe = i + 1) adıma atlar.
+    Köprü mission_set_current'ta HEPGO sırası bekler ve kendi kaydırmasını ekler (1; hız öğesiyle yüklenen rotada 2): hedef telemetriden
+    (mission_seq) doğrulanır, bir-iki kayık düşerse kaydırma düzeltilip yeniden gönderilir. auto=True ve dron ARM ise AUTO kipine alınır."""
+    async def fn():
+        d = b.drones[int(sysid)].d
+        try:
+            hedef = int(params.get('seq'))
+        except (TypeError, ValueError):
+            return {'ok': False, 'error': 'Geçersiz adım'}
+        if hedef < 1:
+            return {'ok': False, 'error': 'Geçersiz adım'}
+        key = (b.id, int(sysid))
+        off = _MIS_OFF.get(key, 1)
+        r = await _dispatch(b, sim, sysid, 'mission_set_current', {'seq': hedef - off}, viewer_ws)
+        if not r['ok']:
+            return r
+        if not await _wait_for(lambda: d.get('mission_seq') == hedef, 2.5):
+            gelen = d.get('mission_seq')
+            fark = (gelen - hedef) if isinstance(gelen, int) else 0
+            if fark and abs(fark) <= 2 and hedef - off - fark >= 0:   # köprünün kaydırması farklıymış: düzelt, yinele
+                off += fark
+                r = await _dispatch(b, sim, sysid, 'mission_set_current', {'seq': hedef - off}, viewer_ws)
+                if not r['ok']:
+                    return r
+                await _wait_for(lambda: d.get('mission_seq') == hedef, 2.5)
+            if d.get('mission_seq') != hedef:
+                return {'ok': False, 'error': f"Adım doğrulanamadı (dron {d.get('mission_seq')}. adımı bildiriyor)"}
+        _MIS_OFF[key] = off
+        if params.get('auto') and d.get('armed') and str(d.get('mode') or '').upper() != 'AUTO':
+            if not await _mod_ayarla(b, sim, sysid, 'AUTO', viewer_ws):
+                return {'ok': False, 'error': 'Adım seçildi ama AUTO kipi doğrulanamadı'}
+        global_line(b, sysid, 'GÖREV', f'D{sysid} görev adımı {hedef} seçildi', 'basari')
+        return {'ok': True, 'result': {'seq': hedef}}
+    return await _gorev_flow(fn, b, sysid)
+
+
+async def _mission_run(b, sim, sysid, params, viewer_ws):
+    """Mission paneli: drondaki yüklü görevi çalıştırır. ARM ise yalnız AUTO; değilse görev başlatma akışı (GUIDED → ARM → AUTO → MISSION_START)."""
+    d = b.drones[int(sysid)].d
+    if not d.get('armed'):
+        return await _mission_flow(b, sim, sysid, params, viewer_ws)
+
+    async def fn():
+        if not await _mod_ayarla(b, sim, sysid, 'AUTO', viewer_ws):
+            return {'ok': False, 'error': 'AUTO kipi doğrulanamadı'}
+        console_line(b, sysid, 'KOMUT', f'D{sysid} AUTO kipine alındı (yüklü görev)', 'basari')
         return {'ok': True}
     return await _gorev_flow(fn, b, sysid)
 

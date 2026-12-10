@@ -483,3 +483,51 @@ html[data-tema="acik"] .hepgo-kart-cip { color: #16222e; background: rgba(255,25
 /* sıra: İRT, HIZ, BAT, GPS → LUA, MP → DURUM, MOD → TİP, KOMUT … (LUA / MP batarya kutusunun hemen yanında) */
 .dk-telemetri .dk-tel-dinamik > .dk-tel-hucre:nth-child(n+5) { order: 1; }
 .dk-telemetri > .dk-tel-hucre:not(.hepgo-hucre) { order: 2; }
+
+/* ---- Dron kartı › MISSION (hepgo_mission.js): kutu + yüzen panel ---- */
+.hepgo-mis-hucre.okundu i { color: var(--vurgu); }
+.hepgo-mis-hucre.gorevde i, .hepgo-mis-hucre.gorevde .dk-tel-deger { color: var(--iyi); }
+.hepgo-mis-hucre.gorevde { border-color: color-mix(in srgb, var(--iyi) 55%, transparent); background: color-mix(in srgb, var(--iyi) 10%, transparent); }
+.hepgo-mis-pop { width: 370px; max-width: 94vw; }
+.hepgo-mis-ust { display: flex; flex-direction: column; gap: 7px; padding-top: 8px; font-size: 11.5px; }
+.hepgo-mis-satir { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hepgo-mis-rozet { font: 700 11px/1 ui-monospace, monospace; padding: 5px 8px; border-radius: 4px; border: 1px solid rgba(150,150,150,.4); color: #aab; }
+.hepgo-mis-rozet.auto { border-color: rgba(60,200,110,.55); background: rgba(60,200,110,.14); color: #5fdc8f; }
+.hepgo-mis-pop button { font: 700 10.5px/1.3 inherit; letter-spacing: .03em; padding: 5px 9px; border-radius: 4px; cursor: pointer; border: 1px solid rgba(120,170,255,.45);
+  background: rgba(120,170,255,.12); color: #bcd4ff; }
+.hepgo-mis-pop button:hover:not(:disabled) { background: rgba(120,170,255,.22); }
+.hepgo-mis-pop button:disabled { opacity: .45; cursor: default; }
+.hepgo-mis-pop button.birincil { border-color: rgba(53,208,255,.6); background: rgba(53,208,255,.16); color: #8fe3ff; }
+.hepgo-mis-pop button.basla { border-color: rgba(60,200,110,.6); background: rgba(60,200,110,.16); color: #7be7a4; padding: 7px 9px; }
+.hepgo-mis-not { opacity: .7; font-size: 10.5px; line-height: 1.4; }
+.hepgo-mis-hata { color: #ff9d9d; font-size: 11px; }
+.hepgo-mis-cubuk { height: 5px; border-radius: 3px; background: rgba(255,255,255,.10); overflow: hidden; }
+.hepgo-mis-cubuk i { display: block; height: 100%; width: 0; background: #35d0ff; border-radius: 3px; transition: width .4s; }
+.hepgo-mis-cubuk.belirsiz i { animation: hepgoMisKay 1.1s linear infinite; }
+@keyframes hepgoMisKay { from { margin-left: -35%; } to { margin-left: 100%; } }
+.hepgo-mis-okuma { display: flex; flex-direction: column; gap: 4px; }
+.hepgo-mis-liste { margin-top: 8px; max-height: 330px; overflow: auto; display: flex; flex-direction: column; gap: 3px; }
+.hepgo-mis-adim { position: relative; display: grid; grid-template-columns: 18px 24px 1fr auto; align-items: center; gap: 6px; padding: 6px 7px 7px; border-radius: 5px;
+  border: 1px solid rgba(255,255,255,.07); background: rgba(0,0,0,.18); font-size: 11.5px; cursor: default; user-select: none; }
+.hepgo-mis-adim:hover { border-color: rgba(120,170,255,.45); }
+.hepgo-mis-adim .durum { color: #8a93a0; font-size: 11px; text-align: center; }
+.hepgo-mis-adim .no { font: 700 12px/1 ui-monospace, monospace; color: #c9d6e2; text-align: right; }
+.hepgo-mis-adim .ad { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.hepgo-mis-adim .ad b { font-weight: 700; letter-spacing: .03em; }
+.hepgo-mis-adim .ad small { opacity: .65; font: 10px/1.2 ui-monospace, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hepgo-mis-adim .sag { font: 600 10px/1.2 ui-monospace, monospace; opacity: .7; white-space: nowrap; }
+.hepgo-mis-adim.bitti { opacity: .72; }
+.hepgo-mis-adim.bitti .durum { color: #3fd07a; }
+.hepgo-mis-adim.bitti .sag { color: #3fd07a; opacity: 1; }
+.hepgo-mis-adim.etkin { border-color: rgba(255,210,63,.6); background: rgba(255,210,63,.08); }
+.hepgo-mis-adim.etkin .durum, .hepgo-mis-adim.etkin .sag { color: #ffd23f; opacity: 1; }
+.hepgo-mis-adim .hepgo-mis-cubuk.adim { grid-column: 1 / -1; height: 4px; margin-top: 2px; }
+.hepgo-mis-adim .hepgo-mis-cubuk.adim i { background: #ffd23f; }
+.hepgo-mis-alt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; font-size: 10.5px; }
+.hepgo-mis-harita { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.hepgo-mis-gosterge { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; opacity: .85; }
+.hepgo-mis-gosterge span { display: inline-flex; align-items: center; gap: 4px; }
+.hepgo-mis-gosterge i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
+:root[data-tema="acik"] .hepgo-mis-adim { background: rgba(0,0,0,.04); border-color: rgba(0,0,0,.10); }
+:root[data-tema="acik"] .hepgo-mis-adim .no { color: #2b3a4a; }
+:root[data-tema="acik"] .hepgo-mis-pop button { color: #1f4fa8; }

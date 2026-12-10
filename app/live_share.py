@@ -70,7 +70,7 @@ VID_RE = re.compile(r'^[0-9a-f]{16}$')
 
 def watching(share_id):
     """Şu an izleyen kişi sayısı: aynı cihazın birden çok sekmesi tek sayılır."""
-    return len({c['vid'] for c in _live.get(share_id, {}).values()})
+    return len({c['vid'] for c in _live.get(share_id, {}).values() if not c['kick']})
 
 
 def _kicked(share):
@@ -282,6 +282,8 @@ def _viewer_detail(s):
     """Yalnız Sistem Yöneticisi: kim izliyor (cihaz başına) + çıkarılmış cihazlar."""
     by = {}
     for c in _live.get(s['id'], {}).values():
+        if c['kick']:   # çıkarıldı; bağlantısı kapanmak üzere
+            continue
         v = by.setdefault(c['vid'], {'vid': c['vid'], 'name': c['name'], 'ip': c['ip'], 'device': _device(c['ua']), 'since': c['since'], 'tabs': 0})
         v['tabs'] += 1
         v['since'] = min(v['since'], c['since'])

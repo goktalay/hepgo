@@ -253,7 +253,7 @@ async function renderTask(view, id, ctx) {
   let tab = pref('field.tab', 'flights');
   const head = h('div');
   // Yerleşim: üstte görev bilgileri (katlanabilir), altında alt modül sekmeleri, en altta seçili alt modül
-  const TABS = [['flights', 'Uçuş Yönetimi'], ['expenses', 'Masraf Yönetimi'], ['road', 'Yol Yönetimi'], ['exits', 'Araç Çıkışı (QR)'], ['equipment', 'Ekipman Listesi'], ['isg', 'İSG Kontrol']];
+  const TABS = [['flights', 'Uçuş Yönetimi'], ['expenses', 'Masraf Yönetimi'], ['road', 'Yol Yönetimi'], ['exits', 'Araç Çıkışı (QR)'], ['equipment', 'Ekipman Listesi'], ['isg', 'İSG Kontrol'], ['watch', 'İzleme']];
   // Sekme çubuğu: solda alt modüller, en sağda seçili alt modülün işlemleri (Ekle vb.; formlar açılır pencerede)
   const tabList = h('div', { class: 'tabbar', role: 'tablist' });
   const tabActs = h('div', { class: 'task-tab-acts' });
@@ -352,7 +352,50 @@ async function renderTask(view, id, ctx) {
     if (tab === 'exits') return drawExits();
     if (tab === 'equipment') return drawEquipment();
     if (tab === 'isg') return drawIsg();
+    if (tab === 'watch') return drawWatch();
     return drawFlights();
+  }
+
+  // İzleme: canlı izleme linklerini şu an kimlerin izlediği. Sistem Yöneticisi ad soyad / cihaz / IP görür ve izleyiciyi çıkarabilir;
+  // diğer kullanıcılar yalnız kişi sayısını görür (ayrıntı sunucudan da gelmez).
+  async function drawWatch(quiet = false) {
+    let d;
+    try { d = await api.get(`/api/field/tasks/${id}/shares`); } catch (err) { return quiet ? null : clear(body, h('div', { class: 'card empty' }, err.message)); }
+    if (tab !== 'watch') return;
+    const act = async (fn, msg) => { try { await fn(); toast(msg); await drawWatch(); } catch (err) { toastError(err); } };
+    const live = d.shares.filter(s => s.state === 'ETKIN');
+    const total = live.reduce((n, s) => n + (s.watching || 0), 0);
+    clear(body, h('div', { class: 'card card-pad' },
+      h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' } },
+        h('b', null, tr('Şu an {n} kişi izliyor', { n: total })),
+        h('span', { class: 'small muted' }, tr('{n} etkin izleme linki', { n: live.length })),
+        h('span', { class: 'spacer', style: { flex: '1' } }),
+        h('button', { class: 'btn small', type: 'button', onclick: () => shareModal(t) }, 'İzleme Linkleri')),
+      !live.length ? h('div', { class: 'empty small', style: { marginTop: '10px' } }, 'Bu görev için etkin izleme linki yok. Sağ üstteki "İzleme Linki" ile oluşturabilirsiniz.')
+        : live.map(s => h('div', { style: { marginTop: '14px' } },
+          h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '8px', flexWrap: 'wrap' } },
+            h('b', null, s.title || s.drones.join(', ')),
+            h('span', { class: 'small muted' }, [s.drones.join(', '), s.cameras.length ? s.cameras.join(', ') : 'Kamera yok', tr('{n} kişi izliyor', { n: s.watching || 0 })].join(' · '))),
+          !d.can_kick ? null : !(s.viewers.length || s.blocked.length) ? h('div', { class: 'small muted', style: { marginTop: '4px' } }, 'Şu an izleyen yok.')
+            : h('div', { class: 'table-wrap', style: { marginTop: '6px' } }, h('table', { class: 'table' },
+              h('thead', null, h('tr', null, ['Ad soyad', 'Cihaz', 'IP', 'Ne zamandan beri', 'Durum', ''].map(x => h('th', null, x)))),
+              h('tbody', null,
+                s.viewers.map(v => h('tr', null,
+                  h('td', null, h('b', null, v.name || 'Adsız izleyici')), h('td', null, v.device + (v.tabs > 1 ? ` · ${tr('{n} sekme', { n: v.tabs })}` : '')),
+                  h('td', { class: 'mono' }, v.ip || '—'), h('td', { class: 'muted' }, fmtDateTime(v.since)),
+                  h('td', null, h('span', { class: 'badge green' }, 'İzliyor')),
+                  h('td', { style: { textAlign: 'right' } }, h('button', { class: 'btn small danger', type: 'button',
+                    title: 'Yayını hemen kesilir; bu cihaz şifreyi yeniden girse de izleyemez', onclick: async () => {
+                      if (!await confirmDialog(tr('{n} yayından çıkarılsın mı?', { n: v.name || 'İzleyici' }),
+                        'Yayını hemen kesilir ve bu cihaz, engel kaldırılana kadar şifreyle de yeniden giremez.', { okLabel: 'Çıkar', danger: true })) return;
+                      await act(() => api.post(`/api/field/shares/${s.id}/kick`, { vid: v.vid }), 'İzleyici çıkarıldı');
+                    } }, 'Çıkar')))),
+                s.blocked.map(v => h('tr', null,
+                  h('td', { class: 'muted' }, v.name || 'Adsız izleyici'), h('td', { class: 'muted' }, v.device || '—'), h('td', { class: 'mono muted' }, v.ip || '—'),
+                  h('td', { class: 'muted' }, fmtDateTime(v.at)), h('td', null, h('span', { class: 'badge gray' }, 'Çıkarıldı')),
+                  h('td', { style: { textAlign: 'right' } }, h('button', { class: 'btn small', type: 'button',
+                    onclick: () => act(() => api.post(`/api/field/shares/${s.id}/unblock`, { vid: v.vid }), 'Engel kaldırıldı') }, 'Engeli Kaldır'))))))))),
+      d.can_kick ? null : h('div', { class: 'small muted', style: { marginTop: '12px' } }, 'İzleyenlerin kim olduğunu yalnız Sistem Yöneticisi görebilir.')));
   }
 
   // §8.5 "Simüle et" görünürlüğü: Uçuş Simülatörü (drone.sim) YAZMA izni (oturum açar)
@@ -1164,6 +1207,7 @@ async function renderTask(view, id, ctx) {
   clear(view, head, info, tabSeg, body);
   await load();
   every(8000, () => { if (tab === 'flights' && t.flights.some(f => f.log_status === 'ISLENIYOR')) load().catch(() => {}); });
+  every(5000, () => { if (tab === 'watch' && !document.querySelector('.modal-back')) drawWatch(true); });   // izleyen listesi canlı tazelenir (pencere açıkken değil)
 }
 
 // ---------- Görev yerleri ve araçlar ----------

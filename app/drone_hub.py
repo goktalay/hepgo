@@ -1420,7 +1420,7 @@ class SitlDrone:
                     await ex(None, self._kayitli_yaz, kayitlar)
                 if n % 5 == 0:   # izleyici var mı
                     now = time.time()
-                    if any(v.task_id == self.task_id for v in VIEWERS.values()) or _mpr.sim_keepalive(self.id):   # MP bağlıyken de çalışır
+                    if any(v.task_id == self.task_id for v in VIEWERS.values()):
                         self.last_viewer = now
                     elif now - self.last_viewer > SIM_IDLE:
                         break

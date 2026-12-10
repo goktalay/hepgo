@@ -41,6 +41,7 @@
     "Kapanma": { en: "Auto close", de: "Auto-Schließen", fr: "Fermeture auto", es: "Cierre automático", ru: "Автозакрытие", ar: "إغلاق تلقائي" },
     "bekleniyor": { en: "waiting", de: "wartet", fr: "en attente", es: "esperando", ru: "ожидание", ar: "قيد الانتظار" },
     "sn önce": { en: "s ago", de: "s her", fr: "s", es: "s", ru: "с назад", ar: "ث مضت" },
+    "uçuş ekranı kapanınca": { en: "when the flight screen is closed", de: "wenn der Flugbildschirm geschlossen wird", fr: "à la fermeture de l'écran de vol", es: "al cerrar la pantalla de vuelo", ru: "при закрытии экрана полёта", ar: "عند إغلاق شاشة الطيران" },
     "dk hareketsizlikte": { en: "min of inactivity", de: "Min. Inaktivität", fr: "min d'inactivité", es: "min de inactividad", ru: "мин бездействия", ar: "دقيقة خمول" },
     "Eşleştirme sysid (isteğe bağlı)": { en: "Pairing sysid (optional)", de: "Kopplungs-Sysid (optional)", fr: "Sysid d'appairage (facultatif)", es: "Sysid de emparejamiento (opcional)", ru: "Sysid для привязки (необязательно)", ar: "sysid للاقتران (اختياري)" },
     "Köprü bağlı değil": { en: "Bridge offline", de: "Bridge offline", fr: "Pont hors ligne", es: "Puente desconectado", ru: "Мост не в сети", ar: "الجسر غير متصل" },
@@ -281,7 +282,7 @@
         var dr = r.dropped || {};
         ekle(T("Reddedilen"), "IP " + (dr.ip || 0) + " · " + (dr.invalid || 0) + " · " + (dr.rate || 0) + " · " + (dr.offline || 0));
         ekle(T("Açan"), (r.opened_by || "—") + (r.pair_sysid ? " · sysid " + r.pair_sysid : ""));
-        ekle(T("Kapanma"), Math.round((r.idle_timeout_s || 1800) / 60) + " " + T("dk hareketsizlikte"));
+        ekle(T("Kapanma"), Math.round((r.idle_timeout_s || 1800) / 60) + " " + T("dk hareketsizlikte") + " · " + T("uçuş ekranı kapanınca"));
         govde.appendChild(kv);
       } else if (!r.bridge_online) {
         govde.appendChild(el("div", "hepgo-mp-not", T(r.sim ? "Sanal dron henüz çalışmıyor" : "Köprü bağlı değil")));

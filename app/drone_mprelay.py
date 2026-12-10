@@ -30,8 +30,10 @@ ile de bağlanayım." Simülatördeki mekanizmanın (app/flightsim.py _udp_ac/_U
 - SANAL DRON (kullanıcı isteği: "sanal dronda neden yok"): görevin sanal dronu gerçek bir ArduPilot SITL sürecidir (drone_hub.SitlDrone;
   köprü kimliği -dron_kimliği, cap 'mp_relay'). Aktarım aynıdır; köprü WS'i yerine ham baytlar SITL bağlantısına doğrudan yazılır
   (kopru_core.MavLink.write_raw) ve SITL'den gelen ham baytlar MP'ye gider. MP PARAM_SET'leri sanal dronun kendi parametre izleyicisine
-  (kaynak 'mp') işlenir. MP bağlıyken sanal dron izleyici kalmasa da durmaz (sim_keepalive). SITL kapalı kurulumdaki basit SimDrone
-  MAVLink konuşmadığı için desteklenmez.
+  (kaynak 'mp') işlenir. SITL kapalı kurulumdaki basit SimDrone MAVLink konuşmadığı için desteklenmez.
+- EKRANA BAĞLI (kullanıcı isteği: "uçuş ekranını kapatınca bağlantıyı kapatması gerekiyor"): görevin Canlı Uçuş ekranını izleyen kimse
+  kalmayınca (drone_hub.VIEWERS; dış izleme linki sayılmaz) aktarım SCREEN_GRACE_S sonra kapanır — süre sayfa yenileme / kısa WS
+  kopmasını tolere eder. Port kapanır, Mission Planner bağlantısı düşer; ekran yeniden açılınca düğmeyle tekrar açılır.
 """
 import asyncio
 import os
@@ -43,6 +45,7 @@ UDP_BASE = int(os.environ.get('LIVE_MP_UDP_BASE', '14700'))
 UDP_COUNT = max(1, min(1000, int(os.environ.get('LIVE_MP_UDP_COUNT', '100'))))
 PUBLIC_HOST = (os.environ.get('LIVE_MP_PUBLIC_HOST') or os.environ.get('SIM_PUBLIC_HOST') or '').strip()
 IDLE_S = max(60, int(float(os.environ.get('LIVE_MP_IDLE_MIN', '30')) * 60))
+SCREEN_GRACE_S = max(5, int(os.environ.get('LIVE_MP_SCREEN_GRACE', '20')))   # görevin uçuş ekranı kapandıktan sonra aktarımın açık kalacağı süre
 BRIDGE_GRACE_S = 120          # köprü bu kadar çevrimdışı kalırsa aktarım kapanır (kısa kopmalarda MP bağlantısı korunur)
 CONNECTED_S = 10              # son MP paketi bu kadar yeniyse "bağlı"
 MAX_DGRAM = 2048
@@ -162,6 +165,7 @@ class Relay:
         self.dropped_ip = self.dropped_rate = self.dropped_invalid = self.dropped_offline = 0
         self.rejected_ips = set()
         self.offline_since = None
+        self.no_viewer_since = None  # görevin Canlı Uçuş ekranını izleyen kalmadığı an
         self.closed = False
         self.close_reason = None
         self._tokens, self._btokens, self._tb = float(RATE_PPS), float(RATE_BPS), time.time()
@@ -599,12 +603,6 @@ def from_drone(bridge, data, msgs):
             r.to_mp(buf)
 
 
-def sim_keepalive(bridge_id):
-    """Sanal dron (drone_hub.SitlDrone.run): Mission Planner bağlıyken izleyici kalmasa da SITL durdurulmaz."""
-    now = time.time()
-    return any(r.last_rx and now - r.last_rx < CONNECTED_S for r in for_bridge(bridge_id))
-
-
 def izleyici(bridge_id, sysid):
     """PARAM_VALUE yankısı (drone_hub._feed_msgs) için: bu köprü + sysid'e ait açık aktarımın parametre izleyicisi."""
     for r in for_bridge(bridge_id):
@@ -643,6 +641,13 @@ async def _maintenance():
         for fid, r in list(RELAYS.items()):
             if now - r.last_activity > IDLE_S:
                 close_relay(fid, f'{IDLE_S // 60} dk hareketsizlik')
+                continue
+            if any(v.task_id == r.task_id for v in hub.VIEWERS.values()):
+                r.no_viewer_since = None
+            elif r.no_viewer_since is None:
+                r.no_viewer_since = now
+            elif now - r.no_viewer_since > SCREEN_GRACE_S:
+                close_relay(fid, 'uçuş ekranı kapandı')
                 continue
             if hub._bridge_or_sim(r.bridge_id) is not None:
                 r.offline_since = None

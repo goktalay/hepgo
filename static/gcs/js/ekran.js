@@ -38,7 +38,7 @@ const DRON = Number(P.get('d')) || 0;
 const $ = id => document.getElementById(id);
 const dinleyici = {};
 // Sürüm: tarayıcı modülleri 4 saat önbellekte tutuyor; her yayında artırılır (ekran.html ve ekran_telemetri.js içindeki ?v= ile birlikte) ki eski ve yeni dosya karışmasın.
-const SURUM = '146';
+const SURUM = '147';
 let ws = null, saatFarki = 0, uyariZ = 0, bekleyen = null, mpBekleyen = null, istekNo = 0;
 const istekler = new Map();   // rid → çözücü (cmd / ask)
 function istek(govde, sureMs) {
@@ -73,7 +73,7 @@ const ctx = {
   },
   cmd(name, params) { return istek({ t: 'cmd', name, params: params || {} }, 120000); },
   ask(what) { return istek({ t: 'ask', what }, 15000); },
-  scr(op, params) { return istek({ t: 'scr', op, ...(params || {}) }, 60000); },      // Lua script yönetimi → {ok, state, list?, error?}
+  scr(op, params, sureMs) { return istek({ t: 'scr', op, ...(params || {}) }, sureMs || 60000); },      // Lua script yönetimi → {ok, state, list?, error?}
   mpRelay(ac) {
     return new Promise(coz => {
       if (!ws || ws.readyState !== 1) return coz({ ok: false, error: 'Sunucu bağlantısı yok' });

@@ -834,7 +834,7 @@ async def komut(user, g, yaz, m):
 async def script_istegi(user, g, yaz, m):
     """Lua script yönetimi (app/drone_scripts.py; Canlı Uçuş'taki panelin Yer Kontrol karşılığı).
     {t:'scr', rid, op, …} → {t:'scr_res', rid, ok, state?, list?, error?}
-    op: status [files] | enable {enabled} | upload {name, data_b64} | resume | cancel | delete {name} | restart"""
+    op: status [files] | enable {enabled} | upload {name, data_b64} | resume | cancel | delete {name} | restart | download {name} → name, data_b64"""
     import base64
     import binascii
     from . import drone_scripts
@@ -858,9 +858,9 @@ async def script_istegi(user, g, yaz, m):
             db.audit(conn, user['id'], 'Yer Kontrol: ' + eylem, 'gcs_drone', g['id'], f"{g['name']} · {ayrinti}")
             conn.commit()
     try:
-        if op != 'status' and not yaz:
+        if op not in ('status', 'download') and not yaz:
             raise drone_scripts.FtpError('Bu işlem için Yer Kontrol › Dronlar yazma yetkisi gerekir')
-        if op in ('upload', 'resume', 'delete', 'restart') and not drone_scripts.supported(b):
+        if op in ('upload', 'resume', 'delete', 'restart', 'download') and not drone_scripts.supported(b):
             raise drone_scripts.FtpError('Köprü programı dosya aktarımını desteklemiyor (güncel sürümü kurun)')
         if op == 'status':
             if st.d.get('scr') is None:
@@ -903,6 +903,14 @@ async def script_istegi(user, g, yaz, m):
             drone_hub.console_line(b, sid, 'SCRIPT', f'{ad} silindi · {kim}', 'uyari')
             await asyncio.to_thread(audit, 'drondan script sildi', f'{ad} · sysid {sid}')
             out['list'] = await drone_scripts.list_files(b, sid)
+        elif op == 'download':   # dışa aktarma: dosya drondan okunur, tarayıcıya verilir
+            ad = str(m.get('name') or '')
+            j = drone_scripts.job_info(b.id, sid)
+            if j and j['state'] == 'YUKLENIYOR':
+                raise drone_scripts.FtpError('Yükleme sürerken dosya okunamaz')
+            veri = await drone_scripts.read_file(b, sid, ad)
+            out['name'], out['data_b64'] = ad, base64.b64encode(veri).decode()
+            await asyncio.to_thread(audit, 'drondan script indirdi', f'{ad} ({len(veri)} bayt) · sysid {sid}')
         elif op == 'restart':
             await drone_scripts.restart_scripts(b, sid)
             drone_hub.console_line(b, sid, 'SCRIPT', f'Scriptler yeniden başlatıldı · {kim}', 'uyari')

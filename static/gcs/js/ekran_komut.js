@@ -254,7 +254,7 @@ export function komutKur(ctx) {
   // ---- SCRIPT (ArduPilot Lua) ---- durum (SCR_ENABLE), aç / kapat, drondaki dosyalar, yükle / değiştir / sil, yeniden başlat
   function script() {
     pencere('script', 'LUA SCRIPT', p => {
-      p.kutu.style.width = 'min(94vw,600px)';
+      p.kutu.style.width = 'min(94vw,680px)';
       const ust = el('div', 'yk-kp-sira'), rozet = el('b', '', '—'), acB = el('div', 'yk-kp-sira'); rozet.style.cssText = 'font-size:20px;letter-spacing:.08em;min-width:110px';
       const yazD = durumSatiri(p.ic), liste = el('div', 'yk-kp-liste'), isKutu = el('div'), dosya = el('input'); dosya.type = 'file'; dosya.accept = '.lua'; dosya.hidden = true;
       const dizin = el('h5', '', 'DRONDAKİ SCRİPTLER');
@@ -300,11 +300,20 @@ export function komutKur(ctx) {
         else if (!dosyalar) liste.appendChild(Object.assign(el('div', 'yk-kp-satir'), { textContent: 'Liste okunuyor…' }));
         else if (!dosyalar.files.length) liste.appendChild(Object.assign(el('div', 'yk-kp-satir'), { textContent: dosyalar.exists ? 'Dronda script dosyası yok.' : 'Script dizini dronda yok (ilk yüklemede oluşturulur).' }));
         else for (const x of dosyalar.files) {
-          const s = el('div', 'yk-kp-satir'); s.style.gridTemplateColumns = 'minmax(0,1fr) auto auto auto';
+          const s = el('div', 'yk-kp-satir'); s.style.gridTemplateColumns = 'minmax(0,1fr) auto auto auto auto';
           const ad = el('b', '', x.name); ad.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
           const deg = el('button', 'd kucuk', 'DEĞİŞTİR'); deg.type = 'button'; deg.disabled = !yetki; deg.title = 'Bu scripti seçeceğiniz dosyayla değiştir'; deg.onclick = () => { degisecek = x.name; dosya.value = ''; dosya.click(); };
           const sil = dugme('SİL', 'kotu kucuk', x.name + ' silinsin', () => cagir('delete', { name: x.name }, x.name + ' siliniyor…').then(r => ({ ...r, mesaj: x.name + ' silindi.' })), yazD);
-          s.append(ad, el('small', '', ctx.fmt.sayi(x.size) + ' bayt'), deg, sil); liste.appendChild(s);
+          const ind = el('button', 'd kucuk', 'DIŞA AKTAR'); ind.type = 'button'; ind.title = 'Scripti drondan okuyup bu bilgisayara indir';
+          ind.onclick = async () => {
+            if (mesgul) return; mesgul = true; ind.disabled = true; yazD(x.name + ' drondan okunuyor…');
+            const r = await ctx.scr('download', { name: x.name }, 240000); mesgul = false; ind.disabled = false;
+            if (!r.ok || r.data_b64 === undefined) { yazD(r.error || 'Dosya okunamadı', 'kotu'); return; }
+            const ikili = atob(r.data_b64), b = new Uint8Array(ikili.length); for (let i = 0; i < ikili.length; i++) b[i] = ikili.charCodeAt(i);
+            const a = el('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'text/plain' })); a.download = x.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+            yazD(x.name + ' indirildi (' + ctx.fmt.sayi(b.length) + ' bayt).', 'iyi');
+          };
+          s.append(ad, el('small', '', ctx.fmt.sayi(x.size) + ' bayt'), ind, deg, sil); liste.appendChild(s);
         }
         // yükleme işi
         const j = d && d.job; isKutu.innerHTML = '';

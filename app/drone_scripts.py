@@ -20,7 +20,7 @@ import re
 import struct
 import time
 
-OP_TERMINATE, OP_RESET, OP_LIST, OP_CREATE, OP_WRITE, OP_REMOVE, OP_MKDIR, OP_OPEN_WO = 1, 2, 3, 6, 7, 8, 9, 11
+OP_TERMINATE, OP_RESET, OP_LIST, OP_OPEN_RO, OP_READ, OP_CREATE, OP_WRITE, OP_REMOVE, OP_MKDIR, OP_OPEN_WO = 1, 2, 3, 4, 5, 6, 7, 8, 9, 11
 OP_ACK, OP_NAK = 128, 129
 NAK_EOF, NAK_EXISTS, NAK_NOT_FOUND = 6, 8, 10
 HDR = struct.Struct('<HBBBBBxI')   # seq, session, opcode, size, req_opcode, burst_complete, (pad), offset
@@ -99,14 +99,14 @@ class Ftp:
             return
         fut.set_result((opcode == OP_ACK, bytes(payload[HDR.size:HDR.size + size]), session, offset))
 
-    async def req(self, opcode, data=b'', session=0, offset=0, tries=TRIES):
+    async def req(self, opcode, data=b'', session=0, offset=0, tries=TRIES, size=None):
         """İstek gönderir, eşleşen ACK/NAK'ı bekler. Dönüş (ack, veri, oturum). Yanıt yoksa FtpTimeout."""
         bridge = _hub()._bridge_or_sim(self.bridge_id)
         if bridge is None:
             raise FtpTimeout('Köprü bağlı değil')
         self.seq = (self.seq + 1) & 0xFFFF
         seq = self.seq
-        payload = HDR.pack(seq, session, opcode, len(data), 0, 0, offset) + data
+        payload = HDR.pack(seq, session, opcode, len(data) if size is None else size, 0, 0, offset) + data   # ReadFile: size = istenen bayt sayısı
         payload += bytes(251 - len(payload))
         frame = self.mav.file_transfer_protocol_encode(0, self.sysid, 1, payload).pack(self.mav)
         fut = asyncio.get_running_loop().create_future()
@@ -195,6 +195,46 @@ async def remove_file(bridge, sysid, name):
         ack, veri, _s = await c.req(OP_REMOVE, f'{script_dir(bridge)}/{name}'.encode())
     if not ack:
         raise FtpError(f'Silinemedi: {_nak(veri)[1]}')
+
+
+READ_NAME_RE = re.compile(r'^[^/\\\x00]{1,100}\.lua$', re.I)
+
+
+async def read_file(bridge, sysid, name):
+    """Drondaki script dosyasını okur (dışa aktarma): OpenFileRO → ReadFile (ofsetli, dur-bekle) → TerminateSession. Dönüş: bytes."""
+    if not READ_NAME_RE.match(name or '') or '..' in name:
+        raise FtpError('Geçersiz dosya adı')
+    c = _client(bridge.id, sysid)
+    async with c.lock:
+        await c.req(OP_RESET)
+        ack, veri, oturum = await c.req(OP_OPEN_RO, f'{script_dir(bridge)}/{name}'.encode())
+        if not ack:
+            raise FtpError(f'Dosya açılamadı: {_nak(veri)[1]}')
+        boy = struct.unpack_from('<I', veri)[0] if len(veri) >= 4 else None
+        if boy is not None and boy > MAX_BYTES:
+            await c.req(OP_TERMINATE, session=oturum, tries=2)
+            raise FtpError(f'Dosya çok büyük (en çok {MAX_BYTES // 1024} KB)')
+        out = bytearray()
+        try:
+            while boy is None or len(out) < boy:
+                ack, veri, _s = await c.req(OP_READ, session=oturum, offset=len(out), size=DATA_MAX)
+                if not ack:
+                    if _nak(veri)[0] == NAK_EOF:
+                        break
+                    raise FtpError(f'Okunamadı ({len(out)}. bayt): {_nak(veri)[1]}')
+                if not veri:
+                    break
+                out += veri
+                if len(out) > MAX_BYTES:
+                    raise FtpError(f'Dosya çok büyük (en çok {MAX_BYTES // 1024} KB)')
+        finally:
+            try:
+                await c.req(OP_TERMINATE, session=oturum, tries=2)
+            except FtpTimeout:
+                pass
+    if boy is not None and len(out) != boy:
+        raise FtpError(f'Eksik okundu: {len(out)} / {boy} bayt')
+    return bytes(out)
 
 
 class Job:

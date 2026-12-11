@@ -54,7 +54,7 @@ class SahteDron:
         seq, ses, op, size, _r, _b, ofs = scr.HDR.unpack_from(p)
         veri = bytes(p[scr.HDR.size:scr.HDR.size + size])
         ack, out, oturum = True, b'', ses
-        yol = veri.decode() if op in (scr.OP_LIST, scr.OP_CREATE, scr.OP_OPEN_WO, scr.OP_REMOVE, scr.OP_MKDIR) else ''
+        yol = veri.decode() if op in (scr.OP_LIST, scr.OP_CREATE, scr.OP_OPEN_WO, scr.OP_OPEN_RO, scr.OP_REMOVE, scr.OP_MKDIR) else ''
         ad = yol.rsplit('/', 1)[-1]
         if op in (scr.OP_RESET, scr.OP_TERMINATE):
             self.oturum = None
@@ -80,6 +80,20 @@ class SahteDron:
                 ack, out = False, bytes([scr.NAK_NOT_FOUND])
             else:
                 self.oturum, oturum = ad, 1
+        elif op == scr.OP_OPEN_RO:
+            if ad not in self.dosyalar:
+                ack, out = False, bytes([scr.NAK_NOT_FOUND])
+            else:
+                self.oturum, oturum, out = ad, 1, len(self.dosyalar[ad]).to_bytes(4, 'little')
+        elif op == scr.OP_READ:
+            d = self.dosyalar.get(self.oturum)
+            if d is None:
+                ack, out = False, bytes([4])
+            elif ofs >= len(d):
+                ack, out = False, bytes([scr.NAK_EOF])
+            else:
+                out = bytes(d[ofs:ofs + min(size, scr.DATA_MAX)])
+                veri = b''
         elif op == scr.OP_WRITE:
             if self.oturum is None:
                 ack, out = False, bytes([4])
@@ -198,6 +212,14 @@ async def senaryo():
     assert scr.cancel_upload(BID, SID) is None and scr.job_info(BID, SID) is None
     dron.gecikme = 0.0
 
+    # --- okuma (dışa aktarma): çok parçalı dosya bayt bayt aynı gelir; olmayan dosya hata verir
+    okunan = await scr.read_file(kopru, SID, 'gorev.lua')
+    assert okunan == bytes(dron.dosyalar['gorev.lua']) and len(okunan) > scr.DATA_MAX, len(okunan)
+    try:
+        await scr.read_file(kopru, SID, 'yok.lua')
+        raise AssertionError('olmayan dosya okundu')
+    except scr.FtpError:
+        pass
     # --- silme
     await scr.remove_file(kopru, SID, 'gorev.lua')
     assert 'gorev.lua' not in dron.dosyalar

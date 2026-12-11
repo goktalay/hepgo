@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b1220">
+<title>Canlı Yayın · {{COMPANY}}</title>
+<link rel="icon" type="image/png" href="/static/img/logo-mark.png">
+<link rel="stylesheet" href="/static/yayin/yayin.css?v={{VER}}">
+</head>
+<body>
+<header class="bar">
+  <img class="logo" src="/static/img/logo-mark.png" alt="">
+  <div class="ttl"><b id="ad">Canlı Yayın</b><span id="alt">{{COMPANY}}</span></div>
+  <span id="rozet" class="rozet kapali">BAĞLANIYOR</span>
+  <span id="izleyen" class="izleyen" hidden></span>
+</header>
+<main class="sahne">
+  <video id="v" playsinline muted autoplay controls hidden></video>
+  <div id="bekle" class="bekle">
+    <div class="halka" id="halka"></div>
+    <h1 id="b1">Yayın bekleniyor</h1>
+    <p id="b2">Yayın başladığında görüntü kendiliğinden açılır; sayfayı yenilemeniz gerekmez.</p>
+  </div>
+  <button id="ses" class="ses" type="button" hidden>Sesi aç</button>
+  <button id="canliya" class="canliya" type="button" hidden>Canlıya dön</button>
+</main>
+<script src="/static/vendor/hls/hls.light.min.js?v={{VER}}"></script>
+<script src="/static/yayin/yayin.js?v={{VER}}"></script>
+</body>
+</html>

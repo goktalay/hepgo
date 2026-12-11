@@ -62,6 +62,13 @@ class BridgeIn(BaseModel):
     active: bool = True
 
 
+class StreamIn(BaseModel):
+    name: str
+    drone_id: Optional[int] = None
+    note: Optional[str] = None
+    active: bool = True
+
+
 class CameraIn(BaseModel):
     """Dron kamerası. password: None = değiştirme, metin = yeni parola; password_clear = parolayı sil. Parola yanıtlarda ASLA dönmez."""
     name: str
@@ -1127,3 +1134,112 @@ def route_mission(rid: int, user=Depends(routes_user), conn=db.DB):
         items.append({'seq': len(items), 'frame': 2, 'command': 177, 'current': 0, 'autocontinue': 1,
                       'param1': 1.0 if auto_takeoff else 0.0, 'param2': -1.0, 'param3': 0.0, 'param4': 0.0, 'x': 0, 'y': 0, 'z': 0.0, 'mission_type': 0})
     return {'route_id': rid, 'name': r['name'], 'items': items, 'cruise_speed': r['cruise_speed'], 'auto_takeoff': auto_takeoff}
+
+
+# ---------------- Canlı Yayın (RTMP alımı → herkese açık izleme linki; app/live_rtmp.py) ----------------
+# Yetki: Dron Kameraları ('drone.cameras'). Yayın anahtarı yalnız yazma izni olanlara döner (RTMP adresi içinde).
+def _stream_out(r, request, yazabilir):
+    from .. import live_rtmp
+    host = _req_host(request)
+    out = {k: r[k] for k in ('id', 'name', 'drone_id', 'note', 'active', 'last_live_at', 'last_end_at', 'total_seconds', 'total_bytes', 'created_at')}
+    out['active'] = bool(out['active'])
+    out['drone_name'] = r.get('drone_name')
+    out['drone_code'] = r.get('drone_code')
+    out['watch_url'] = f"https://{host}/yayin/{r['token']}"
+    out['status'] = live_rtmp.durum(r['id'])
+    if yazabilir:
+        key = live_rtmp.anahtar_coz(r)
+        out['rtmp_url'] = live_rtmp.rtmp_adresi(key, host) if key else None
+        out['last_ip'] = r.get('last_ip')
+    return out
+
+
+def _stream_rows(conn, where='1=1', args=()):
+    return db.rows(conn.execute(f"""SELECT s.*, d.name AS drone_name, d.code AS drone_code FROM drone_streams s
+                                    LEFT JOIN drone_drones d ON d.id = s.drone_id WHERE {where} ORDER BY s.active DESC, s.name COLLATE NOCASE, s.id""", args))
+
+
+def _stream_write(user):
+    return 'drone.cameras' in user.get('write_modules', user['modules'])
+
+
+@router.get('/streams')
+def list_streams(request: Request, user=Depends(cameras_user), conn=db.DB):
+    from .. import live_rtmp
+    yaz = _stream_write(user)
+    return {'ingest': {'enabled': live_rtmp.etkin(), 'listening': live_rtmp.dinliyor(), 'host': bool(live_rtmp.HOST), 'ffmpeg': bool(live_rtmp.ffmpeg_yolu())},
+            'streams': [_stream_out(r, request, yaz) for r in _stream_rows(conn)]}
+
+
+def _stream_check(conn, body):
+    name = _clean(body.name, 80)
+    if not name:
+        raise HTTPException(400, 'Yayın adı gerekli')
+    if body.drone_id and not conn.execute('SELECT 1 FROM drone_drones WHERE id = ?', (body.drone_id,)).fetchone():
+        raise HTTPException(400, 'Dron bulunamadı')
+    return name
+
+
+@router.post('/streams')
+def add_stream(body: StreamIn, request: Request, user=Depends(cameras_user), conn=db.DB):
+    from .. import cameras, live_rtmp
+    name = _stream_check(conn, body)
+    if conn.execute('SELECT COUNT(*) FROM drone_streams').fetchone()[0] >= 200:
+        raise HTTPException(400, 'En çok 200 yayın kaydı tanımlanabilir')
+    key = live_rtmp.yeni_anahtar()
+    cur = conn.execute('INSERT INTO drone_streams (name, key_enc, key_hash, token, drone_id, note, active, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+                       (name, cameras.encrypt(key), live_rtmp.anahtar_ozeti(key), live_rtmp.yeni_belirtec(), body.drone_id, _clean(body.note, 500),
+                        int(body.active), user['id'], db.now()))
+    db.audit(conn, user['id'], 'Canlı yayın kaydı ekledi', 'drone_stream', cur.lastrowid, name)
+    return _stream_out(_stream_rows(conn, 's.id = ?', (cur.lastrowid,))[0], request, True)
+
+
+@router.put('/streams/{sid}')
+async def update_stream(sid: int, body: StreamIn, request: Request, user=Depends(cameras_user), conn=db.DB):
+    from .. import live_rtmp
+    if not conn.execute('SELECT 1 FROM drone_streams WHERE id = ?', (sid,)).fetchone():
+        raise HTTPException(404, 'Yayın kaydı bulunamadı')
+    name = _stream_check(conn, body)
+    conn.execute('UPDATE drone_streams SET name = ?, drone_id = ?, note = ?, active = ?, updated_at = ? WHERE id = ?',
+                 (name, body.drone_id, _clean(body.note, 500), int(body.active), db.now(), sid))
+    db.audit(conn, user['id'], 'Canlı yayın kaydını güncelledi', 'drone_stream', sid, name)
+    conn.commit()
+    live_rtmp.belirtec_unut()
+    if not body.active:
+        await live_rtmp.yayini_kes(sid)
+    return _stream_out(_stream_rows(conn, 's.id = ?', (sid,))[0], request, True)
+
+
+@router.post('/streams/{sid}/rekey')
+async def rekey_stream(sid: int, request: Request, what: str = 'key', user=Depends(cameras_user), conn=db.DB):
+    """what=key: yeni yayın anahtarı (kumandadaki RTMP adresi değişir; süren yayın düşer) · what=link: yeni izleme linki (eski link geçersiz)."""
+    from .. import cameras, live_rtmp
+    r = db.row(conn.execute('SELECT id, name FROM drone_streams WHERE id = ?', (sid,)))
+    if not r:
+        raise HTTPException(404, 'Yayın kaydı bulunamadı')
+    if what == 'link':
+        conn.execute('UPDATE drone_streams SET token = ?, updated_at = ? WHERE id = ?', (live_rtmp.yeni_belirtec(), db.now(), sid))
+        db.audit(conn, user['id'], 'Canlı yayın izleme linkini yeniledi', 'drone_stream', sid, r['name'])
+    else:
+        key = live_rtmp.yeni_anahtar()
+        conn.execute('UPDATE drone_streams SET key_enc = ?, key_hash = ?, updated_at = ? WHERE id = ?', (cameras.encrypt(key), live_rtmp.anahtar_ozeti(key), db.now(), sid))
+        db.audit(conn, user['id'], 'Canlı yayın anahtarını yeniledi', 'drone_stream', sid, r['name'])
+    conn.commit()
+    live_rtmp.belirtec_unut()
+    if what != 'link':
+        await live_rtmp.yayini_kes(sid)
+    return _stream_out(_stream_rows(conn, 's.id = ?', (sid,))[0], request, True)
+
+
+@router.delete('/streams/{sid}')
+async def delete_stream(sid: int, user=Depends(cameras_user), conn=db.DB):
+    from .. import live_rtmp
+    r = db.row(conn.execute('SELECT id, name FROM drone_streams WHERE id = ?', (sid,)))
+    if not r:
+        raise HTTPException(404, 'Yayın kaydı bulunamadı')
+    conn.execute('DELETE FROM drone_streams WHERE id = ?', (sid,))
+    db.audit(conn, user['id'], 'Canlı yayın kaydını sildi', 'drone_stream', sid, r['name'])
+    conn.commit()
+    live_rtmp.belirtec_unut()
+    await live_rtmp.yayini_kes(sid)
+    return {'ok': True}

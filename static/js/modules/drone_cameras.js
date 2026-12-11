@@ -8,6 +8,7 @@ import { api } from '../api.js';
 import { clear, confirmDialog, every, field, h, matches, modal, moduleToolbar, onLeave, segmented, statStrip, toast, t as tr } from '../ui.js';
 import { createPlayer, openPopout } from './drone_camera.js';
 import { FPS_TEXT, STATUS_BADGE } from './drone_camera_core.js';
+import { streamsCard } from './drone_streams.js';
 
 const inp = (value, attrs = {}) => h('input', { class: 'input', value: value ?? '', ...attrs });
 const sel = (options, value, { empty } = {}) => h('select', { class: 'input' },
@@ -22,6 +23,7 @@ export async function render(view, ctx, m, head) {
   const status = sel([['', 'Tüm durumlar'], ...Object.entries(m.camera_status || {})], '');
   const stats = statStrip();
   const body = h('div');
+  const yayin = h('div', { style: { marginTop: '18px' } });
   let rows = [];
   const draw = () => {
     const list = rows.filter(c => (!status.value || c.status === status.value) && matches(q.value, c.name, c.drone_code, c.drone_name, c.bridge_name, c.url, c.kind_text));
@@ -61,8 +63,9 @@ export async function render(view, ctx, m, head) {
   clear(view, head('Kameralar · dron kameraları, görüntü köprüsü ve canlı önizleme'),
     stats,
     moduleToolbar(canWrite ? h('button', { class: 'btn primary', onclick: () => cameraForm(null, m, load) }, '＋ Yeni Kamera') : null, q, status),
-    body);
+    body, yayin);
   await load();
+  streamsCard(yayin, canWrite);   // Canlı Yayın (RTMP): DJI kumanda vb. → herkese açık izleme linki
   every(5000, () => load().catch(() => {}));
 }
 

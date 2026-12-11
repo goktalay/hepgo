@@ -73,7 +73,10 @@ async def lifespan(app):
     asyncio.get_running_loop().create_task(live_router.start_reaper())   # yarım kalan canlı yayınlar (yayıncı dönmezse kapanır)
     from . import drone_hub
     drone_hub.start()   # Dron Yönetimi: önceki süreçten açık kalan köprü oturumları KESILDI; bakım döngüsü
+    from . import live_rtmp
+    await live_rtmp.baslat()   # Canlı Yayın: LIVE_RTMP_PORT tanımlıysa RTMP alımı (DJI kumanda vb. → HLS → /yayin/<token>)
     yield
+    await live_rtmp.durdur()
     from . import flightsim, flightsim_match
     await flightsim_match.MANAGER.kapat_hepsi()   # §33 çok oyunculu karşılaşmalar (bitmemişler IPTAL; oyuncu oturumları kapanır)
     await flightsim.MANAGER.kapat_hepsi()   # Uçuş Simülatörü: açık oturumlar (SITL süreçleri, UDP portları) kapanır
@@ -231,6 +234,8 @@ app.include_router(worksafety_router.router)
 from . import live_share  # noqa: E402 — Canlı izleme linki (dış izleyici, şifreli; /izle/<token>)
 app.include_router(live_share.router)
 app.include_router(live_share.ws_router)
+from . import live_rtmp  # noqa: E402 — Canlı Yayın (RTMP alımı → herkese açık izleme linki; /yayin/<token>)
+app.include_router(live_rtmp.router)
 
 _OPS_REF_RE = re.compile(r'((?:src|href)=")((?:js|css)/[A-Za-z0-9_./-]+\.(?:js|css))(")')
 
@@ -524,6 +529,19 @@ def live_share_page(token: str):
     html = (config.STATIC_DIR / 'izle' / 'index.html').read_text(encoding='utf-8')
     html = html.replace('{{VER}}', asset_version()).replace('{{COMPANY}}', htmlmod.escape(config.COMPANY_NAME or ''))
     return HTMLResponse(html, headers={'Cache-Control': 'no-store', 'Content-Security-Policy': _IZLE_CSP, 'Referrer-Policy': 'no-referrer',
+                                       'X-Robots-Tag': 'noindex, nofollow', 'X-Frame-Options': 'DENY'})
+
+
+# Canlı Yayın izleme sayfası (RTMP ile gelen görüntü; app/live_rtmp.py). Şifresiz: linki bilen izler. Link geçerli olsun olmasın aynı sayfa döner.
+_YAYIN_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; "
+              "worker-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+
+
+@app.get('/yayin/{token}')
+def live_rtmp_page(token: str):
+    html = (config.STATIC_DIR / 'yayin' / 'index.html').read_text(encoding='utf-8')
+    html = html.replace('{{VER}}', asset_version()).replace('{{COMPANY}}', htmlmod.escape(config.COMPANY_NAME or ''))
+    return HTMLResponse(html, headers={'Cache-Control': 'no-store', 'Content-Security-Policy': _YAYIN_CSP, 'Referrer-Policy': 'no-referrer',
                                        'X-Robots-Tag': 'noindex, nofollow', 'X-Frame-Options': 'DENY'})
 
 

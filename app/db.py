@@ -1580,6 +1580,26 @@ CREATE TABLE IF NOT EXISTS drone_bridges (
     parent_id   INTEGER REFERENCES drone_bridges(id) ON DELETE CASCADE,   -- çok hatlı köprünün EK HATTI: ana köprü (kodu o taşır; ek hattın key_enc'i yoktur)
     channel     INTEGER                                 -- ek hat numarası (2..8); ana köprüde NULL
 );
+-- Canlı Yayın (RTMP alımı → herkese açık izleme linki; app/live_rtmp.py). Anahtar: yayıncının (DJI kumanda) RTMP adresindeki gizli parça;
+-- şifreli (yeniden gösterilir) + özetle (arama) saklanır. token: izleme linki (/yayin/<token>), anahtardan bağımsız.
+CREATE TABLE IF NOT EXISTS drone_streams (
+    id            INTEGER PRIMARY KEY,
+    name          TEXT NOT NULL,
+    key_enc       TEXT NOT NULL,
+    key_hash      TEXT NOT NULL UNIQUE,
+    token         TEXT NOT NULL UNIQUE,
+    drone_id      INTEGER REFERENCES drone_drones(id) ON DELETE SET NULL,
+    note          TEXT,
+    active        INTEGER NOT NULL DEFAULT 1,
+    last_live_at  TEXT,
+    last_end_at   TEXT,
+    last_ip       TEXT,
+    total_seconds INTEGER NOT NULL DEFAULT 0,
+    total_bytes   INTEGER NOT NULL DEFAULT 0,
+    created_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT
+);
 -- Dron kaydında BAĞLANTI BİLGİSİ TUTULMAZ (Faz 1): köprü / sysid / seri-tcp-udp ayarları saha görevindeki uçuşta (field_flights) seçilir.
 CREATE TABLE IF NOT EXISTS drone_drones (
     id          INTEGER PRIMARY KEY,

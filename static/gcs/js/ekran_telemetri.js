@@ -4,7 +4,7 @@ import { komutKur } from './ekran_komut.js';
 
 export const baslik = 'TELEMETRİ';
 // Kutuya tıklanınca açılan komut paneli (ekran_komut.js): mod kutusu → modlar, motor → ARM/DISARM, irtifa → uçuş komutları …
-const PANEL = { mode: 'mod', armed: 'motor', alt_rel: 'ucus', alt: 'ucus', climb: 'ucus', flight_s: 'ucus', ev: 'ucus', wp: 'gorev', wp_dist: 'gorev', last_text: 'konsol', type_name: 'sistem' };
+const PANEL = { mode: 'mod', armed: 'motor', alt_rel: 'ucus', alt: 'ucus', climb: 'ucus', flight_s: 'ucus', ev: 'ucus', wp: 'gorev', wp_dist: 'gorev', last_text: 'konsol', type_name: 'sistem', scr: 'script' };
 
 const FIX = ['Yok', 'Fix yok', '2B', '3B', 'DGPS', 'RTK float', 'RTK fix'];
 function mesafe(a1, o1, a2, o2) { const R = 6371000, r = Math.PI / 180, x = Math.sin((a2 - a1) * r / 2), y = Math.sin((o2 - o1) * r / 2); return 2 * R * Math.asin(Math.sqrt(x * x + Math.cos(a1 * r) * Math.cos(a2 * r) * y * y)); }
@@ -30,9 +30,10 @@ const ALAN = {
   wp_dist: { ad: 'Sıradaki noktaya', b: 'm', n: 0, g: 'Uçuş' },
   wp: { ad: 'Görev adımı', b: '', g: 'Uçuş', metin: true, f: d => (var_(d.mission_seq) ? d.mission_seq + (var_(d.mission_count) && d.mission_count ? ' / ' + (d.mission_count - 1) : '') : null) },
   rpm: { ad: 'Devir', b: 'rpm', n: 0, g: 'Uçuş' }, type_name: { ad: 'Araç tipi', b: '', g: 'Uçuş', metin: true },
+  scr: { ad: 'Lua script', b: '', g: 'Uçuş', metin: true, f: d => (d.scr === null || d.scr === undefined ? null : d.scr ? 'AÇIK' : 'KAPALI'), m: v => (v === 'KAPALI' ? 'uyari' : '') },
   last_text: { ad: 'Son mesaj', b: '', g: 'Uçuş', metin: true, genis: true },
 };
-const VARSAYILAN = ['alt_rel', 'groundspeed', 'climb', 'hdg', 'batt_pct', 'volt', 'curr', 'sats', 'mode', 'flight_s', 'ev', 'wp_dist'];
+const VARSAYILAN = ['alt_rel', 'groundspeed', 'climb', 'hdg', 'batt_pct', 'volt', 'curr', 'sats', 'mode', 'flight_s', 'ev', 'wp_dist', 'scr'];
 
 const STIL = `
 .yk-tel{position:absolute;inset:0;display:flex;flex-direction:column;padding:clamp(10px,1.6vh,22px);gap:clamp(8px,1.2vh,16px)}
@@ -99,8 +100,8 @@ export function init(kok, ctx) {
   ctx.css(STIL);
   const anahtar = 'yk_tel_' + ctx.drone.id;
   let secili = VARSAYILAN.slice(), boy = 'O';
-  try { const k = JSON.parse(localStorage.getItem(anahtar) || 'null'); if (k && Array.isArray(k.s)) { secili = k.s.filter(x => ALAN[x]); boy = BOY[k.b] ? k.b : 'O'; } } catch { /* varsayılan */ }
-  const kaydet = () => { try { localStorage.setItem(anahtar, JSON.stringify({ s: secili, b: boy })); } catch { /* yok */ } };
+  try { const k = JSON.parse(localStorage.getItem(anahtar) || 'null'); if (k && Array.isArray(k.s)) { secili = k.s.filter(x => ALAN[x]); boy = BOY[k.b] ? k.b : 'O'; if (!k.scr && !secili.includes('scr')) secili.push('scr'); } } catch { /* varsayılan */ }
+  const kaydet = () => { try { localStorage.setItem(anahtar, JSON.stringify({ s: secili, b: boy, scr: 1 })); } catch { /* yok */ } };
 
   const sar = el('div', 'yk-tel'), ust = el('div', 'yk-tel-ust'), izgara = el('div', 'yk-tel-izgara'); sar.append(ust, izgara); kok.appendChild(sar);
 
@@ -143,7 +144,7 @@ export function init(kok, ctx) {
   }
   const ekle = el('button', 'yk-dugme', '+ Değer ekle'); ekle.type = 'button'; ekle.onclick = secimAc;
   const kom = komutKur(ctx), komG = el('div', 'yk-tel-kom');
-  for (const [k, ad] of [['mod', 'MOD'], ['motor', 'ARM / DISARM'], ['ucus', 'UÇUŞ'], ['gorev', 'GÖREV'], ['parametreler', 'PARAMETRELER'], ['konsol', 'KONSOL'], ['sistem', 'SİSTEM']]) {
+  for (const [k, ad] of [['mod', 'MOD'], ['motor', 'ARM / DISARM'], ['ucus', 'UÇUŞ'], ['gorev', 'GÖREV'], ['parametreler', 'PARAMETRELER'], ['konsol', 'KONSOL'], ['script', 'SCRIPT'], ['sistem', 'SİSTEM']]) {
     const b = el('button', 'yk-dugme', ad); b.type = 'button'; b.onclick = () => kom[k](); komG.appendChild(b);
   }
   const not = el('span', '', 'Kutuları sürükleyin; “KOMUT ▸” yazan kutuya tıklayınca ilgili panel açılır.');
@@ -181,7 +182,7 @@ export function init(kok, ctx) {
       let v = null; if (d) { try { v = a.f ? a.f(d, ctx) : d[k]; } catch { v = null; } }
       let metin = '—', sinif = '';
       if (v !== null && v !== undefined && v !== '') {
-        if (a.metin) metin = String(v);
+        if (a.metin) { metin = String(v); if (a.m && canli) sinif = a.m(metin) || ''; }
         else { const n = Number(v); metin = (a.isaret && n > 0 ? '+' : '') + ctx.fmt.sayi(n, a.n || 0); if (a.u && canli) sinif = a.u(n) || ''; }
       }
       if (q.son !== metin) { q.sayi.textContent = metin; q.son = metin; }

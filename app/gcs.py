@@ -754,7 +754,7 @@ async def stop():
 # ---------------- ekranlar: /ws/gcs/drone/<id> ----------------
 _DURUM_ALAN = ('sysid', 'type', 'type_name', 'armed', 'mode', 'lat', 'lon', 'alt', 'alt_rel', 'hdg', 'vx', 'vy', 'vz', 'airspeed', 'groundspeed', 'throttle', 'climb',
                'roll', 'pitch', 'yaw', 'volt', 'curr', 'batt_pct', 'mah', 'fix', 'sats', 'hdop', 'rpm', 'wp_dist', 'mission_seq', 'mission_count',
-               'home_lat', 'home_lon', 'home_alt', 'last_text', 'flight_s', 'dist_m', 'last_hb', 'updated', 'pkt', 'mis_dl')
+               'home_lat', 'home_lon', 'home_alt', 'last_text', 'flight_s', 'dist_m', 'last_hb', 'updated', 'pkt', 'mis_dl', 'scr')
 
 
 def _vekilsiz_host():
@@ -829,6 +829,94 @@ async def komut(user, g, yaz, m):
         return son(bool(res.get('ok')), result=res.get('result'), error=None if res.get('ok') else str(res.get('error') or 'Komut reddedildi')[:240])
     except Exception as e:   # noqa: BLE001 — köprü koptu / zaman aşımı
         return son(False, error=str(e)[:240] or 'Komut gönderilemedi')
+
+
+async def script_istegi(user, g, yaz, m):
+    """Lua script yönetimi (app/drone_scripts.py; Canlı Uçuş'taki panelin Yer Kontrol karşılığı).
+    {t:'scr', rid, op, …} → {t:'scr_res', rid, ok, state?, list?, error?}
+    op: status [files] | enable {enabled} | upload {name, data_b64} | resume | cancel | delete {name} | restart"""
+    import base64
+    import binascii
+    from . import drone_scripts
+    op = str(m.get('op') or 'status')
+    out = {'t': 'scr_res', 'rid': m.get('rid'), 'op': op, 'ok': False}
+    b = drone_hub.BRIDGES.get(g['bridge_id'])
+    sysid, st = _arac(b)
+    if st is None:
+        out['error'] = 'Dron bağlı değil ya da telemetri gelmiyor'
+        return out
+    sid = int(sysid)
+    kim = user.get('full_name') or user.get('username') or ''
+
+    def durum():
+        return {'enabled': st.d.get('scr'), 'armed': bool(st.d.get('armed')), 'dir': drone_scripts.script_dir(b), 'ftp': drone_scripts.supported(b),
+                'param': 'param' in (b.caps or []), 'reboot': 'reboot' in (b.caps or []), 'job': drone_scripts.job_info(b.id, sid),
+                'max_kb': drone_scripts.MAX_BYTES // 1024, 'can_manage': bool(yaz)}
+
+    def audit(eylem, ayrinti):
+        with db.connect() as conn:
+            db.audit(conn, user['id'], 'Yer Kontrol: ' + eylem, 'gcs_drone', g['id'], f"{g['name']} · {ayrinti}")
+            conn.commit()
+    try:
+        if op != 'status' and not yaz:
+            raise drone_scripts.FtpError('Bu işlem için Yer Kontrol › Dronlar yazma yetkisi gerekir')
+        if op in ('upload', 'resume', 'delete', 'restart') and not drone_scripts.supported(b):
+            raise drone_scripts.FtpError('Köprü programı dosya aktarımını desteklemiyor (güncel sürümü kurun)')
+        if op == 'status':
+            if st.d.get('scr') is None:
+                drone_hub._scr_sor(b, sid, st, zorla=True)
+                await drone_hub._wait_for(lambda: st.d.get('scr') is not None, 2.0)
+            if m.get('files'):
+                if not drone_scripts.supported(b):
+                    raise drone_scripts.FtpError('Köprü programı dosya aktarımını desteklemiyor (güncel sürümü kurun)')
+                j = drone_scripts.job_info(b.id, sid)
+                if j and j['state'] == 'YUKLENIYOR':
+                    raise drone_scripts.FtpError('Yükleme sürerken liste alınamaz')
+                out['list'] = await drone_scripts.list_files(b, sid)
+        elif op == 'enable':
+            ac = bool(m.get('enabled'))
+            if 'param' not in (b.caps or []):
+                raise drone_scripts.FtpError('Köprü programı parametre yazmayı desteklemiyor')
+            r = await drone_hub._dispatch(b, False, sid, 'param_set', {'name': 'SCR_ENABLE', 'value': 1.0 if ac else 0.0})
+            if not r.get('ok'):
+                raise drone_scripts.FtpError(f"SCR_ENABLE yazılamadı: {r.get('error') or 'dron reddetti'}")
+            await drone_hub._wait_for(lambda: st.d.get('scr') is not None and bool(st.d.get('scr')) == ac, 3.0)
+            drone_hub.console_line(b, sid, 'SCRIPT', f"Scriptler {'AÇILDI' if ac else 'KAPATILDI'} (SCR_ENABLE = {1 if ac else 0}) · {kim} — yeniden başlatınca geçerli olur", 'uyari')
+            await asyncio.to_thread(audit, 'dron scriptlerini ' + ('açtı' if ac else 'kapattı'), f'sysid {sid}')
+        elif op == 'upload':
+            ad, veri64 = str(m.get('name') or '').strip(), str(m.get('data_b64') or '')
+            if len(veri64) > drone_scripts.MAX_BYTES * 2:
+                raise drone_scripts.FtpError(f'Dosya çok büyük (en çok {drone_scripts.MAX_BYTES // 1024} KB)')
+            try:
+                veri = base64.b64decode(veri64, validate=True)
+            except (binascii.Error, ValueError):
+                raise drone_scripts.FtpError('Dosya içeriği okunamadı') from None
+            drone_scripts.start_upload(b, sid, ad, veri, user)
+            await asyncio.to_thread(audit, 'drona script yükledi', f'{ad} ({len(veri)} bayt) · sysid {sid}')
+        elif op == 'resume':
+            drone_scripts.resume_upload(b.id, sid)
+        elif op == 'cancel':
+            drone_scripts.cancel_upload(b.id, sid)
+        elif op == 'delete':
+            ad = str(m.get('name') or '')
+            await drone_scripts.remove_file(b, sid, ad)
+            drone_hub.console_line(b, sid, 'SCRIPT', f'{ad} silindi · {kim}', 'uyari')
+            await asyncio.to_thread(audit, 'drondan script sildi', f'{ad} · sysid {sid}')
+            out['list'] = await drone_scripts.list_files(b, sid)
+        elif op == 'restart':
+            await drone_scripts.restart_scripts(b, sid)
+            drone_hub.console_line(b, sid, 'SCRIPT', f'Scriptler yeniden başlatıldı · {kim}', 'uyari')
+        else:
+            raise drone_scripts.FtpError('Bilinmeyen işlem')
+        out['ok'] = True
+    except drone_scripts.FtpTimeout as e:
+        out['error'] = f'{e}. Bağlantı zayıf olabilir; yeniden deneyin.'
+    except drone_scripts.FtpError as e:
+        out['error'] = str(e)
+    except Exception as e:   # noqa: BLE001 — köprü koptu
+        out['error'] = str(e)[:240] or 'İşlem yapılamadı'
+    out['state'] = durum()
+    return out
 
 
 def bilgi_istegi(g, m):
@@ -943,6 +1031,14 @@ async def ws_drone(ws: WebSocket, gid: int):
                     except Exception:   # noqa: BLE001 — ekran kapandı
                         pass
                 isler.add(t := asyncio.ensure_future(calis()))
+                t.add_done_callback(isler.discard)
+            elif m.get('t') == 'scr':   # dosya listesi / silme MAVLink FTP ile yavaş olabilir
+                async def scr(mm=m):
+                    try:
+                        await ws.send_text(json.dumps(await script_istegi(user, g, yaz, mm), ensure_ascii=False, default=str))
+                    except Exception:   # noqa: BLE001 — ekran kapandı
+                        pass
+                isler.add(t := asyncio.ensure_future(scr()))
                 t.add_done_callback(isler.discard)
             elif m.get('t') == 'ask':
                 await ws.send_text(json.dumps(bilgi_istegi(g, m), ensure_ascii=False, default=str))

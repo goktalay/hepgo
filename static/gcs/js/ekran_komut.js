@@ -251,5 +251,84 @@ export function komutKur(ctx) {
     });
   }
 
-  return { mod, motor, ucus, gorev, parametreler, konsol, sistem };
+  // ---- SCRIPT (ArduPilot Lua) ---- durum (SCR_ENABLE), aç / kapat, drondaki dosyalar, yükle / değiştir / sil, yeniden başlat
+  function script() {
+    pencere('script', 'LUA SCRIPT', p => {
+      p.kutu.style.width = 'min(94vw,600px)';
+      const ust = el('div', 'yk-kp-sira'), rozet = el('b', '', '—'), acB = el('div', 'yk-kp-sira'); rozet.style.cssText = 'font-size:20px;letter-spacing:.08em;min-width:110px';
+      const yazD = durumSatiri(p.ic), liste = el('div', 'yk-kp-liste'), isKutu = el('div'), dosya = el('input'); dosya.type = 'file'; dosya.accept = '.lua'; dosya.hidden = true;
+      const dizin = el('h5', '', 'DRONDAKİ SCRİPTLER');
+      let durum = null, dosyalar = null, degisecek = null, mesgul = false;
+      const cagir = async (op, par, mesaj) => {
+        if (mesgul) return { ok: false, error: 'Önceki işlem sürüyor' };
+        mesgul = true; if (mesaj) yazD(mesaj);
+        const r = await ctx.scr(op, par); mesgul = false;
+        if (r.state) durum = r.state; if (r.list) dosyalar = r.list;
+        ciz(); return r;
+      };
+      const etkin = dugme('ETKİNLEŞTİR', 'iyi', 'scriptleri aç (SCR_ENABLE = 1)', () => cagir('enable', { enabled: true }).then(r => ({ ...r, mesaj: 'Scriptler açıldı — uçuş kartı yeniden başlatılınca geçerli olur.' })), yazD);
+      const kapat = dugme('DEVRE DIŞI BIRAK', 'kotu', 'scriptleri kapat (SCR_ENABLE = 0)', () => cagir('enable', { enabled: false }).then(r => ({ ...r, mesaj: 'Scriptler kapatıldı — uçuş kartı yeniden başlatılınca geçerli olur.' })), yazD);
+      const yeniden = dugme('SCRİPTLERİ YENİDEN BAŞLAT', '', 'scriptleri durdurup yeniden başlat', () => cagir('restart').then(r => ({ ...r, mesaj: 'Scriptler yeniden başlatıldı.' })), yazD);
+      const kart = dugme('UÇUŞ KARTINI YENİDEN BAŞLAT', '', 'uçuş kartını yeniden başlat', () => ctx.cmd('reboot', {}), yazD);
+      const yukle = el('button', 'd', '+ SCRIPT YÜKLE'); yukle.type = 'button'; yukle.disabled = !ctx.canCommand; yukle.onclick = () => { degisecek = null; dosya.value = ''; dosya.click(); };
+      const tazele = el('button', 'd kucuk', 'LİSTEYİ YENİLE'); tazele.type = 'button'; tazele.onclick = () => listele();
+      ust.append(rozet, etkin, kapat); acB.append(yukle, yeniden, kart, tazele);
+      p.ic.prepend(el('h5', '', 'DURUM'), ust, el('p', '', 'Açma / kapama SCR_ENABLE parametresini yazar; değişiklik uçuş kartı yeniden başlatılınca geçerli olur. Yeni yüklenen ya da silinen dosyalar için “Scriptleri yeniden başlat” yeterlidir.'),
+        dizin, liste, isKutu, acB, dosya);
+      async function listele() { const r = await cagir('status', { files: 1 }, 'Dosya listesi drondan okunuyor…'); yazD(r.ok ? '' : (r.error || 'Liste alınamadı'), r.ok ? '' : 'kotu'); }
+      dosya.onchange = async () => {
+        const f = dosya.files && dosya.files[0]; if (!f) return;
+        if (!/\.lua$/i.test(f.name)) { yazD('Yalnız .lua dosyası yüklenebilir', 'kotu'); return; }
+        if (durum && f.size > durum.max_kb * 1024) { yazD('Dosya çok büyük (en çok ' + durum.max_kb + ' KB)', 'kotu'); return; }
+        const b = new Uint8Array(await f.arrayBuffer()); let ikili = ''; for (let i = 0; i < b.length; i += 0x8000) ikili += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+        if (degisecek && degisecek !== f.name) {      // değiştirme: eski dosya silinir, yenisi kendi adıyla yüklenir
+          const s = await cagir('delete', { name: degisecek }, degisecek + ' siliniyor…'); if (!s.ok) { yazD(s.error || 'Eski dosya silinemedi', 'kotu'); return; }
+        }
+        const r = await cagir('upload', { name: f.name, data_b64: btoa(ikili) }, f.name + ' yükleniyor…');
+        yazD(r.ok ? f.name + ' yükleniyor…' : (r.error || 'Yüklenemedi'), r.ok ? '' : 'kotu');
+      };
+      function ciz() {
+        const d = durum, acik_ = d && d.enabled !== null && d.enabled !== undefined ? !!d.enabled : null;
+        rozet.textContent = acik_ === null ? 'BİLİNMİYOR' : acik_ ? 'AÇIK' : 'KAPALI'; rozet.style.color = acik_ === null ? 'var(--soluk2)' : acik_ ? 'var(--iyi)' : 'var(--kehribar)';
+        etkin.hidden = acik_ === true; kapat.hidden = acik_ === false;
+        const yetki = ctx.canCommand, ftp = !!(d && d.ftp);
+        etkin.disabled = kapat.disabled = !yetki || !(d && d.param); yukle.disabled = yeniden.disabled = !yetki || !ftp; kart.disabled = !yetki || !(d && d.reboot) || !!(d && d.armed);
+        kart.title = d && d.armed ? 'Yalnız DISARM durumunda' : '';
+        dizin.textContent = 'DRONDAKİ SCRİPTLER' + (d && d.dir ? ' · ' + d.dir : '');
+        liste.innerHTML = '';
+        if (d && !ftp) liste.appendChild(Object.assign(el('div', 'yk-kp-satir'), { textContent: 'Köprü programı dosya aktarımını desteklemiyor; yalnız açma / kapama yapılabilir.' }));
+        else if (!dosyalar) liste.appendChild(Object.assign(el('div', 'yk-kp-satir'), { textContent: 'Liste okunuyor…' }));
+        else if (!dosyalar.files.length) liste.appendChild(Object.assign(el('div', 'yk-kp-satir'), { textContent: dosyalar.exists ? 'Dronda script dosyası yok.' : 'Script dizini dronda yok (ilk yüklemede oluşturulur).' }));
+        else for (const x of dosyalar.files) {
+          const s = el('div', 'yk-kp-satir'); s.style.gridTemplateColumns = 'minmax(0,1fr) auto auto auto';
+          const ad = el('b', '', x.name); ad.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+          const deg = el('button', 'd kucuk', 'DEĞİŞTİR'); deg.type = 'button'; deg.disabled = !yetki; deg.title = 'Bu scripti seçeceğiniz dosyayla değiştir'; deg.onclick = () => { degisecek = x.name; dosya.value = ''; dosya.click(); };
+          const sil = dugme('SİL', 'kotu kucuk', x.name + ' silinsin', () => cagir('delete', { name: x.name }, x.name + ' siliniyor…').then(r => ({ ...r, mesaj: x.name + ' silindi.' })), yazD);
+          s.append(ad, el('small', '', ctx.fmt.sayi(x.size) + ' bayt'), deg, sil); liste.appendChild(s);
+        }
+        // yükleme işi
+        const j = d && d.job; isKutu.innerHTML = '';
+        if (j && j.state !== 'TAMAM' && j.state !== 'IPTAL') {
+          const ad = { YUKLENIYOR: 'Yükleniyor', KESILDI: 'Kesildi (sürdürülebilir)', HATA: 'Hata' }[j.state] || j.state;
+          const cub = el('div', 'yk-kp-ilerleme'), ic = el('i'); ic.style.width = j.pct + '%'; cub.appendChild(ic);
+          const sat = el('div', 'yk-kp-sira'); sat.append(el('small', '', j.name + ' · ' + ad + ' · %' + ctx.fmt.sayi(j.pct) + (j.error ? ' · ' + j.error : '')));
+          if (j.state !== 'YUKLENIYOR') { const sur = el('button', 'd kucuk', 'SÜRDÜR'); sur.type = 'button'; sur.onclick = () => cagir('resume'); sat.appendChild(sur); }
+          const ipt = el('button', 'd kucuk', j.state === 'YUKLENIYOR' ? 'İPTAL' : 'KALDIR'); ipt.type = 'button'; ipt.onclick = () => cagir('cancel'); sat.appendChild(ipt);
+          isKutu.append(sat, cub);
+        }
+      }
+      // yükleme sürerken ilerleme, bitince liste yenilenir
+      let yukleniyordu = false;
+      p.zamanlar.push(setInterval(async () => {
+        if (mesgul) return;
+        const r = await ctx.scr('status'); if (!r.state) return; durum = r.state;
+        const y = !!(durum.job && durum.job.state === 'YUKLENIYOR');
+        if (yukleniyordu && !y) { const j = durum.job; yazD(j && j.state === 'TAMAM' ? j.name + ' yüklendi.' : j && j.error ? j.error : '', j && j.state === 'TAMAM' ? 'iyi' : 'kotu'); yukleniyordu = false; listele(); return; }
+        yukleniyordu = y; ciz();
+      }, 1500));
+      ciz(); listele();
+    });
+  }
+
+  return { mod, motor, ucus, gorev, parametreler, konsol, sistem, script };
 }

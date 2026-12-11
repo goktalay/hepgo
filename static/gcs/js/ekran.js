@@ -71,6 +71,7 @@ const ctx = {
   },
   cmd(name, params) { return istek({ t: 'cmd', name, params: params || {} }, 120000); },
   ask(what) { return istek({ t: 'ask', what }, 15000); },
+  scr(op, params) { return istek({ t: 'scr', op, ...(params || {}) }, 60000); },      // Lua script yönetimi → {ok, state, list?, error?}
   mpRelay(ac) {
     return new Promise(coz => {
       if (!ws || ws.readyState !== 1) return coz({ ok: false, error: 'Sunucu bağlantısı yok' });
@@ -113,7 +114,7 @@ function baglan() {
     else if (m.t === 's') { saatFarki = m.now - Date.now() / 1000; ctx.s = m; ctx.d = m.d; yay('state', m); }
     else if (m.t === 'mission') { ctx.mission = m.items ? { items: m.items, at: m.at } : null; yay('mission', ctx.mission); }
     else if (m.t === 'mission_res') { const c = bekleyen; bekleyen = null; if (c) c(m); }
-    else if (m.t === 'cmd_res' || m.t === 'ask_res') { const c = istekler.get(m.rid); if (c) { istekler.delete(m.rid); c(m); } }
+    else if (m.t === 'cmd_res' || m.t === 'ask_res' || m.t === 'scr_res') { const c = istekler.get(m.rid); if (c) { istekler.delete(m.rid); c(m); } }
     else if (m.t === 'mp_res') { const c = mpBekleyen; mpBekleyen = null; if (m.ok && m.mp && ctx.s) { ctx.s.mp = m.mp; yay('state', ctx.s); } if (c) c(m); }
     baslikCiz();
   };

@@ -25,7 +25,7 @@ OPTIONAL = {
 CENTRAL = {
     'cameras', 'worksafety', 'mikro', 'factory', 'konum', 'sms',
 }
-PACKAGE = {'drone'}   # Dron paketi
+PACKAGE = {'drone', 'gcs'}   # Dron paketi
 
 # Her zaman açık (modül yönetiminde görünmez / kapatılamaz)
 ALWAYS = {'master', 'uyelik'}

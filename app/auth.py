@@ -66,6 +66,7 @@ MODULE_ROLES = {
                    FIELD_STAFF, PILOT, MRP_LEAD],                                                       # M5 Stok
     'field':      [ADMIN, FIELD_LEAD, FIELD_STAFF, DRIVER, PILOT],                            # M6 Saha
     'drone':      [ADMIN, FIELD_LEAD, PILOT],                                                 # Dron Yönetimi (envanter, rotalar, köprüler)
+    'gcs':        [ADMIN, FIELD_LEAD, PILOT],                                                 # Yer Kontrol (tek dron: dronlar + kameralar; app/gcs.py)
     'printers':   [ADMIN, PRODUCTION_MANAGER, PRODUCTION_LEAD, PRINTER_MAINTAINER],           # M7 Yazıcı
     'products':   [ADMIN],                                                                    # M8 Ürün
     'tools':      [r for r in ROLES if r not in (SECURITY, CAMERA, INTERN, CLEANER)],         # M9 Araçlar
@@ -429,7 +430,7 @@ def current_user(request: Request, conn=db.DB):
         user['modules'] = [m for m in user['modules'] if m.split('.')[0] not in _esnaf]
     # Dron Yönetimi yalnız dron paketinde (diğer paketlerde görünmez); bkz. drone_visible
     if not drone_visible(conn):
-        user['modules'] = [m for m in user['modules'] if m.split('.')[0] != 'drone']
+        user['modules'] = [m for m in user['modules'] if m.split('.')[0] not in ('drone', 'gcs')]
     user['write_modules'] = [m for m in user.get('write_modules', []) if m in user['modules']]
     return user
 

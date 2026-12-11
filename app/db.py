@@ -2982,6 +2982,8 @@ def init():
         conn.executescript(SCHEMA)
         _rebuild_field_flights(conn)
         _migrate(conn)
+        from . import gcs
+        gcs.init(conn)   # Yer Kontrol tabloları + drone_bridges.scope
         conn.commit()
         _company_people_free(conn)
         from . import printer_identity   # yazıcı kimliği MAC: ip UNIQUE kalkar, MAC normalize + UNIQUE dizin (idempotent)

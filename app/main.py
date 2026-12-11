@@ -73,10 +73,13 @@ async def lifespan(app):
     asyncio.get_running_loop().create_task(live_router.start_reaper())   # yarım kalan canlı yayınlar (yayıncı dönmezse kapanır)
     from . import drone_hub
     drone_hub.start()   # Dron Yönetimi: önceki süreçten açık kalan köprü oturumları KESILDI; bakım döngüsü
+    from . import gcs
+    gcs.start()   # Yer Kontrol: iz / uçuş zamanı / kamera bağlantı geçmişi izleyicisi
     from . import live_rtmp
     await live_rtmp.baslat()   # Canlı Yayın: LIVE_RTMP_PORT tanımlıysa RTMP alımı (DJI kumanda vb. → HLS → /yayin/<token>)
     yield
     await live_rtmp.durdur()
+    await gcs.stop()
     from . import flightsim, flightsim_match
     await flightsim_match.MANAGER.kapat_hepsi()   # §33 çok oyunculu karşılaşmalar (bitmemişler IPTAL; oyuncu oturumları kapanır)
     await flightsim.MANAGER.kapat_hepsi()   # Uçuş Simülatörü: açık oturumlar (SITL süreçleri, UDP portları) kapanır
@@ -236,6 +239,9 @@ app.include_router(live_share.router)
 app.include_router(live_share.ws_router)
 from . import live_rtmp  # noqa: E402 — Canlı Yayın (RTMP alımı → herkese açık izleme linki; /yayin/<token>)
 app.include_router(live_rtmp.router)
+from . import gcs  # noqa: E402 — Yer Kontrol (tek dron yer istasyonu; köprü programı + 5 ekran)
+app.include_router(gcs.router)
+app.include_router(gcs.ws_router)
 
 _OPS_REF_RE = re.compile(r'((?:src|href)=")((?:js|css)/[A-Za-z0-9_./-]+\.(?:js|css))(")')
 

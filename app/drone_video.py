@@ -449,7 +449,7 @@ async def ws_video_bridge(ws: WebSocket):
 def can_view(user):
     """Kamera görüntüsü: Dron Kameraları okuma, Canlı Uçuş ya da Dron Envanteri (dron paneli) yetkisi."""
     mods = user.get('modules') or []
-    return any(k in mods for k in ('drone.cameras', 'field.live', 'drone.drones'))
+    return any(k in mods for k in ('drone.cameras', 'field.live', 'drone.drones', 'gcs.cameras'))
 
 
 def can_edit(user):

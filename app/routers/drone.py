@@ -424,7 +424,7 @@ def _bridges(conn, where='1=1', args=()):
                    (SELECT COUNT(*) FROM field_flights f JOIN field_tasks t ON t.id = f.task_id
                     WHERE f.bridge_id = b.id AND t.status IN ('BASLANGIC', 'GOREVDE')) AS flight_count,
                    (SELECT COUNT(*) FROM drone_bridge_sessions s WHERE s.bridge_id = b.id) AS session_count
-            FROM drone_bridges b LEFT JOIN users u ON u.id = b.owner_id WHERE {where} ORDER BY b.active DESC, b.name COLLATE NOCASE''', args))
+            FROM drone_bridges b LEFT JOIN users u ON u.id = b.owner_id WHERE b.scope IS NULL AND ({where}) ORDER BY b.active DESC, b.name COLLATE NOCASE''', args))
     online = drone_hub.online_bridges()
     for r in rows:
         r['has_key'] = bool(r['has_key'])
@@ -644,7 +644,7 @@ def _cameras(conn, where='1=1', args=()):
                    c.rtp_port, c.codec, c.payload_type, c.sdp, c.fps, c.width, c.height, c.bitrate_kbps, c.active, c.note, c.created_at, c.updated_at,
                    d.code AS drone_code, d.name AS drone_name, b.name AS bridge_name, b.caps AS bridge_caps, {drone_video.EFF_BRIDGE} AS eff_bridge_id
             FROM drone_cameras c LEFT JOIN drone_drones d ON d.id = c.drone_id LEFT JOIN drone_bridges b ON b.id = c.bridge_id
-            WHERE {where} ORDER BY c.active DESC, c.name COLLATE NOCASE''', args))
+            WHERE (b.scope IS NULL) AND ({where}) ORDER BY c.active DESC, c.name COLLATE NOCASE''', args))
     for r in rows:
         r['has_password'] = bool(r['has_password'])
         r['active'] = bool(r['active'])

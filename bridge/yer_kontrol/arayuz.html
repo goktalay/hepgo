@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hepgo Yer Kontrol Köprüsü</title>
+<link rel="icon" href="/logo.ico">
+<style>
+:root{--bg:#0b0f17;--bg-2:#0f1520;--surface:#141b28;--surface-2:#1a2334;--surface-3:#212c40;--border:#243047;--border-strong:#31405c;--text:#e6edf6;--text-2:#a5b2c6;--text-3:#6f7d93;
+  --accent:#22d3ee;--accent-2:#6366f1;--accent-grad:linear-gradient(135deg,#22d3ee 0%,#6366f1 100%);--ok:#34d399;--warn:#fbbf24;--err:#f87171;--radius:12px;
+  --font:'Segoe UI Variable Text','Segoe UI',system-ui,-apple-system,sans-serif;--mono:'Cascadia Code',Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14px;-webkit-font-smoothing:antialiased;user-select:none;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+input,select{font:inherit;color:var(--text);background:var(--bg-2);border:1px solid var(--border-strong);border-radius:8px;padding:9px 11px;width:100%;outline:none}
+input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(34,211,238,.15)}
+label.alan{display:block;margin-bottom:12px}label.alan>span{display:block;font-size:12px;color:var(--text-2);margin-bottom:5px}
+label.alan small{display:block;color:var(--text-3);margin-top:4px;font-size:12px}
+.btn{border:1px solid var(--border-strong);background:var(--surface-2);border-radius:9px;padding:8px 15px;font-weight:600;transition:.12s}
+.btn:hover{border-color:var(--accent);color:var(--accent)}.btn:disabled{opacity:.5;cursor:default}
+.btn.ana{background:var(--accent-grad);border-color:transparent;color:#06121c}.btn.ana:hover{filter:brightness(1.1);color:#06121c}
+.btn.tehlike:hover{border-color:var(--err);color:var(--err)}
+/* giriş */
+#giris{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(900px 600px at 50% 0%,#152238 0%,var(--bg) 65%)}
+.giris-kutu{width:380px;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:30px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.giris-kutu h1{margin:0 0 4px;font-size:21px}.giris-kutu p{margin:0 0 22px;color:var(--text-2)}
+.marka{display:flex;align-items:center;gap:12px;margin-bottom:20px}.marka i{width:44px;height:44px;border-radius:12px;background:var(--accent-grad);display:grid;place-items:center}
+.marka svg{width:26px;height:26px;stroke:#06121c;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.hata{color:var(--err);min-height:20px;font-size:13px;margin:4px 0 10px}
+/* ana */
+#ana{display:grid;grid-template-columns:220px 1fr;grid-template-rows:56px 1fr;height:100%}
+.ust{grid-column:1/3;display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--border);background:rgba(11,15,23,.7)}
+.ust b{font-size:15px}.ust .bos{flex:1}.ust .kim{color:var(--text-2);font-size:13px}
+.ust .marka{margin:0}.ust .marka i{width:32px;height:32px;border-radius:9px}.ust .marka svg{width:19px;height:19px}
+.yan{background:var(--bg-2);border-right:1px solid var(--border);padding:14px 10px;display:flex;flex-direction:column;gap:4px}
+.yan button{display:flex;align-items:center;gap:11px;border:0;background:none;border-radius:10px;padding:11px 13px;color:var(--text-2);font-weight:600;text-align:left}
+.yan button:hover{background:var(--surface);color:var(--text)}
+.yan button.secili{background:var(--surface-2);color:var(--text);box-shadow:inset 3px 0 0 var(--accent)}
+.yan button svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.yan button em{margin-left:auto;font-style:normal;font-size:12px;background:var(--surface-3);border-radius:99px;padding:1px 8px;color:var(--text-2)}
+.yan .alt{margin-top:auto;font-size:12px;color:var(--text-3);padding:8px 12px;line-height:1.6}
+.govde{overflow:auto;padding:22px 24px}
+.govde h2{margin:0 0 4px;font-size:20px}.govde .acik{color:var(--text-2);margin:0 0 18px}
+.uyari{background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.35);color:var(--warn);border-radius:10px;padding:9px 13px;margin-bottom:14px}
+.izgara{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:16px}
+.kart{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px;min-height:232px;transition:border-color .15s}
+.kart:hover{border-color:var(--border-strong)}
+.kart::before{content:"";position:absolute;left:0;top:16px;bottom:16px;width:3px;border-radius:3px;background:var(--renk,var(--accent))}
+.kart.ekle{align-items:center;justify-content:center;border-style:dashed;color:var(--text-2);cursor:pointer;gap:12px}
+.kart.ekle::before{display:none}.kart.ekle:hover{border-color:var(--accent);color:var(--accent)}
+.kart.ekle i{width:64px;height:64px;border-radius:18px;border:2px dashed currentColor;display:grid;place-items:center;font-style:normal;font-size:34px;font-weight:300}
+.kart.ekle b{font-size:16px}
+.kbas{display:flex;align-items:center;gap:12px}
+.kikon{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--renk,#22d3ee) 18%,transparent);color:var(--renk,#22d3ee);flex:0 0 auto}
+.kikon svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.kad{min-width:0;flex:1}.kad b{display:block;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kad span{display:block;color:var(--text-3);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.oynat{width:44px;height:44px;border-radius:50%;border:0;background:var(--accent-grad);color:#06121c;display:grid;place-items:center;flex:0 0 auto;font-size:17px}
+.oynat.dur{background:var(--surface-3);color:var(--err);border:1px solid var(--border-strong)}.oynat:hover{filter:brightness(1.15)}
+.rozetler{display:flex;gap:6px;flex-wrap:wrap}
+.rozet{font-size:11.5px;font-weight:700;letter-spacing:.04em;border-radius:99px;padding:3px 10px;border:1px solid var(--border-strong);color:var(--text-2);white-space:nowrap}
+.rozet.ok{color:var(--ok);border-color:rgba(52,211,153,.4);background:rgba(52,211,153,.1)}
+.rozet.uy{color:var(--warn);border-color:rgba(251,191,36,.4);background:rgba(251,191,36,.08)}
+.rozet.kt{color:var(--err);border-color:rgba(248,113,113,.4);background:rgba(248,113,113,.08)}
+canvas.grafik{width:100%;height:64px;display:block;border-radius:8px;background:var(--bg-2);border:1px solid var(--border)}
+.bilgi{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.bilgi div{min-width:0}.bilgi small{display:block;color:var(--text-3);font-size:11px}.bilgi b{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kayrinti{font-size:12px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:16px}
+.kalt{display:flex;gap:6px;margin-top:auto}
+.kalt .btn{padding:5px 11px;font-size:12.5px}.kalt .bos{flex:1}
+/* pencere / sihirbaz */
+.perde{position:fixed;inset:0;background:rgba(3,6,12,.72);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;z-index:20;padding:20px}
+.sih{width:min(640px,100%);max-height:92vh;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--border-strong);border-radius:16px;box-shadow:0 24px 70px rgba(0,0,0,.6)}
+.sih header{padding:18px 22px 12px}.sih header b{font-size:17px}
+.adimlar{display:flex;gap:6px;margin-top:12px}.adimlar i{flex:1;height:4px;border-radius:4px;background:var(--surface-3)}.adimlar i.t{background:var(--accent-grad)}
+.sih main{padding:8px 22px 6px;overflow:auto;flex:1}.sih main h3{margin:6px 0 4px;font-size:15px}.sih main>p{color:var(--text-2);margin:0 0 14px}
+.sih footer{display:flex;gap:8px;padding:14px 22px;border-top:1px solid var(--border)}.sih footer .bos{flex:1}
+.secenek{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+.secenek button{border:1px solid var(--border-strong);background:var(--bg-2);border-radius:12px;padding:16px 10px;display:flex;flex-direction:column;align-items:center;gap:8px;font-weight:600}
+.secenek button small{font-weight:400;color:var(--text-3);font-size:11.5px;text-align:center}
+.secenek button svg{width:34px;height:34px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.secenek button:hover{border-color:var(--accent)}.secenek button.secili{border-color:var(--accent);background:rgba(34,211,238,.1);color:var(--accent)}
+.iki{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ozet{background:var(--bg-2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:14px;display:grid;grid-template-columns:auto 1fr;gap:6px 16px}
+.ozet span{color:var(--text-3)}.ozet b{font-weight:600;word-break:break-all}
+.renkler{display:flex;gap:8px;flex-wrap:wrap}.renkler button{width:30px;height:30px;border-radius:50%;border:2px solid transparent;padding:0}
+.renkler button.secili{border-color:#fff;box-shadow:0 0 0 2px var(--bg),0 0 0 4px currentColor}
+#bildirim{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--surface-3);border:1px solid var(--border-strong);border-radius:10px;padding:10px 18px;z-index:40;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+#bildirim.kt{border-color:var(--err);color:#fecaca}
+</style>
+</head>
+<body>
+<div id="giris" hidden>
+  <form class="giris-kutu" id="giris-form" autocomplete="on">
+    <div class="marka"><i><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><circle cx="12" cy="10" r="2.2"/></svg></i><div><h1>Yer Kontrol Köprüsü</h1><span style="color:var(--text-3)" id="g-surum"></span></div></div>
+    <p>Hepgo kullanıcı adınız ve şifrenizle giriş yapın.</p>
+    <label class="alan"><span>Sunucu</span><input id="g-sunucu" spellcheck="false"></label>
+    <label class="alan"><span>Kullanıcı adı</span><input id="g-kullanici" autocomplete="username" spellcheck="false"></label>
+    <label class="alan"><span>Şifre</span><input id="g-sifre" type="password" autocomplete="current-password"></label>
+    <div class="hata" id="g-hata"></div>
+    <button class="btn ana" id="g-dugme" style="width:100%;padding:11px">Giriş yap</button>
+  </form>
+</div>
+<div id="ana" hidden>
+  <div class="ust">
+    <div class="marka"><i><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><circle cx="12" cy="10" r="2.2"/></svg></i><b>Yer Kontrol Köprüsü</b></div>
+    <span class="bos"></span><span class="kim" id="u-kim"></span>
+    <button class="btn" id="u-tepsi" title="Pencereyi gizle; köprüler çalışmayı sürdürür">Tepsiye çek</button>
+    <button class="btn" id="u-cikis-oturum">Oturumu kapat</button>
+    <button class="btn tehlike" id="u-kapat" title="Köprüleri durdurup programı kapatır">Çıkış</button>
+  </div>
+  <nav class="yan">
+    <button data-b="dron" class="secili"><svg viewBox="0 0 24 24"><rect x="9.5" y="9.5" width="5" height="5" rx="1.2"/><path d="M9.5 9.5 6.6 6.6M14.5 9.5l2.9-2.9M9.5 14.5l-2.9 2.9M14.5 14.5l2.9 2.9"/><circle cx="5" cy="5" r="2.4"/><circle cx="19" cy="5" r="2.4"/><circle cx="5" cy="19" r="2.4"/><circle cx="19" cy="19" r="2.4"/></svg>Dronlar<em id="s-dron">0</em></button>
+    <button data-b="kamera"><svg viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="13" height="11" rx="2"/><path d="m15.5 10.5 6-3v9l-6-3z"/></svg>Kameralar<em id="s-kamera">0</em></button>
+    <div class="alt" id="y-alt"></div>
+  </nav>
+  <section class="govde"><h2 id="b-baslik"></h2><p class="acik" id="b-acik"></p><div class="uyari" id="b-uyari" hidden></div><div class="izgara" id="izgara"></div></section>
+</div>
+<div id="bildirim" hidden></div>
+<script>
+'use strict';
+const T = new URLSearchParams(location.search).get('t') || '';
+const $ = id => document.getElementById(id);
+const RENKLER = ['#22d3ee', '#6366f1', '#34d399', '#fbbf24', '#f87171', '#f472b6', '#fb923c', '#a3e635', '#e2e8f0'];
+const IKON = {
+  plane: '<svg viewBox="0 0 24 24"><path d="M12 3c.9 0 1.5 1 1.5 2.4V9l7 4v2l-7-2v4.2l2 1.6V20l-3.5-1L8.5 20v-1.2l2-1.6V13l-7 2v-2l7-4V5.4C10.5 4 11.100 3 12 3z"/></svg>',
+  copter: '<svg viewBox="0 0 24 24"><rect x="9.5" y="9.5" width="5" height="5" rx="1.2"/><path d="M9.5 9.5 6.6 6.6M14.5 9.5l2.9-2.9M9.5 14.5l-2.9 2.9M14.5 14.5l2.9 2.9"/><circle cx="5" cy="5" r="2.4"/><circle cx="19" cy="5" r="2.4"/><circle cx="5" cy="19" r="2.4"/><circle cx="19" cy="19" r="2.4"/></svg>',
+  kamera: '<svg viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="13" height="11" rx="2"/><path d="m15.5 10.5 6-3v9l-6-3z"/></svg>',
+  mavlink: '<svg viewBox="0 0 24 24"><path d="M4 17 9 7l3 6 3-6 5 10"/></svg>',
+  udp: '<svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0"/><circle cx="12" cy="16" r="1.6"/></svg>',
+  tcp: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01M12 10v4"/></svg>',
+  udpci: '<svg viewBox="0 0 24 24"><path d="M4 12h13M13 7l5 5-5 5"/><path d="M20 5v14"/></svg>',
+  serial: '<svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="8" rx="3"/><path d="M8 12h.01M12 12h.01M16 12h.01M9 8V5M15 8V5"/></svg>',
+  rtsp: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M6 6a8.5 8.5 0 0 0 0 12M18 6a8.5 8.5 0 0 1 0 12"/></svg>',
+  rtp: '<svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>',
+  mjpeg: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.3"/></svg>',
+  usb: '<svg viewBox="0 0 24 24"><path d="M12 21V6M12 6l-3 3M12 6l3 3M7 12v3l5 3M17 10v3l-5 3"/><circle cx="12" cy="4" r="1.3"/></svg>',
+};
+let D = null, bolum = 'dron', pencereAcik = false, bildirimZ = 0;
+
+async function api(yol, govde) {
+  const y = await fetch('/api/' + yol, { method: govde === undefined ? 'GET' : 'POST', headers: { 'X-YK': T, 'Content-Type': 'application/json' }, body: govde === undefined ? undefined : JSON.stringify(govde) });
+  let v = null; try { v = await y.json(); } catch { /* boş */ }
+  if (!y.ok) throw new Error((v && v.hata) || 'Hata (' + y.status + ')');
+  return v;
+}
+function bildir(m, kotu) { const b = $('bildirim'); b.textContent = m; b.className = kotu ? 'kt' : ''; b.hidden = false; clearTimeout(bildirimZ); bildirimZ = setTimeout(() => { b.hidden = true; }, kotu ? 6000 : 2800); }
+const el = (e, s, m) => { const x = document.createElement(e); if (s) x.className = s; if (m !== undefined) x.textContent = m; return x; };
+const iki = n => String(n).padStart(2, '0');
+const sure = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + ':' + iki(m) : iki(m)) + ':' + iki(s % 60); };
+const saat = e => { if (!e) return '—'; const d = new Date(e * 1000); return iki(d.getHours()) + ':' + iki(d.getMinutes()) + ':' + iki(d.getSeconds()); };
+
+// ---------------- giriş ----------------
+$('giris-form').addEventListener('submit', async e => {
+  e.preventDefault(); $('g-hata').textContent = ''; $('g-dugme').disabled = true; $('g-dugme').textContent = 'Giriş yapılıyor…';
+  try { await api('giris', { sunucu: $('g-sunucu').value.trim(), kullanici: $('g-kullanici').value.trim(), sifre: $('g-sifre').value }); $('g-sifre').value = ''; await yenile(); }
+  catch (err) { $('g-hata').textContent = err.message; }
+  $('g-dugme').disabled = false; $('g-dugme').textContent = 'Giriş yap';
+});
+$('u-cikis-oturum').onclick = async () => { if (D && D.calisan && !confirm('Çalışan köprüler durdurulacak. Oturum kapatılsın mı?')) return; await api('cikis', {}).catch(() => {}); yenile(); };
+$('u-tepsi').onclick = () => api('pencere', { islem: 'gizle' }).catch(() => {});
+$('u-kapat').onclick = () => { if (D && D.calisan && !confirm('Çalışan köprüler durdurulacak ve program kapanacak. Emin misiniz?')) return; api('pencere', { islem: 'cik' }).catch(() => {}); };
+for (const b of document.querySelectorAll('.yan button')) b.onclick = () => { bolum = b.dataset.b; for (const x of document.querySelectorAll('.yan button')) x.classList.toggle('secili', x === b); ciz(true); };
+
+// ---------------- kartlar ----------------
+const kartlar = {};   // 'dron:3' → {kok, ...}
+function durumRozetleri(k, tur) {
+  const i = k.is, r = [];
+  if (!i || !i.calisiyor) { r.push([i && i.hata ? 'kt' : '', i && i.hata ? 'Durdu' : 'Kapalı']); if (k.online) r.push(['uy', 'Başka köprüden çevrimiçi']); return r; }
+  r.push({ connected: ['ok', 'Hepgo: bağlı'], connecting: ['uy', 'Hepgo: bağlanıyor'], baglaniyor: ['uy', 'Hepgo: bağlanıyor'], retry: ['kt', 'Hepgo: yeniden deniyor'], fatal: ['kt', 'Hepgo: reddedildi'], stopped: ['', 'Durdu'] }[i.sunucu] || ['uy', 'Hepgo: ' + i.sunucu]);
+  if (tur === 'dron') r.push(i.seviye === 2 || (i.hat === 'open' && i.paket > 0 && i.seri.length && i.seri[i.seri.length - 1][0] > 0) ? ['ok', 'Dron: veri geliyor'] : i.hat === 'open' ? ['uy', 'Dron: hat açık, veri yok'] : ['kt', 'Dron: bağlanıyor…']);
+  else r.push({ canli: ['ok', 'Kamera: canlı'], basliyor: ['uy', 'Kamera: açılıyor'], bekliyor: ['uy', 'Kamera: bekliyor'], kare_yok: ['kt', 'Kamera: görüntü yok'], hata: ['kt', 'Kamera: hata'], h265: ['uy', 'Kamera: H.265'] }[i.kamera] || ['uy', 'Kamera: ' + (i.kamera || '…')]);
+  return r;
+}
+function grafik(cv, seri, renk) {
+  const o = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
+  if (cv.width !== Math.round(w * o)) { cv.width = Math.round(w * o); cv.height = Math.round(h * o); }
+  const c = cv.getContext('2d'); c.setTransform(o, 0, 0, o, 0, 0); c.clearRect(0, 0, w, h);
+  c.strokeStyle = 'rgba(255,255,255,.06)'; c.lineWidth = 1; for (let y = 16; y < h; y += 16) { c.beginPath(); c.moveTo(0, y + .5); c.lineTo(w, y + .5); c.stroke(); }
+  if (!seri || !seri.length) { c.fillStyle = '#6f7d93'; c.font = '12px Segoe UI, sans-serif'; c.fillText('Bağlantı kapalı', 10, h / 2 + 4); return; }
+  const N = 180, ust = Math.max(5, ...seri.map(s => s[0])) * 1.15, dx = w / (N - 1), x0 = (N - seri.length) * dx, yy = v => h - 4 - (v / ust) * (h - 10);
+  // kopuk aralıklar kırmızı zemin
+  seri.forEach((s, i) => { if (s[1] < 2) { c.fillStyle = s[1] === 0 ? 'rgba(248,113,113,.16)' : 'rgba(251,191,36,.12)'; c.fillRect(x0 + i * dx - dx / 2, 0, dx + .6, h); } });
+  c.beginPath(); seri.forEach((s, i) => { const x = x0 + i * dx, y = yy(s[0]); if (i) c.lineTo(x, y); else c.moveTo(x, y); });
+  c.strokeStyle = renk; c.lineWidth = 2; c.lineJoin = 'round'; c.stroke();
+  c.lineTo(x0 + (seri.length - 1) * dx, h); c.lineTo(x0, h); c.closePath(); const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, renk + '55'); g.addColorStop(1, renk + '00'); c.fillStyle = g; c.fill();
+  c.fillStyle = '#a5b2c6'; c.font = '11px Segoe UI, sans-serif'; c.textAlign = 'right'; c.fillText(seri[seri.length - 1][0] + ' paket/sn', w - 8, 14); c.textAlign = 'left';
+}
+function kartKur(tur, k) {
+  const kok = el('div', 'kart'), bas = el('div', 'kbas'), ikon = el('div', 'kikon'), ad = el('div', 'kad'), adB = el('b'), adS = el('span'), oynat = el('button', 'oynat');
+  ad.append(adB, adS); bas.append(ikon, ad, oynat);
+  const roz = el('div', 'rozetler'), cv = el('canvas', 'grafik'), bilgi = el('div', 'bilgi'), ayr = el('div', 'kayrinti'), alt = el('div', 'kalt');
+  const b = {}; for (const [a, e] of [['basladi', 'Başlama'], ['bagli', 'Bağlı süre'], ['kopma', 'Kopma'], ['paket', tur === 'dron' ? 'Paket' : 'Parça']]) { const d = el('div'); d.append(el('small', '', e), b[a] = el('b', '', '—')); bilgi.appendChild(d); }
+  const yen = el('button', 'btn', '⟳ Yenile'), duz = el('button', 'btn', 'Düzenle'), sil = el('button', 'btn tehlike', 'Sil'); yen.title = 'Bağlantıyı kapatıp yeniden kurar';
+  alt.append(yen, el('span', 'bos'), duz, sil);
+  kok.append(bas, roz, cv, bilgi, ayr, alt);
+  const q = { kok, ikon, adB, adS, oynat, roz, cv, b, ayr, yen, duz, sil, k };
+  const islem = async (ne, mesaj) => { try { await api(tur + '/' + q.k.id + '/' + ne, {}); if (mesaj) bildir(mesaj); } catch (e) { bildir(e.message, true); } yenile(); };
+  oynat.onclick = () => (q.k.is && q.k.is.calisiyor ? islem('durdur', 'Köprü durduruldu') : islem('baslat', 'Köprü başlatıldı'));
+  yen.onclick = () => islem('yenile', 'Bağlantı yenilendi');
+  duz.onclick = () => sihirbaz(tur, q.k);
+  sil.onclick = () => { if (confirm(q.k.name + ' silinsin mi? Hepgo’daki kayıt ve bağlantı geçmişi de silinir.')) islem('sil', 'Silindi'); };
+  return q;
+}
+function kartGuncelle(tur, q, k) {
+  q.k = k; const i = k.is, calisiyor = !!(i && i.calisiyor);
+  q.kok.style.setProperty('--renk', k.color || '#22d3ee');
+  const ik = tur === 'dron' ? IKON[k.vehicle] || IKON.copter : IKON.kamera; if (q.ikon.dataset.i !== ik) { q.ikon.innerHTML = ik; q.ikon.dataset.i = ik; }
+  q.adB.textContent = k.name;
+  q.adS.textContent = tur === 'dron' ? [k.vehicle_text, k.software_text, k.link_text].filter(Boolean).join(' · ') : [k.kind_text, k.resolution && k.resolution !== 'kaynak' ? k.resolution : null, k.url || (k.rtp_port ? 'port ' + k.rtp_port : '')].filter(Boolean).join(' · ');
+  q.oynat.textContent = calisiyor ? '■' : '▶'; q.oynat.className = 'oynat' + (calisiyor ? ' dur' : ''); q.oynat.title = calisiyor ? 'Köprüyü durdur' : 'Bağlan';
+  q.roz.textContent = ''; for (const [s, m] of durumRozetleri(k, tur)) q.roz.appendChild(el('span', 'rozet' + (s ? ' ' + s : ''), m));
+  q.b.basladi.textContent = calisiyor ? saat(i.basladi) : '—'; q.b.bagli.textContent = i ? sure(i.bagli_s) : sure(0);
+  q.b.kopma.textContent = i ? String(i.kopma) : '0'; q.b.paket.textContent = i ? Number(i.paket || 0).toLocaleString('tr-TR') : '—';
+  q.ayr.textContent = i ? (i.hata || (tur === 'dron' ? (i.hat !== 'open' ? i.hat_ayrinti : i.sunucu_ayrinti) : (i.kamera_ayrinti || i.sunucu_ayrinti)) || '') : (k.sessions ? 'Toplam ' + k.sessions + ' bağlantı · ' + (k.drops || 0) + ' kopma' : 'Henüz bağlanmadı');
+  q.ayr.title = q.ayr.textContent; q.yen.disabled = !calisiyor; q.duz.disabled = q.sil.disabled = !k.can_edit;
+  grafik(q.cv, calisiyor ? i.seri : null, k.color || '#22d3ee');
+}
+function ciz(bastan) {
+  if (!D) return;
+  $('giris').hidden = D.giris; $('ana').hidden = !D.giris;
+  if (!D.giris) { if (!$('g-sunucu').value) $('g-sunucu').value = D.ayar.sunucu || ''; if (!$('g-kullanici').value) $('g-kullanici').value = D.ayar.kullanici || ''; $('g-surum').textContent = 'sürüm ' + D.surum; if (D.liste_hata && D.calisan) $('g-hata').textContent = 'Oturum süresi doldu; köprüler çalışmayı sürdürüyor. Yönetmek için yeniden giriş yapın.'; return; }
+  $('u-kim').textContent = (D.kullanici || '') + ' · ' + (D.sunucu || ''); $('u-tepsi').textContent = D.tepsi ? 'Tepsiye çek' : 'Simge durumuna küçült';
+  $('s-dron').textContent = D.dronlar.length; $('s-kamera').textContent = D.kameralar.length;
+  $('y-alt').textContent = 'Sürüm ' + D.surum + (D.calisan ? ' · ' + D.calisan + ' köprü çalışıyor' : '');
+  const dron = bolum === 'dron', liste = dron ? D.dronlar : D.kameralar, m = D.meta || {};
+  $('b-baslik').textContent = dron ? 'Dronlar' : 'Kameralar';
+  $('b-acik').textContent = dron ? 'Dronu ekleyin, ▶ ile bağlayın; kayıt Hepgo › Yer Kontrol modülünde kendiliğinden çevrimiçi görünür.' : 'Kamerayı ekleyin, ▶ ile bağlayın; görüntü Hepgo › Yer Kontrol › Kameralar ekranında izlenir.';
+  const yetki = dron ? m.drones : m.cameras, yazma = m.write && (dron ? m.write.drones : m.write.cameras);
+  $('b-uyari').hidden = !(D.liste_hata || !yetki); $('b-uyari').textContent = !yetki ? 'Bu bölüm için yetkiniz yok.' : (D.liste_hata || '');
+  const iz = $('izgara');
+  if (bastan) { iz.textContent = ''; for (const a of Object.keys(kartlar)) delete kartlar[a]; }
+  const gorulen = new Set();
+  let ekle = iz.querySelector('.kart.ekle');
+  if (!ekle && yazma) { ekle = el('div', 'kart ekle'); ekle.append(el('i', '', '+'), el('b', '', dron ? 'Dron Ekle' : 'Yeni Kamera')); ekle.onclick = () => sihirbaz(bolum, null); iz.appendChild(ekle); }
+  for (const k of liste) {
+    const a = bolum + ':' + k.id; gorulen.add(a);
+    if (!kartlar[a]) { kartlar[a] = kartKur(bolum, k); iz.insertBefore(kartlar[a].kok, ekle || null); }
+    kartGuncelle(bolum, kartlar[a], k);
+  }
+  for (const a of Object.keys(kartlar)) if (!gorulen.has(a)) { kartlar[a].kok.remove(); delete kartlar[a]; }
+}
+async function yenile() { try { D = await api('durum'); ciz(false); } catch (e) { /* program kapanıyor olabilir */ } }
+setInterval(() => { if (!document.hidden) yenile(); }, 1000);
+yenile();
+
+// ---------------- sihirbaz ----------------
+function sihirbaz(tur, kayit) {
+  if (pencereAcik) return; pencereAcik = true;
+  const m = D.meta || {}, dron = tur === 'dron', perde = el('div', 'perde'), kutu = el('div', 'sih'), bas = el('header'), govde = el('main'), alt = el('footer');
+  const adimlar = el('div', 'adimlar'); bas.append(el('b', '', kayit ? kayit.name + ' · düzenle' : dron ? 'Dron Ekle' : 'Yeni Kamera'), adimlar);
+  const geri = el('button', 'btn', 'Geri'), ileri = el('button', 'btn ana', 'İleri'), vazgec = el('button', 'btn', 'Vazgeç'); alt.append(vazgec, el('span', 'bos'), geri, ileri);
+  kutu.append(bas, govde, alt); perde.appendChild(kutu); document.body.appendChild(perde);
+  const kapat = () => { perde.remove(); pencereAcik = false; }; vazgec.onclick = kapat;
+  const L = (kayit && kayit.link) || {};
+  const V = dron ? { vehicle: kayit ? kayit.vehicle : '', software: kayit ? kayit.software : '', tip: L.type || '', host: L.host && L.host !== '0.0.0.0' ? L.host : '', port: L.port || '', serial: L.serial || '', baud: L.baud || 57600, name: kayit ? kayit.name : '', color: kayit ? kayit.color : RENKLER[D.dronlar.length % RENKLER.length] }
+    : { kind: kayit ? kayit.kind : '', url: kayit ? kayit.url || '' : '', rtp_port: kayit ? kayit.rtp_port || 5600 : 5600, codec: kayit ? kayit.codec : 'h264', transport: kayit ? kayit.transport : 'tcp', username: kayit ? kayit.username || '' : '', password: '', resolution: kayit ? kayit.resolution : 'kaynak', fps: kayit ? kayit.fps || 0 : 0, bitrate_kbps: kayit ? kayit.bitrate_kbps || '' : '', name: kayit ? kayit.name : '', color: kayit ? kayit.color : RENKLER[(D.kameralar.length + 3) % RENKLER.length] };
+  let adim = 0, aygit = { portlar: [], usb: [] };
+  api('aygitlar').then(a => { aygit = a; if ((dron && adim === 2) || (!dron && adim === 1)) goster(); }).catch(() => {});
+  const N = 4;
+  const secenek = (liste, alan, sonra) => { const d = el('div', 'secenek'); for (const [deger, ad, acik, ik] of liste) { const b = el('button', V[alan] === deger ? 'secili' : ''); b.type = 'button'; b.innerHTML = IKON[ik || deger] || ''; b.append(el('b', '', ad)); if (acik) b.append(el('small', '', acik)); b.onclick = () => { V[alan] = deger; if (sonra) sonra(); goster(); }; d.appendChild(b); } return d; };
+  const alan = (etiket, girdi, not) => { const l = el('label', 'alan'); l.append(el('span', '', etiket), girdi); if (not) l.append(el('small', '', not)); return l; };
+  const girdi = (a, oz) => { const i = el('input'); Object.assign(i, oz || {}); i.value = V[a] === null || V[a] === undefined ? '' : V[a]; i.oninput = () => { V[a] = i.type === 'number' ? (i.value === '' ? '' : Number(i.value)) : i.value; dogrula(); }; return i; };
+  const secim = (a, liste, sayi) => { const s = el('select'); for (const [d, ad] of liste) { const o = el('option', '', ad); o.value = d; s.appendChild(o); } s.value = String(V[a]); if (s.value !== String(V[a]) && liste.length) { s.value = liste[0][0]; V[a] = sayi ? Number(liste[0][0]) : liste[0][0]; } s.onchange = () => { V[a] = sayi ? Number(s.value) : s.value; dogrula(); }; return s; };
+  const baglantiMetni = () => (dron ? (V.tip === 'serial' ? 'Serial · ' + V.serial + ' · ' + V.baud + ' baud' : V.tip === 'udp' ? 'UDP · ' + (V.port || 14550) + ' portunu dinle' : V.tip === 'udpci' ? 'UDPCI · ' + V.host + ':' + (V.port || 14550) + ' adresine bağlan' : 'TCP · ' + V.host + ':' + (V.port || 5760))
+    : (V.kind === 'rtp' ? 'RTP · UDP port ' + V.rtp_port + ' · ' + String(V.codec).toUpperCase() : V.kind === 'usb' ? 'USB · ' + V.url : String(V.kind).toUpperCase() + ' · ' + V.url));
+  function gecerli() {
+    if (dron) {
+      if (adim === 0) return !!V.vehicle; if (adim === 1) return !!V.software;
+      if (adim === 2) { if (!V.tip) return false; if (V.tip === 'serial') return !!String(V.serial).trim() && V.baud > 0; const p = Number(V.port || (V.tip === 'tcp' ? 5760 : 14550)); if (!(p > 0 && p < 65536)) return false; return V.tip === 'udp' || !!String(V.host).trim(); }
+      return !!String(V.name).trim();
+    }
+    if (adim === 0) return !!V.kind;
+    if (adim === 1) return V.kind === 'rtp' ? V.rtp_port > 0 && V.rtp_port < 65536 : !!String(V.url).trim();
+    return adim === 2 || !!String(V.name).trim();
+  }
+  function dogrula() { ileri.disabled = !gecerli(); }
+  function goster() {
+    adimlar.textContent = ''; for (let i = 0; i < N; i++) adimlar.appendChild(el('i', i <= adim ? 't' : ''));
+    govde.textContent = ''; geri.hidden = adim === 0; ileri.textContent = adim === N - 1 ? 'Kaydet' : 'İleri';
+    if (dron && adim === 0) { govde.append(el('h3', '', '1 · Dron tipi'), el('p', '', 'Bağlanacağınız hava aracının tipini seçin.'), secenek(Object.entries(m.vehicles || { plane: 'Sabit Kanat', copter: 'Multikopter' }).map(([d, ad]) => [d, ad, d === 'plane' ? 'Uçak, VTOL' : 'Quad, hexa, octo']), 'vehicle')); }
+    else if (dron && adim === 1) { govde.append(el('h3', '', '2 · Yazılım'), el('p', '', 'Uçuş kontrolcüsünün haberleşme protokolü.'), secenek(Object.entries(m.software || { mavlink: 'MAVLink' }).map(([d, ad]) => [d, ad, 'ArduPilot / PX4']), 'software')); }
+    else if (dron && adim === 2) {
+      govde.append(el('h3', '', '3 · Bağlantı'), el('p', '', 'Dronun bu bilgisayara nasıl bağlı olduğunu seçin.'),
+        secenek([['udp', 'UDP', 'Portu dinle (telemetri bu bilgisayara gönderiliyor)'], ['tcp', 'TCP', 'Adrese bağlan'], ['udpci', 'UDPCI', 'UDP istemci: adrese bağlan'], ['serial', 'Serial', 'USB / telemetri radyosu']], 'tip', () => { if (V.tip === 'tcp' && (!V.port || V.port === 14550)) V.port = 5760; if (V.tip !== 'tcp' && (!V.port || V.port === 5760)) V.port = 14550; }));
+      if (V.tip === 'serial') {
+        const liste = aygit.portlar.map(p => [p.ad, p.ad + (p.aciklama && p.aciklama !== p.ad ? ' — ' + p.aciklama : '')]); if (V.serial && !liste.some(x => x[0] === V.serial)) liste.unshift([V.serial, V.serial]);
+        const iki = el('div', 'iki');
+        iki.append(alan('Port', liste.length ? secim('serial', liste) : girdi('serial', { placeholder: 'COM5' }), liste.length ? 'Cihaz listede yoksa kabloyu takıp bu adımı yeniden açın.' : 'Seri port bulunamadı; adını elle yazın (ör. COM5).'),
+          alan('Baudrate', secim('baud', (m.bauds || [9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600]).map(b => [String(b), String(b)]), true), 'Telemetri radyosu genelde 57600, USB 115200.'));
+        govde.append(iki);
+      } else if (V.tip === 'udp') govde.append(alan('Dinlenecek UDP portu', girdi('port', { type: 'number', min: 1, max: 65535, placeholder: '14550' }), 'Dron / yer istasyonu telemetriyi bu bilgisayarın bu portuna göndermeli.'));
+      else if (V.tip) { const iki = el('div', 'iki'); iki.append(alan('Adres (IP ya da ad)', girdi('host', { placeholder: '192.168.1.10', spellcheck: false })), alan('Port', girdi('port', { type: 'number', min: 1, max: 65535, placeholder: V.tip === 'tcp' ? '5760' : '14550' }))); govde.append(iki); }
+    } else if (!dron && adim === 0) { govde.append(el('h3', '', '1 · Bağlantı tipi'), el('p', '', 'Kameranın görüntüyü nasıl verdiğini seçin.'), secenek([['rtsp', 'RTSP', 'IP kamera / gimbal'], ['rtp', 'RTP', 'UDP porta gelen akış'], ['mjpeg', 'MJPEG', 'HTTP MJPEG adresi'], ['usb', 'USB', 'Takılı kamera / yakalama kartı']], 'kind', () => { if (!kayit) V.url = ''; })); }
+    else if (!dron && adim === 1) {
+      govde.append(el('h3', '', '2 · Bağlantı parametresi'));
+      if (V.kind === 'rtsp') { govde.append(el('p', '', 'Kameranın RTSP adresi.'), alan('RTSP adresi', girdi('url', { placeholder: 'rtsp://192.168.144.25:8554/main.264', spellcheck: false })));
+        const iki = el('div', 'iki'); iki.append(alan('Kullanıcı adı (varsa)', girdi('username', { spellcheck: false })), alan('Şifre (varsa)', girdi('password', { type: 'password', placeholder: kayit && kayit.has_password ? '(değiştirmeyecekseniz boş bırakın)' : '' }))); govde.append(iki, alan('Taşıma', secim('transport', [['tcp', 'TCP (önerilen)'], ['udp', 'UDP (düşük gecikme)']]))); }
+      else if (V.kind === 'rtp') { const iki = el('div', 'iki'); iki.append(alan('UDP portu', girdi('rtp_port', { type: 'number', min: 1, max: 65535 }), 'Kamera görüntüyü bu bilgisayarın bu portuna göndermeli.'), alan('Kodek', secim('codec', [['h264', 'H.264'], ['h265', 'H.265']]))); govde.append(el('p', '', 'Bu bilgisayara UDP ile gelen RTP akışı.'), iki); }
+      else if (V.kind === 'mjpeg') govde.append(el('p', '', 'Kameranın HTTP MJPEG adresi.'), alan('MJPEG adresi', girdi('url', { placeholder: 'http://192.168.1.20:8080/video', spellcheck: false })));
+      else { const liste = aygit.usb.map(a => [a, a]); if (V.url && !liste.some(x => x[0] === V.url)) liste.unshift([V.url, V.url]); if (liste.length && !V.url) V.url = liste[0][0];
+        govde.append(el('p', '', 'Bu bilgisayara takılı görüntü aygıtı.'), alan('Aygıt', liste.length ? secim('url', liste) : girdi('url', { placeholder: 'USB Video Device' }), liste.length ? '' : 'Görüntü aygıtı bulunamadı; adını elle yazabilirsiniz.')); }
+    } else if (!dron && adim === 2) {
+      const iki = el('div', 'iki');
+      iki.append(alan('Çözünürlük', secim('resolution', (m.resolutions || ['kaynak', '480p', '720p', '1080p']).map(r => [r, r === 'kaynak' ? 'Kaynak (değiştirme)' : r])), 'Düşük bant genişliğinde 720p ya da 480p seçin.'),
+        alan('Kare hızı', secim('fps', (m.fps || [0, 10, 15, 25, 30]).map(f => [String(f), f ? f + ' fps' : 'Kaynak']), true)));
+      govde.append(el('h3', '', '3 · Gösterim kalitesi'), el('p', '', 'Görüntünün Hepgo’ya hangi kalitede gönderileceği.'), iki, alan('Bit hızı (kbit/sn)', girdi('bitrate_kbps', { type: 'number', min: 200, max: 20000, placeholder: 'Otomatik (2000)' }), 'Yalnız yeniden kodlama gerektiğinde uygulanır (çözünürlük / kare hızı değişimi, MJPEG, USB).'));
+    } else {
+      const oz = el('div', 'ozet');
+      const satirlar = dron ? [['Dron tipi', (m.vehicles || {})[V.vehicle] || V.vehicle], ['Yazılım', (m.software || {})[V.software] || V.software], ['Bağlantı', baglantiMetni()]]
+        : [['Bağlantı', baglantiMetni()], ['Kalite', (V.resolution === 'kaynak' ? 'Kaynak çözünürlük' : V.resolution) + ' · ' + (V.fps ? V.fps + ' fps' : 'kaynak kare hızı') + (V.bitrate_kbps ? ' · ' + V.bitrate_kbps + ' kbit/sn' : '')]];
+      for (const [a, d] of satirlar) oz.append(el('span', '', a), el('b', '', d));
+      const renkler = el('div', 'renkler'); for (const r of RENKLER) { const b = el('button', V.color === r ? 'secili' : ''); b.type = 'button'; b.style.background = r; b.style.color = r; b.onclick = () => { V.color = r; for (const x of renkler.children) x.classList.toggle('secili', x === b); }; renkler.appendChild(b); }
+      const adG = girdi('name', { placeholder: dron ? 'Örn. GÖKKUBBE-01' : 'Örn. Gimbal kamera', maxLength: 60 });
+      govde.append(el('h3', '', '4 · Özet'), el('p', '', 'Bilgileri denetleyin, ' + (dron ? 'drona' : 'kameraya') + ' bir ad ve renk verin.'), oz, alan(dron ? 'Dron adı' : 'Kamera adı', adG), alan('Renk', renkler));
+      setTimeout(() => adG.focus(), 30);
+    }
+    dogrula();
+  }
+  geri.onclick = () => { adim = Math.max(0, adim - 1); goster(); };
+  ileri.onclick = async () => {
+    if (!gecerli()) return;
+    if (adim < N - 1) { adim++; goster(); return; }
+    const govdeV = dron ? { name: String(V.name).trim(), color: V.color, vehicle: V.vehicle, software: V.software, link: V.tip === 'serial' ? { type: 'serial', serial: String(V.serial).trim(), baud: Number(V.baud) } : { type: V.tip, host: V.tip === 'udp' ? '0.0.0.0' : String(V.host).trim(), port: Number(V.port || (V.tip === 'tcp' ? 5760 : 14550)) } }
+      : { name: String(V.name).trim(), color: V.color, kind: V.kind, url: V.kind === 'rtp' ? null : String(V.url).trim(), resolution: V.resolution, fps: Number(V.fps) || 0, bitrate_kbps: V.bitrate_kbps ? Number(V.bitrate_kbps) : null, transport: V.transport || 'tcp', rtp_port: V.kind === 'rtp' ? Number(V.rtp_port) : null, codec: V.codec || 'h264', username: V.username || null, password: V.password || null };
+    ileri.disabled = true; ileri.textContent = 'Kaydediliyor…';
+    try { await api(kayit ? tur + '/' + kayit.id + '/kaydet' : tur, govdeV); kapat(); bildir(kayit ? 'Kaydedildi' : (dron ? 'Dron eklendi — ▶ ile bağlayın' : 'Kamera eklendi — ▶ ile bağlayın')); yenile(); }
+    catch (e) { bildir(e.message, true); ileri.disabled = false; ileri.textContent = 'Kaydet'; }
+  };
+  goster();
+}
+</script>
+</body>
+</html>

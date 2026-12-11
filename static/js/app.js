@@ -17,6 +17,7 @@ import * as orders from './modules/orders.js';
 import * as production from './modules/production.js';
 import * as fieldMod from './modules/field.js';
 import * as droneMod from './modules/drone.js';
+import * as gcsMod from './modules/gcs.js';
 import * as printers from './modules/printers.js';
 import * as tools from './modules/tools.js';
 import * as products from './modules/products.js';
@@ -120,6 +121,7 @@ const MODULES = [
   { key: 'mikro', title: 'Mikro ERP', mod: mikro, hidden: true },   // Program Ayarları › Entegrasyonlar altından açılır (yalnızca MASTER)
   { key: 'field', title: 'Saha Yönetimi', mod: fieldMod },
   { key: 'drone', title: 'Dron Yönetimi', mod: droneMod },
+  { key: 'gcs', title: 'Yer Kontrol', mod: gcsMod },
   { key: 'printers', title: 'Yazıcı Yönetimi', mod: printers, sub: 'production',
     show: u => u.modules.includes('printers') && u.printer },   // Üretim'in alt modülü; yalnız yazıcı entegrasyonu eklenmiş + açıksa görünür
   { key: 'products', title: 'Ürün Yönetimi', mod: products, tone: 'red' },
@@ -224,6 +226,8 @@ const FEATURES = [
   ['ucus simulatoru simulator sitl mission planner sanal dunya 3b ucus', 'Uçuş Simülatörü', '#/drone/sim', 'Dron Yönetimi › Uçuş Simülatörü', 'drone'],
   ['dron kamera kameralar gimbal rtsp rtp goruntu koprusu jetson canli goruntu', 'Kameralar', '#/drone/cameras', 'Dron Yönetimi › Kameralar', 'drone'],
   ['veri paketi paketleri uydu certus kota mb tarife data package', 'Veri Paketleri', '#/drone/packages', 'Dron Yönetimi › Veri Paketleri', 'drone'],
+  ['yer kontrol istasyonu gcs kopru programi tek dron ekran monitor harita gosterge telemetri gorev sure', 'Yer Kontrol › Dronlar', '#/gcs/drones', 'Yer Kontrol', 'gcs'],
+  ['yer kontrol kamera goruntu rtsp mjpeg usb', 'Yer Kontrol › Kameralar', '#/gcs/cameras', 'Yer Kontrol', 'gcs'],
 ];
 
 // Ana ekran ızgarası / modül menüsü / ayarlardaki modül listesinde gösterilir mi?
@@ -1496,6 +1500,7 @@ const SUB_PAGES = {
   users: p => `Kullanıcı #${p[0]}${p[1] ? ` · ${{ edit: 'Bilgileri Düzenle', logs: 'Kullanıcı Logları', logins: 'Giriş Logları' }[p[1]] || p[1]}` : ''}`,
   products: p => `Ürün #${p[0]}`,
   stock: p => `Ürün #${p[0]}`,
+  gcs: p => ({ drones: 'Dronlar', cameras: 'Kameralar' }[(p[0] || '').split('?')[0]] || p.join('/')),
   drone: p => { const k = (p[0] || '').split('?')[0], id = (p[1] || '').split('?')[0]; return ({ drones: 'Dron Envanteri', routes: 'Rotalar', bridges: 'Dron Köprüleri', cameras: 'Kameralar', sim: 'Uçuş Simülatörü' }[k] || p.join('/')) + (id ? ` #${id}` : ''); },
   field: p => {
     const d = { drones: 'Dron Envanteri', live: 'Canlı Uçuş', routes: 'Rotalar', bridges: 'Dron Köprüleri' }[p[0]];

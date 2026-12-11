@@ -178,7 +178,8 @@ class MavLink:
             self.m.handle_disconnect = kapandi('Connection reset or closed by peer on TCP socket')
         elif t == 'udp':
             host, port = (self.spec.get('host') or '0.0.0.0'), int(self.spec.get('port') or 14550)
-            mode = 'udpin' if host in ('', '0.0.0.0', '127.0.0.1', 'localhost') else 'udpout'
+            # mode 'out' (Yer Kontrol 'UDPCI' = UDP istemci): adres yerel olsa da karşı uca paket GÖNDEREREK bağlanılır; 'in': her zaman dinle
+            mode = {'out': 'udpout', 'in': 'udpin'}.get(self.spec.get('mode')) or ('udpin' if host in ('', '0.0.0.0', '127.0.0.1', 'localhost') else 'udpout')
             self.m = mavutil.mavlink_connection(f'{mode}:{"0.0.0.0" if mode == "udpin" else host}:{port}',
                                                 source_system=255, source_component=190)
         else:

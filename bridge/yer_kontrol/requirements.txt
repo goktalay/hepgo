@@ -1,0 +1,6 @@
+websockets==17.2
+pymavlink==2.4.50
+pyserial==3.5
+pywebview==5.4
+pystray==0.19.5
+Pillow==11.3.0

@@ -24,6 +24,7 @@ import signal
 import socket
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 from urllib.parse import quote, urlsplit, urlunsplit
@@ -280,9 +281,48 @@ def ffmpeg_input(cfg, sdp_path=None):
     common = ['-hide_banner', '-loglevel', 'warning', '-fflags', '+genpts+nobuffer', '-flags', 'low_delay']
     if cfg.get('kind') == 'rtp':
         return common + ['-protocol_whitelist', 'file,udp,rtp', '-reorder_queue_size', '64', '-i', sdp_path]
+    if cfg.get('kind') == 'mjpeg':   # HTTP MJPEG (multipart/x-mixed-replace) — IP kamera / ESP32-CAM / mjpg-streamer; H.264'e yeniden kodlanır
+        return common + ['-use_wallclock_as_timestamps', '1', '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5', '-i', source_url(cfg)]
+    if cfg.get('kind') == 'usb':     # bilgisayara takılı kamera / yakalama kartı (Windows DirectShow, Linux V4L2, macOS AVFoundation)
+        return common + usb_input(cfg)
     if cfg.get('kind') == 'test':   # geliştirme: ffmpeg'in iç test görüntüsü
         return common + ['-re', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate={}'.format(int(cfg.get('fps') or 25))]
     return common + ['-rtsp_transport', cfg.get('transport') or 'tcp', '-i', source_url(cfg)]
+
+
+def usb_input(cfg):
+    """USB kamera ffmpeg girişi. url: Windows'ta aygıt adı ('USB Video Device'), Linux'ta aygıt yolu ('/dev/video0'), macOS'ta sıra no ('0')."""
+    ad = (cfg.get('url') or '').strip()
+    # Çözünürlük / FPS aygıta dayatılmaz (desteklenmeyen değer aygıtı hiç açtırmaz); hedef değerler kodlama süzgecinde uygulanır.
+    if sys.platform.startswith('win'):
+        return ['-f', 'dshow', '-rtbufsize', '128M', '-i', 'video=' + ad]
+    if sys.platform == 'darwin':
+        return ['-f', 'avfoundation', '-i', ad or '0']
+    return ['-f', 'v4l2', '-i', ad or '/dev/video0']
+
+
+def usb_devices(ffmpeg='ffmpeg'):
+    """Takılı görüntü aygıtlarının adları (Windows: DirectShow listesi; Linux: /dev/video*). Hata → []."""
+    import glob
+    import re
+    import subprocess
+    if not sys.platform.startswith('win'):
+        return sorted(glob.glob('/dev/video*'))
+    try:
+        p = subprocess.run([ffmpeg, '-hide_banner', '-list_devices', 'true', '-f', 'dshow', '-i', 'dummy'], capture_output=True, timeout=15,
+                           creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except Exception:   # noqa: BLE001
+        return []
+    out, ses = [], False
+    for satir in p.stderr.decode('utf-8', 'replace').splitlines():
+        if 'DirectShow audio devices' in satir:
+            ses = True
+        m = re.search(r'\]\s+"([^"]+)"(?:\s+\((video|audio|none)\))?', satir)
+        if not m or 'Alternative name' in satir or m.group(1).startswith('@device'):
+            continue
+        if m.group(2) == 'video' or (m.group(2) is None and not ses):
+            out.append(m.group(1))
+    return out
 
 
 def fmp4_out():
@@ -295,7 +335,7 @@ def plan(cfg, tools, probe=None):
     copy: H.264 (ya da uyarılı H.265) kaynak, FPS kaynak/aynı, ölçek yok."""
     probe = probe or {}
     codec = probe.get('codec') or ('h265' if cfg.get('codec') == 'h265' else 'h264')
-    if cfg.get('kind') == 'test':
+    if cfg.get('kind') in ('test', 'mjpeg', 'usb'):   # sıkıştırılmamış / MJPEG kaynak: her zaman H.264'e kodlanır
         codec = 'raw'
     src_fps = probe.get('fps')
     fps = int(cfg.get('fps') or 0)
@@ -426,7 +466,7 @@ async def probe(cfg, tools, sdp_path=None):
     """ffprobe ile kaynak kodeki/FPS/çözünürlük (yoksa {}). Zaman aşımı PROBE_S."""
     if cfg.get('kind') in ('rtsp', 'rtp') and not tools.ff_reads(cfg):
         return await gst_probe(cfg, tools)   # ffmpeg/ffprobe bu girişi okuyamıyor: kodek GStreamer'dan (RTP: kamera kaydından)
-    if not tools.ffprobe or cfg.get('kind') == 'test':
+    if not tools.ffprobe or cfg.get('kind') in ('test', 'mjpeg', 'usb'):
         return {}
     args = [tools.ffprobe, '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,width,height,avg_frame_rate,r_frame_rate',
             '-of', 'json']

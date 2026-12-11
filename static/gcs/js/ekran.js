@@ -1,0 +1,116 @@
+// Yer Kontrol ekran kabuğu: ekran.html?e=<harita|gosterge|telemetri|gorev|sure|kamera>&d=<dron no>  (kamera ekranında &k=<kamera no>)
+// Başlığı kurar, /ws/gcs/drone/<id> kanalına bağlanır (koparsa yeniden), veriyi `ctx` üzerinden ekran modülüne (./ekran_<e>.js) verir.
+//
+// EKRAN MODÜLÜ SÖZLEŞMESİ — her ekran dosyası şunu dışa verir:
+//     export const baslik = 'HARİTA';                 // başlıkta görünen ekran adı
+//     export function init(kok, ctx) { … }            // kok: <main> öğesi (boş, position:relative, tüm alan)
+// ctx:
+//   ctx.drone     {id, name, color, vehicle ('plane'|'copter'), vehicle_text, link_text}          (hello / kayıt değişince güncellenir)
+//   ctx.s         son durum paketi ya da null:
+//                   {now (sunucu epoch sn), online (köprü bağlı mı), connected_at (epoch|null), telemetry (son 5 sn'de kalp atışı var mı), sysid,
+//                    d: null | {armed, mode, lat, lon, alt (m AMSL), alt_rel (eve göre m), hdg (°), vx, vy, vz (m/sn), airspeed, groundspeed (m/sn),
+//                               throttle (%), climb (m/sn), roll, pitch, yaw (°), volt (V), curr (A), batt_pct, mah, fix (GPS fix türü 0-6), sats, hdop,
+//                               rpm, wp_dist (m; sıradaki noktaya), mission_seq (etkin görev öğesi; 0 = ev), mission_count, home_lat, home_lon, home_alt,
+//                               last_text (son STATUSTEXT), flight_s (ARM'dan beri sn), dist_m (ARM'dan beri kat edilen m), type_name, sysid},
+//                    flight: null | {armed_at, takeoff_at, land_at (epoch|null), max_alt},
+//                    mission_at}
+//   ctx.d         kısayol: ctx.s && ctx.s.d (yoksa null)
+//   ctx.mission   null | {items: [{seq, frame, command, param1..4, x (lat·1e7), y (lon·1e7), z (m)} …], at (epoch)}   — drondan son okunan görev
+//                 DİKKAT: köprü ev kaydını (drondaki sıra 0) listeye KOYMAZ ve yeniden numaralar → items[i].seq = i, drondaki sıra = seq + 1.
+//                 Yani ctx.d.mission_seq (drondaki etkin sıra) N ise etkin öğe items[N - 1]'dir; mission_count = items.length + 1.
+//   ctx.trail     [[lat, lon, alt_rel, epoch], …]  — sunucudaki iz (bağlanınca gelir; ekran kendi ekler)
+//   ctx.canCommand  görev okuma yetkisi var mı
+//   ctx.on(olay, fn)   olaylar: 'state' (her durum paketi, ~5 Hz) · 'mission' · 'drone' (ad / renk değişti) · 'conn' (WS açıldı / kapandı: fn(bagli))
+//   ctx.readMission()  → Promise<{ok, count?, error?}>  drondan yüklü görevi okutur (sonuç 'mission' olayıyla gelir)
+//   ctx.now()          sunucu saatine göre şimdiki epoch (sn) — süre hesapları bununla yapılır (istemci saati yanlış olabilir)
+//   ctx.toast(metin, hata?)   alt ortada kısa bildirim
+//   ctx.fmt  {sure(sn) → '1:02:03' | '02:03', saat(epoch) → '14:03:22', sayi(v, ondalik=0, yok='—'), mesafe(m) → '850 m' | '12,4 km'}
+//   ctx.css(metin)     ekranın stilini <head>'e ekler
+//   ctx.params         URLSearchParams
+const P = new URLSearchParams(location.search);
+const EKRAN = (P.get('e') || 'harita').replace(/[^a-z]/g, '');
+const DRON = Number(P.get('d')) || 0;
+const $ = id => document.getElementById(id);
+const dinleyici = {};
+let ws = null, saatFarki = 0, uyariZ = 0, bekleyen = null;
+
+const iki = n => String(n).padStart(2, '0');
+const fmt = {
+  sure(s) { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + ':' + iki(m) : iki(m)) + ':' + iki(s % 60); },
+  saat(e) { if (!e) return '—'; const d = new Date(e * 1000); return iki(d.getHours()) + ':' + iki(d.getMinutes()) + ':' + iki(d.getSeconds()); },
+  sayi(v, n = 0, yok = '—') { return (v === null || v === undefined || Number.isNaN(Number(v))) ? yok : Number(v).toLocaleString('tr-TR', { minimumFractionDigits: n, maximumFractionDigits: n }); },
+  mesafe(m) { if (m === null || m === undefined) return '—'; return m >= 1000 ? fmt.sayi(m / 1000, m >= 10000 ? 1 : 2) + ' km' : fmt.sayi(m) + ' m'; },
+};
+const ctx = {
+  drone: { id: DRON, name: '—', color: '#2f81f7', vehicle: 'copter', vehicle_text: '', link_text: '' }, s: null, d: null, mission: null, trail: [], canCommand: false,
+  params: P, fmt,
+  on(olay, fn) { (dinleyici[olay] = dinleyici[olay] || []).push(fn); },
+  now() { return Date.now() / 1000 + saatFarki; },
+  toast(metin, hata) { const u = $('yk-uyari'); u.textContent = metin; u.className = 'yk-uyari' + (hata ? ' hata' : ''); u.hidden = false; clearTimeout(uyariZ); uyariZ = setTimeout(() => { u.hidden = true; }, hata ? 6000 : 3500); },
+  css(metin) { const st = document.createElement('style'); st.textContent = metin; document.head.appendChild(st); },
+  readMission() {
+    return new Promise(coz => {
+      if (!ws || ws.readyState !== 1) return coz({ ok: false, error: 'Sunucu bağlantısı yok' });
+      if (bekleyen) return coz({ ok: false, error: 'Görev zaten okunuyor' });
+      bekleyen = coz; ws.send(JSON.stringify({ t: 'mission_read' }));
+      setTimeout(() => { if (bekleyen === coz) { bekleyen = null; coz({ ok: false, error: 'Görev okuma zaman aşımına uğradı' }); } }, 70000);
+    });
+  },
+};
+function yay(olay, ...a) { for (const fn of dinleyici[olay] || []) { try { fn(...a); } catch (e) { console.error(e); } } }
+
+function baslikCiz() {
+  const d = ctx.drone, s = ctx.s, t = s && s.d;
+  document.documentElement.style.setProperty('--dron', d.color || '#2f81f7');
+  $('yk-ad').textContent = d.name || '—';
+  $('yk-tip').textContent = d.vehicle_text || '';
+  const durum = $('yk-durum');
+  if (!ws || ws.readyState !== 1) { durum.textContent = 'SUNUCU YOK'; durum.className = 'yk-rozet kapali'; }
+  else if (!s || !s.online) { durum.textContent = 'ÇEVRİMDIŞI'; durum.className = 'yk-rozet kapali'; }
+  else if (!s.telemetry) { durum.textContent = 'TELEMETRİ YOK'; durum.className = 'yk-rozet uyari'; }
+  else { durum.textContent = 'ÇEVRİMİÇİ'; durum.className = 'yk-rozet acik'; }
+  const mod = $('yk-mod'), arm = $('yk-arm');
+  mod.hidden = arm.hidden = !(t && s.online);
+  if (t && s.online) {
+    mod.textContent = t.mode || '—';
+    arm.textContent = t.armed ? 'ARM' : 'DISARM'; arm.className = 'yk-rozet ' + (t.armed ? 'uyari' : 'bos');
+  }
+  $('yk-ek').textContent = s && s.online && s.connected_at ? 'Bağlı: ' + fmt.sure(ctx.now() - s.connected_at) : '';
+  document.title = (d.name || 'Yer Kontrol') + ' · ' + ($('yk-ekran').textContent || 'Yer Kontrol');
+}
+function saat() { const n = new Date(); $('yk-saat').textContent = iki(n.getHours()) + ':' + iki(n.getMinutes()) + ':' + iki(n.getSeconds()); }
+
+function baglan() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/gcs/drone/' + DRON);
+  ws.onopen = () => { yay('conn', true); baslikCiz(); };
+  ws.onmessage = ev => {
+    let m; try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.t === 'hello') { Object.assign(ctx.drone, m.drone); ctx.trail = m.trail || []; ctx.canCommand = !!m.can_command; yay('drone', ctx.drone); yay('trail', ctx.trail); }
+    else if (m.t === 'drone') { Object.assign(ctx.drone, m.drone); yay('drone', ctx.drone); }
+    else if (m.t === 's') { saatFarki = m.now - Date.now() / 1000; ctx.s = m; ctx.d = m.d; yay('state', m); }
+    else if (m.t === 'mission') { ctx.mission = m.items ? { items: m.items, at: m.at } : null; yay('mission', ctx.mission); }
+    else if (m.t === 'mission_res') { const c = bekleyen; bekleyen = null; if (c) c(m); }
+    baslikCiz();
+  };
+  ws.onclose = ev => {
+    yay('conn', false); baslikCiz();
+    if (ev.code === 4403) { bosEkran('Yetki yok', 'Bu ekran için oturum açmış olmanız ve Yer Kontrol › Dronlar yetkiniz olması gerekir.'); return; }
+    if (ev.code === 4404) { bosEkran('Dron kaydı bulunamadı', 'Kayıt silinmiş olabilir. Yer Kontrol modülünden ekranı yeniden açın.'); return; }
+    setTimeout(baglan, 2000);
+  };
+}
+function bosEkran(b, m) { const k = $('yk-govde'); k.innerHTML = ''; const d = document.createElement('div'); d.className = 'yk-bos'; d.innerHTML = '<b></b><span></span>'; d.children[0].textContent = b; d.children[1].textContent = m; k.appendChild(d); }
+
+(async function () {
+  fetch('/api/meta', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(m => {
+    const l = $('yk-logo-sol'); l.src = m.logo_url || '/static/img/logo.png'; l.alt = m.company || ''; l.hidden = false;
+  });
+  saat(); setInterval(() => { saat(); baslikCiz(); }, 1000);
+  let mod;
+  try { mod = await import('./ekran_' + EKRAN + '.js'); } catch (e) { console.error(e); bosEkran('Ekran yüklenemedi', 'Bilinmeyen ekran: ' + EKRAN); return; }
+  $('yk-ekran').textContent = mod.baslik || '';
+  try { mod.init($('yk-govde'), ctx); } catch (e) { console.error(e); bosEkran('Ekran başlatılamadı', String(e && e.message || e)); return; }
+  if (mod.kanalsiz) { $('yk-durum').hidden = true; return; }   // kamera ekranı: dron kanalı kullanmaz, başlığı kendi yönetir
+  if (!DRON) { bosEkran('Dron seçilmedi', 'Ekranı Yer Kontrol modülündeki dron satırından açın.'); return; }
+  baglan();
+}());

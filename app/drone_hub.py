@@ -282,6 +282,8 @@ class Viewer:
             return True
         if self.kisitli():
             return bridge_id in self.allowed
+        if bridge_id in GIZLI:   # Yer Kontrol'ün gizli köprüsü: genel Canlı Uçuş'a sızmaz (kendi ekranları /ws/gcs/… kullanır)
+            return self.watch == bridge_id
         return self.watch is None or self.watch == bridge_id
 
     def put(self, txt):
@@ -421,9 +423,12 @@ def online_bridges():
     return {b.id: b.info() for b in BRIDGES.values()}
 
 
+GIZLI = set()   # genel izleyicilere gösterilmeyen köprü kimlikleri (app/gcs.py doldurur: drone_bridges.scope = 'gcs')
+
+
 def snapshot():
     """Bağlı gerçek köprüler + çalışan sanal dronlar (köprü gibi; bridge_id negatif, info.sim = True)."""
-    return {'bridges': [b.info() for b in BRIDGES.values()] + [s.info() for s in SIMS.values()]}
+    return {'bridges': [b.info() for b in BRIDGES.values() if b.id not in GIZLI] + [s.info() for s in SIMS.values()]}
 
 
 def all_caps(bridges=None):
@@ -1663,7 +1668,7 @@ def hello_msg(v):
         if v.sim_id is not None:   # simülatör bağlamında komut yetkisi drone.sim yazma iznidir (SimBridge.can_command)
             msg['me']['can_command'] = any(getattr(b, 'can_command', None) and b.can_command(user) for b in bridges)
     else:
-        bridges = [*BRIDGES.values(), *SIMS.values()]
+        bridges = [b for b in [*BRIDGES.values(), *SIMS.values()] if b.id not in GIZLI or v.watch == b.id]
     msg['caps'] = all_caps(bridges)
     msg['bridges'] = [b.info() for b in bridges]
     return msg

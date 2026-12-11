@@ -165,6 +165,7 @@ def _gizli_kopru(conn, user, ad, video=False):
                        ('YK ' + secrets.token_hex(6), 'windows', user['id'], 'Yer Kontrol', user['id'], db.now(), 'gcs', cameras.encrypt(key),
                         json.dumps(['video']) if video else None))
     conn.execute('UPDATE drone_bridges SET name = ? WHERE id = ?', ('YK-{}{} {}'.format('K' if video else 'D', cur.lastrowid, ad)[:120], cur.lastrowid))
+    drone_hub.GIZLI.add(cur.lastrowid)
     return cur.lastrowid
 
 
@@ -735,6 +736,8 @@ async def _dongu():
 
 def start():
     global _gorev
+    with db.connect() as conn:
+        drone_hub.GIZLI.update(r[0] for r in conn.execute("SELECT id FROM drone_bridges WHERE scope = 'gcs'"))
     if _gorev is None:
         _gorev = asyncio.get_running_loop().create_task(_dongu())
 

@@ -1,0 +1,102 @@
+name: Hepgo Yer Kontrol Köprüsü (Windows · masaüstü programı)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'bridge/yer_kontrol/**'
+      - 'bridge/dron_koprusu/kopru_core.py'
+      - 'bridge/dron_koprusu/goruntu_core.py'
+      - '.github/workflows/yer-kontrol.yml'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: bridge/yer_kontrol
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Bağımlılıklar
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller==6.16.0
+
+      - name: Sürüm
+        id: ver
+        run: |
+          $v = (Select-String -Path sabit.py -Pattern "^VERSION = '(.+)'").Matches[0].Groups[1].Value
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Kaynak duman testi (paketlemeden önce)
+        run: python yer_kontrol.py --duman --veri "$env:RUNNER_TEMP\yk-kaynak"
+
+      - name: ffmpeg (programa gömülür — kamera köprüsü için)
+        run: |
+          choco install ffmpeg -y --no-progress
+          $ff = Get-ChildItem "C:\ProgramData\chocolatey\lib" -Recurse -Filter ffmpeg.exe | Where-Object { $_.Length -gt 10MB } | Select-Object -First 1
+          if (-not $ff) { throw "ffmpeg.exe bulunamadı" }
+          New-Item -ItemType Directory -Force yuk | Out-Null
+          Copy-Item $ff.FullName yuk\ffmpeg.exe
+          $surum = (& yuk\ffmpeg.exe -hide_banner -version | Select-Object -First 1)
+          "Bu klasördeki ffmpeg.exe ayrı bir programdır: FFmpeg (https://ffmpeg.org), GPL sürüm 3 ya da sonrası ile lisanslıdır.`r`n$surum`r`nKaynak kodu: https://ffmpeg.org/download.html · Derleme: https://www.gyan.dev/ffmpeg/builds/" |
+            Out-File -Encoding utf8 yuk\LISANS-ffmpeg.txt
+          $surum
+
+      - name: Program exe (PyInstaller, tek dosya, penceresiz konsol)
+        run: >
+          pyinstaller --noconfirm --onefile --windowed --name HepgoYerKontrol-${{ steps.ver.outputs.version }} --icon yer_kontrol.ico
+          --paths ..\dron_koprusu --hidden-import pymavlink.dialects.v20.ardupilotmega --collect-submodules pymavlink.dialects.v20
+          --hidden-import serial.tools.list_ports_windows --hidden-import pystray._win32 --collect-all webview
+          --add-data "arayuz.html;." --add-data "yer_kontrol.ico;." --add-data "yuk;yuk" yer_kontrol.py
+
+      - name: Deneme · paketlenmiş programın duman testi
+        run: |
+          $exe = "dist\HepgoYerKontrol-${{ steps.ver.outputs.version }}.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList '--duman','--veri',"$env:RUNNER_TEMP\yk-duman" -PassThru -Wait
+          "duman çıkış kodu: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "paketlenmiş program duman testinden geçemedi" }
+
+      - name: Deneme · program açılıyor, yerel arayüz yanıt veriyor, ikinci örnek açılmıyor
+        run: |
+          $exe = "dist\HepgoYerKontrol-${{ steps.ver.outputs.version }}.exe"
+          $veri = "$env:RUNNER_TEMP\yk-pencere"
+          $p = Start-Process -FilePath $exe -ArgumentList '--veri',$veri -PassThru
+          $dosya = Join-Path $veri 'calisiyor.json'
+          $son = (Get-Date).AddSeconds(90)
+          while (-not (Test-Path $dosya) -and (Get-Date) -lt $son) { Start-Sleep -Seconds 1 }
+          if (-not (Test-Path $dosya)) { throw "program başlamadı (calisiyor.json yok)" }
+          $b = Get-Content $dosya -Raw | ConvertFrom-Json
+          $d = Invoke-RestMethod -Uri "http://127.0.0.1:$($b.port)/api/durum" -Headers @{ 'X-YK' = $b.belirtec }
+          "sürüm: $($d.surum) · giriş: $($d.giris) · tepsi: $($d.tepsi)"
+          if ($d.surum -ne '${{ steps.ver.outputs.version }}') { throw "sürüm uyuşmuyor" }
+          $sayfa = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$($b.port)/?t=$($b.belirtec)"
+          if ($sayfa.Content -notmatch 'Dron Ekle') { throw "arayüz sayfası eksik" }
+          try { Invoke-RestMethod -Uri "http://127.0.0.1:$($b.port)/api/durum"; throw "belirteçsiz istek kabul edildi" } catch { if ($_.Exception.Message -match 'kabul edildi') { throw } }
+          $ikinci = Start-Process -FilePath $exe -ArgumentList '--veri',$veri -PassThru -Wait
+          "ikinci örnek çıkış kodu: $($ikinci.ExitCode)"
+          if ($ikinci.ExitCode -ne 0) { throw "ikinci örnek ilkine devretmedi" }
+          Start-Sleep -Seconds 3
+          $acik = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+          "ilk örnek hâlâ açık: $([bool]$acik)"
+          if (-not $acik) { throw "program kendiliğinden kapandı" }
+          Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$($b.port)/api/pencere" -Headers @{ 'X-YK' = $b.belirtec } -ContentType 'application/json' -Body '{"islem":"cik"}' | Out-Null
+          $p.WaitForExit(20000) | Out-Null
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; "uyarı: program 'çıkış' ile kapanmadı, zorla kapatıldı" }
+
+      - name: SHA-256
+        run: |
+          Get-ChildItem dist\*.exe | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)  $([math]::Round($_.Length / 1MB, 1)) MB" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HepgoYerKontrol-${{ steps.ver.outputs.version }}
+          path: bridge/yer_kontrol/dist/*.exe
+          if-no-files-found: error

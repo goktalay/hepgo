@@ -32,6 +32,7 @@ const BINA = { ad: 'İZLEME BİNASI', lat: 37.6058578, lon: 33.4314117, merkez: 
     { h: 13, k: [[37.6057662, 33.4313965], [37.6057705, 33.4314689], [37.6056897, 33.4314743], [37.6056833, 33.4314018]] },
   ],
   zemin: [[37.605984, 33.4311725], [37.6059872, 33.4313066], [37.6057131, 33.4316486], [37.60549, 33.4316486], [37.6055006, 33.4311725]] };
+const GORUS_NET_M = 1000, GORUS_SON_M = 2500;      // pencereden bakışta dron: bu mesafeye kadar net, sonrasında giderek silik, son mesafeden öte görünmez
 const PIST_M = 40;      // iniş brandasının yerdeki yarıçapı (m)
 const NAV = new Set([16, 17, 18, 19, 21, 22, 82, 84, 85]);     // konumu olan seyrüsefer komutları
 const IZ_MAKS = 9000;
@@ -81,10 +82,8 @@ const STIL = `
 .yk-har-pen-gor{position:absolute;inset:0;opacity:.999}      /* tam opak ikinci tuval bazı çizicilerde alttaki haritada siyah iz bırakıyor */
 .yk-har-pen-gor .cesium-viewer,.yk-har-pen-gor .cesium-widget,.yk-har-pen-gor canvas{width:100%;height:100%}
 .yk-har-pen-cam i{position:absolute;pointer-events:none}
-.yk-har-pen-cam i.yansima{inset:0;background:linear-gradient(118deg,rgba(255,255,255,0) 18%,rgba(255,255,255,.16) 26%,rgba(255,255,255,.03) 34%,rgba(255,255,255,0) 52%,rgba(255,255,255,.09) 61%,rgba(255,255,255,0) 68%),linear-gradient(rgba(120,190,255,.10),rgba(120,190,255,.03));
+.yk-har-pen-cam i.yansima{inset:0;background:linear-gradient(rgba(120,190,255,.09),rgba(120,190,255,.02));
   box-shadow:inset 0 0 38px rgba(0,0,0,.55)}
-.yk-har-pen-cam i.dikme{top:0;bottom:0;left:calc(24% - 3px);width:6px;background:linear-gradient(90deg,#161b22,#4a5562,#161b22);box-shadow:0 0 6px rgba(0,0,0,.6)}
-.yk-har-pen-cam i.pervaz{left:0;right:0;bottom:0;height:7px;background:linear-gradient(#4a5562,#161b22)}
 .yk-har-ok small{margin-top:3px;font-size:clamp(9px,1.1vh,12px);letter-spacing:.2em;font-weight:700;color:#ffd58a;text-shadow:0 1px 3px #000}
 @media (max-width:900px){.yk-har-kutu{min-width:64px;padding:5px 8px}.yk-har-mesaj{display:none}}
 `;
@@ -312,11 +311,11 @@ export function init(kok, ctx) {
 
     // ---- pencere görünümü: izleme binasının penceresinden drona bakan birinin gördüğü (ayrı küçük sahne; kamera binada sabit, hep drona döner)
     const pen = el('div', 'yk-har-pen'); sar.appendChild(pen);
-    pen.innerHTML = '<header><b>' + BINA.ad + ' · PENCEREDEN</b><span></span><button type="button" title="Kapat">×</button></header><div class="yk-har-pen-cam"><div class="yk-har-pen-gor"></div><i class="yansima"></i><i class="dikme"></i><i class="pervaz"></i></div>';
+    pen.innerHTML = '<header><b>' + BINA.ad + ' · PENCEREDEN</b><span></span><button type="button" title="Kapat">×</button></header><div class="yk-har-pen-cam"><div class="yk-har-pen-gor"></div><i class="yansima"></i></div>';
     const penYazi = pen.querySelector('span'), penGor = pen.querySelector('.yk-har-pen-gor'), penDugme = el('button', '', 'PENCERE'); penDugme.type = 'button';
     const gPen = el('div', 'yk-har-grup'); gPen.appendChild(penDugme); ust.appendChild(gPen);
     const GOZ_M = 7, goz = C.Cartesian3.fromDegrees(BINA.lon, BINA.lat, GOZ_M), gozDik = C.Ellipsoid.WGS84.geodeticSurfaceNormal(goz);
-    let dron2 = null, tip2 = null;
+    let dron2 = null, tip2 = null, netlik = 1;      // netlik: dronun pencereden görünürlüğü (1 net … 0 görünmez)
     function dron2Kur() {
       if (!v2 || !tip || tip === tip2) return;
       if (dron2) v2.entities.remove(dron2);
@@ -326,7 +325,7 @@ export function init(kok, ctx) {
         orientation: new C.CallbackProperty(() => (simdi.lat === null ? undefined
           : C.Transforms.headingPitchRollQuaternion(konum(), new C.HeadingPitchRoll(C.Math.toRadians(simdi.h - (ucak ? 90 : 0)), C.Math.toRadians(simdi.p), C.Math.toRadians(simdi.r)))), false),
         model: { uri: ucak ? GOVDE : '/static/ops/models/quad.glb', scale: ucak ? 12 : 1.5, minimumPixelSize: 96, maximumScale: 6000, colorBlendMode: C.ColorBlendMode.MIX, colorBlendAmount: ucak ? 0.35 : 0.55,
-          color: new C.CallbackProperty(() => renk, false), silhouetteColor: C.Color.WHITE.withAlpha(0.85), silhouetteSize: 1 } });
+          color: new C.CallbackProperty(() => renk.withAlpha(netlik), false), silhouetteColor: new C.CallbackProperty(() => C.Color.WHITE.withAlpha(0.85 * netlik), false), silhouetteSize: 1 } });
       if (ucak) { const don = (eksen, f) => ({ rotation: new C.CallbackProperty(() => C.Quaternion.fromAxisAngle(eksen, f()), false) });
         try { dron2.model.nodeTransformations = { prop: don(Z1, () => can.pervane), elevon_l: don(X1, () => can.eL), elevon_r: don(X1, () => can.eR) }; } catch { /* gövde yine görünür */ } }
     }
@@ -335,7 +334,7 @@ export function init(kok, ctx) {
         navigationHelpButton: false, fullscreenButton: false, infoBox: false, selectionIndicator: false, terrainProvider: new C.EllipsoidTerrainProvider(), requestRenderMode: false, shadows: false, targetFrameRate: 24 });
       v2.scene.screenSpaceCameraController.enableInputs = false; v2.clock.shouldAnimate = false; v2.scene.globe.depthTestAgainstTerrain = false;
       v2.camera.frustum.fov = C.Math.toRadians(42);
-      v2.entities.add({ polyline: { positions: new C.CallbackProperty(() => iz.slice(), false), width: 3, material: new C.PolylineGlowMaterialProperty({ glowPower: 0.22, color: new C.CallbackProperty(() => renk, false) }) } });
+      v2.entities.add({ polyline: { positions: new C.CallbackProperty(() => iz.slice(), false), width: 3, material: new C.PolylineGlowMaterialProperty({ glowPower: 0.22, color: new C.CallbackProperty(() => renk.withAlpha(0.25 + 0.75 * netlik), false) }) } });
       const yon = new C.Cartesian3(), sag = new C.Cartesian3(), yukari = new C.Cartesian3();
       let sonMetin = '';
       v2.scene.preRender.addEventListener(() => {
@@ -346,7 +345,9 @@ export function init(kok, ctx) {
         C.Cartesian3.normalize(sag, sag); C.Cartesian3.cross(sag, yon, yukari);
         v2.camera.setView({ destination: goz, orientation: { direction: yon, up: yukari } });
         const yuk = simdi.lat !== null ? C.Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, C.Cartesian3.dot(yon, gozDik))))) : null;
-        const metin = simdi.lat !== null ? ctx.fmt.mesafe(uz) + ' · ' + (yuk >= 0 ? '↑ ' : '↓ ') + Math.abs(Math.round(yuk)) + '°' : '';
+        netlik = simdi.lat === null || uz >= GORUS_SON_M ? 0 : uz <= GORUS_NET_M ? 1 : 0.07 + 0.93 * (1 - (uz - GORUS_NET_M) / (GORUS_SON_M - GORUS_NET_M)) ** 2;
+        if (dron2 && dron2.show !== netlik > 0) dron2.show = netlik > 0;
+        const metin = simdi.lat !== null ? ctx.fmt.mesafe(uz) + ' · ' + (yuk >= 0 ? '↑ ' : '↓ ') + Math.abs(Math.round(yuk)) + '°' + (netlik === 0 ? ' · görüş dışı' : netlik < 1 ? ' · silik' : '') : '';
         if (metin !== sonMetin) { sonMetin = metin; penYazi.textContent = metin; }
       });
       dron2Kur();

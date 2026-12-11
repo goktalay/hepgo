@@ -13,7 +13,8 @@
 //                               rpm, wp_dist (m; sıradaki noktaya), mission_seq (etkin görev öğesi; 0 = ev), mission_count, home_lat, home_lon, home_alt,
 //                               last_text (son STATUSTEXT), flight_s (ARM'dan beri sn), dist_m (ARM'dan beri kat edilen m), type_name, sysid},
 //                    flight: null | {armed_at, takeoff_at, land_at (epoch|null), max_alt},
-//                    mission_at}
+//                    mission_at,
+//                    mp: {active, host, port, connected?, peer?, locked_ip?, transport?, rx_packets?, tx_packets?, closes_in_s?, opened_by?}}   — Mission Planner / QGC aktarımı
 //   ctx.d         kısayol: ctx.s && ctx.s.d (yoksa null)
 //   ctx.mission   null | {items: [{seq, frame, command, param1..4, x (lat·1e7), y (lon·1e7), z (m)} …], at (epoch)}   — drondan son okunan görev
 //                 DİKKAT: köprü ev kaydını (drondaki sıra 0) listeye KOYMAZ ve yeniden numaralar → items[i].seq = i, drondaki sıra = seq + 1.
@@ -22,6 +23,7 @@
 //   ctx.canCommand  görev okuma yetkisi var mı
 //   ctx.on(olay, fn)   olaylar: 'state' (her durum paketi, ~5 Hz) · 'mission' · 'drone' (ad / renk değişti) · 'conn' (WS açıldı / kapandı: fn(bagli))
 //   ctx.readMission()  → Promise<{ok, count?, error?}>  drondan yüklü görevi okutur (sonuç 'mission' olayıyla gelir)
+//   ctx.mpRelay(ac)    → Promise<{ok, error?}>  Mission Planner / QGroundControl için sunucudaki TCP portunu açar (true) / kapatır (false)
 //   ctx.now()          sunucu saatine göre şimdiki epoch (sn) — süre hesapları bununla yapılır (istemci saati yanlış olabilir)
 //   ctx.toast(metin, hata?)   alt ortada kısa bildirim
 //   ctx.fmt  {sure(sn) → '1:02:03' | '02:03', saat(epoch) → '14:03:22', sayi(v, ondalik=0, yok='—'), mesafe(m) → '850 m' | '12,4 km'}
@@ -32,7 +34,7 @@ const EKRAN = (P.get('e') || 'harita').replace(/[^a-z]/g, '');
 const DRON = Number(P.get('d')) || 0;
 const $ = id => document.getElementById(id);
 const dinleyici = {};
-let ws = null, saatFarki = 0, uyariZ = 0, bekleyen = null;
+let ws = null, saatFarki = 0, uyariZ = 0, bekleyen = null, mpBekleyen = null;
 
 const iki = n => String(n).padStart(2, '0');
 const fmt = {
@@ -54,6 +56,14 @@ const ctx = {
       if (bekleyen) return coz({ ok: false, error: 'Görev zaten okunuyor' });
       bekleyen = coz; ws.send(JSON.stringify({ t: 'mission_read' }));
       setTimeout(() => { if (bekleyen === coz) { bekleyen = null; coz({ ok: false, error: 'Görev okuma zaman aşımına uğradı' }); } }, 70000);
+    });
+  },
+  mpRelay(ac) {
+    return new Promise(coz => {
+      if (!ws || ws.readyState !== 1) return coz({ ok: false, error: 'Sunucu bağlantısı yok' });
+      if (mpBekleyen) return coz({ ok: false, error: 'Önceki istek sürüyor' });
+      mpBekleyen = coz; ws.send(JSON.stringify({ t: ac ? 'mp_start' : 'mp_stop' }));
+      setTimeout(() => { if (mpBekleyen === coz) { mpBekleyen = null; coz({ ok: false, error: 'Sunucu yanıt vermedi' }); } }, 15000);
     });
   },
 };
@@ -90,6 +100,7 @@ function baglan() {
     else if (m.t === 's') { saatFarki = m.now - Date.now() / 1000; ctx.s = m; ctx.d = m.d; yay('state', m); }
     else if (m.t === 'mission') { ctx.mission = m.items ? { items: m.items, at: m.at } : null; yay('mission', ctx.mission); }
     else if (m.t === 'mission_res') { const c = bekleyen; bekleyen = null; if (c) c(m); }
+    else if (m.t === 'mp_res') { const c = mpBekleyen; mpBekleyen = null; if (m.ok && m.mp && ctx.s) { ctx.s.mp = m.mp; yay('state', ctx.s); } if (c) c(m); }
     baslikCiz();
   };
   ws.onclose = ev => {
@@ -121,9 +132,6 @@ function tamEkranKur() {
 function bosEkran(b, m) { const k = $('yk-govde'); k.innerHTML = ''; const d = document.createElement('div'); d.className = 'yk-bos'; d.innerHTML = '<b></b><span></span>'; d.children[0].textContent = b; d.children[1].textContent = m; k.appendChild(d); }
 
 (async function () {
-  fetch('/api/meta', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(m => {
-    const l = $('yk-logo-sol'); l.src = m.logo_url || '/static/img/logo.png'; l.alt = m.company || ''; l.hidden = false;
-  });
   tamEkranKur();
   saat(); setInterval(() => { saat(); baslikCiz(); }, 1000);
   let mod;

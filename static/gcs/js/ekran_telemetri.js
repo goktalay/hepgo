@@ -35,6 +35,21 @@ const STIL = `
 .yk-tel-ust{display:flex;align-items:center;gap:10px;flex:0 0 auto}
 .yk-tel-ust span{color:var(--soluk2);font-size:13px}
 .yk-tel-ust .bos{flex:1}
+.yk-tel-mp{flex:0 0 auto;display:flex;align-items:center;gap:clamp(10px,1.6vw,26px);flex-wrap:wrap;padding:clamp(8px,1.2vh,14px) clamp(12px,1.4vw,22px);border:1px solid var(--cizgi2);
+  border-radius:14px;background:linear-gradient(165deg,rgba(17,30,41,.9),rgba(6,11,16,.9))}
+.yk-tel-mp.acik{border-color:rgba(92,200,255,.55)} .yk-tel-mp.bagli{border-color:rgba(87,208,138,.7)}
+.yk-tel-mp-bas{display:flex;flex-direction:column;gap:2px;min-width:0}
+.yk-tel-mp-bas b{font-size:clamp(12px,1.5vh,15px);letter-spacing:.14em}
+.yk-tel-mp-bas span{font-size:12px;color:var(--soluk2)}
+.yk-tel-mp-alan{display:flex;flex-direction:column;gap:1px}
+.yk-tel-mp-alan small{font-size:10px;letter-spacing:.16em;color:var(--soluk2);font-weight:700}
+.yk-tel-mp-alan b{font-size:clamp(16px,2.4vh,26px);font-variant-numeric:tabular-nums;font-weight:650;user-select:all;white-space:nowrap}
+.yk-tel-mp-durum{flex:1;min-width:160px;font-size:13px;color:var(--soluk2)}
+.yk-tel-mp-durum b{display:block;font-size:clamp(13px,1.7vh,16px);color:var(--metin);letter-spacing:.06em}
+.yk-tel-mp.bagli .yk-tel-mp-durum b{color:var(--iyi)} .yk-tel-mp.acik:not(.bagli) .yk-tel-mp-durum b{color:var(--siyan)}
+.yk-tel-mp .yk-dugme{min-width:132px;font-size:clamp(14px,1.8vh,17px);letter-spacing:.1em;padding:11px 22px}
+.yk-tel-mp .yk-dugme.baslat{background:rgba(87,208,138,.16);border-color:rgba(87,208,138,.7);color:var(--iyi)}
+.yk-tel-mp .yk-dugme.durdur{background:rgba(255,91,91,.16);border-color:rgba(255,91,91,.7);color:var(--kotu)}
 .yk-tel-boy{display:flex;border:1px solid var(--cizgi2);border-radius:10px;overflow:hidden}
 .yk-tel-boy button{border:0;background:var(--kart2);color:var(--soluk2);font:inherit;font-weight:700;padding:8px 13px;cursor:pointer}
 .yk-tel-boy button.secili{background:rgba(92,200,255,.16);color:var(--siyan)}
@@ -79,6 +94,44 @@ export function init(kok, ctx) {
   const kaydet = () => { try { localStorage.setItem(anahtar, JSON.stringify({ s: secili, b: boy })); } catch { /* yok */ } };
 
   const sar = el('div', 'yk-tel'), ust = el('div', 'yk-tel-ust'), izgara = el('div', 'yk-tel-izgara'); sar.append(ust, izgara); kok.appendChild(sar);
+
+  // ---- alt şerit: Mission Planner / QGroundControl TCP bağlantısı (sunucudaki aktarım portu; app/drone_mprelay.py)
+  const mp = el('div', 'yk-tel-mp'), mpBas = el('div', 'yk-tel-mp-bas'), mpDurum = el('div', 'yk-tel-mp-durum'), mpDugme = el('button', 'yk-dugme baslat', 'BAŞLAT');
+  mpBas.append(el('b', '', 'MISSION PLANNER / QGROUNDCONTROL'), el('span', '', 'Bağlantı türü TCP · aşağıdaki sunucu ve port ile bağlanın'));
+  const mpAlan = {};
+  mp.appendChild(mpBas);
+  for (const [k, ad] of [['tur', 'TÜR'], ['host', 'SUNUCU'], ['port', 'PORT']]) { const a = el('div', 'yk-tel-mp-alan'); a.append(el('small', '', ad), mpAlan[k] = el('b', '', '—')); mp.appendChild(a); }
+  mpAlan.tur.textContent = 'TCP';
+  const mpDurumB = el('b', '', 'KAPALI'), mpDurumS = el('span', '', ''); mpDurum.append(mpDurumB, mpDurumS);
+  mpDugme.type = 'button'; mp.append(mpDurum, mpDugme); sar.appendChild(mp);
+  let mpAcik = false, mpIs = false;
+  mpDugme.onclick = async () => {
+    if (mpIs) return;
+    mpIs = true; mpDugme.disabled = true;
+    const ac = !mpAcik, r = await ctx.mpRelay(ac);
+    mpIs = false; mpDugme.disabled = false;
+    if (!r.ok) ctx.toast(r.error || 'İşlem yapılamadı', true);
+    mpCiz();
+  };
+  function mpCiz() {
+    const m = ctx.s && ctx.s.mp;
+    if (!m) { mpDugme.disabled = true; return; }
+    if (!mpIs) mpDugme.disabled = !ctx.canCommand;
+    mpDugme.title = ctx.canCommand ? '' : 'Yer Kontrol › Dronlar yazma yetkisi gerekir';
+    mpAcik = !!m.active;
+    mp.classList.toggle('acik', mpAcik); mp.classList.toggle('bagli', mpAcik && !!m.connected);
+    mpAlan.host.textContent = m.host || location.hostname; mpAlan.port.textContent = m.port ? String(m.port) : '—';
+    mpDugme.textContent = mpAcik ? 'DURDUR' : 'BAŞLAT'; mpDugme.className = 'yk-dugme ' + (mpAcik ? 'durdur' : 'baslat');
+    if (!mpAcik) { mpDurumB.textContent = 'KAPALI'; mpDurumS.textContent = 'Başlat’a basınca port açılır; dron bağlıyken çalışır.'; return; }
+    if (m.connected) {
+      mpDurumB.textContent = 'YER İSTASYONU BAĞLI';
+      mpDurumS.textContent = (m.peer || '') + ' · gelen ' + ctx.fmt.sayi(m.rx_packets) + ' / giden ' + ctx.fmt.sayi(m.tx_packets) + ' paket';
+    } else {
+      mpDurumB.textContent = 'AÇIK · BAĞLANTI BEKLENİYOR';
+      mpDurumS.textContent = (m.locked_ip ? 'Yalnız ' + m.locked_ip + ' adresinden bağlanılabilir (değiştirmek için durdurup yeniden başlatın) · ' : 'İlk bağlanan adrese kilitlenir · ')
+        + 'bağlantı olmazsa ' + ctx.fmt.sure(m.closes_in_s) + ' sonra kapanır';
+    }
+  }
   const ekle = el('button', 'yk-dugme', '+ Değer ekle'); ekle.type = 'button'; ekle.onclick = secimAc;
   const not = el('span', '', 'Kutuları sürükleyerek sıralayın; kaldırmak için üzerine gelip × düğmesine basın.');
   const boyG = el('div', 'yk-tel-boy');
@@ -143,4 +196,5 @@ export function init(kok, ctx) {
   }
   boyUygula(); kur(); ciz();
   ctx.on('state', ciz); ctx.on('conn', ciz);
+  ctx.on('state', mpCiz); ctx.on('conn', mpCiz); mpCiz();
 }

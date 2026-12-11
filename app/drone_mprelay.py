@@ -34,6 +34,11 @@ ile de bağlanayım." Simülatördeki mekanizmanın (app/flightsim.py _udp_ac/_U
 - EKRANDAN BAĞIMSIZ (kullanıcı kararı: "pencere kapanışına koyma, MP panelinden kapatayım"): Canlı Uçuş ekranı kapansa da aktarım açık
   kalır; MP panelindeki "Kapat" ile, hareketsizlikte ya da görev kapanınca kapanır. MP bağlıyken sanal dron izleyici kalmasa da
   durmaz (sim_keepalive).
+- YER KONTROL (kullanıcı isteği: "Telemetri ekranında başlat düğmesi; başlatırsa Mission Planner ya da QGround TCP ile bağlanabilsin"):
+  Yer Kontrol dronları (app/gcs.py; gizli köprü, görev / uçuş kaydı yok) için de aynı aktarım açılır — open_gcs / close_gcs. Kayıt anahtarı
+  -(Yer Kontrol dron kimliği)'dir (uçuş kimlikleri pozitiftir, çakışmaz); görev durumu denetimi yapılmaz, satırlar genel konsola düşmez
+  (gizli köprü Canlı Uçuş'ta görünmez), denetim kaydı 'gcs_drone' üzerine yazılır. Diğer kurallar (IP kilidi, hız sınırı, hareketsizlikte
+  ve köprü 120 sn çevrimdışı kalınca kapanma) aynıdır.
 """
 import asyncio
 import os
@@ -135,7 +140,8 @@ def split_frames(buf):
 class Relay:
     def __init__(self, flight, user, pair_sysid, host):
         self.flight_id = int(flight['id'])
-        self.task_id = int(flight['task_id'])
+        self.task_id = int(flight['task_id']) if flight.get('task_id') else None   # None: Yer Kontrol dronu (görev yok)
+        self.gcs_id = int(flight['gcs_id']) if flight.get('gcs_id') else None
         self.drone_id = flight.get('drone_id')
         self.drone_code = flight.get('drone_code')
         self.bridge_id = int(flight['bridge_id'])   # gerçek köprü (pozitif) ya da sanal dron (negatif, -dron kimliği)
@@ -501,7 +507,7 @@ class Relay:
         sysid = self._target_sysid(b)
         try:
             hub.console_line(b, sysid, 'MP', text, sev)
-            if genel:
+            if genel and not self.gcs_id:
                 hub.global_line(b, sysid, 'MP', f'D{sysid} {text}', sev)
         except Exception:   # noqa: BLE001
             pass
@@ -510,13 +516,14 @@ class Relay:
         self._event(text, 'uyari' if severity <= 4 else 'bilgi')
 
     def _audit(self, action, detail, user_id=None):
-        rid, fid = self.flight_id, self.drone_code
+        rid, fid = self.gcs_id or self.flight_id, self.drone_code
+        tur = 'gcs_drone' if self.gcs_id else 'field_flight'
 
         def work():
             try:
                 with db.connect() as conn:
                     kim = 'sanal dron' if self.sim else f'köprü {self.bridge_id}'
-                    db.audit(conn, user_id, action, 'field_flight', rid, f"{fid or ''} · {kim} · {detail}"[:500])
+                    db.audit(conn, user_id, action, tur, rid, f"{fid or ''} · {kim} · {detail}"[:500])
                     conn.commit()
             except Exception:   # noqa: BLE001
                 pass
@@ -573,6 +580,21 @@ def close_relay(flight_id, reason, user=None):
     return True
 
 
+# ---- Yer Kontrol dronları (app/gcs.py) ----
+def get_gcs(gid):
+    return get(-int(gid))
+
+
+async def open_gcs(gid, name, bridge_id, user, host=None):
+    """Yer Kontrol dronu için aktarımı açar (idempotent) → (Relay, yeni mi)."""
+    return await open_relay({'id': -int(gid), 'task_id': None, 'drone_id': None, 'drone_code': name, 'bridge_id': int(bridge_id), 'sysid': None,
+                             'gcs_id': int(gid)}, user, None, host)
+
+
+def close_gcs(gid, reason, user=None):
+    return close_relay(-int(gid), reason, user)
+
+
 def reset_ip(flight_id, user):
     r = get(flight_id)
     if r is None:
@@ -617,7 +639,7 @@ def izleyici(bridge_id, sysid):
 
 def bridge_info_extra(bridge):
     """Köprü info'suna eklenen alan: açık aktarımların uçuş kimlikleri."""
-    return [r.flight_id for r in for_bridge(bridge.id)]
+    return [r.flight_id for r in for_bridge(bridge.id) if not r.gcs_id]
 
 
 def _ensure_maintenance():
@@ -655,12 +677,12 @@ async def _maintenance():
         if RELAYS and now - last_task_check >= TASK_CHECK_S:
             last_task_check = now
             try:
-                st = await asyncio.to_thread(_task_statuses, {r.task_id for r in RELAYS.values()})
+                st = await asyncio.to_thread(_task_statuses, {r.task_id for r in RELAYS.values() if r.task_id is not None} or {0})
             except Exception:   # noqa: BLE001
                 st = None
             if st is not None:
                 for fid, r in list(RELAYS.items()):
-                    if st.get(r.task_id) not in OPEN_TASK:
+                    if r.task_id is not None and st.get(r.task_id) not in OPEN_TASK:
                         close_relay(fid, 'görev kapandı')
 
 

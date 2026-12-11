@@ -26,7 +26,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, W
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from . import auth, cameras, config, db, drone_hub, drone_video
+from . import auth, cameras, config, db, drone_hub, drone_mprelay, drone_video
 
 router = APIRouter(prefix='/api/gcs')
 ws_router = APIRouter()
@@ -312,6 +312,7 @@ async def delete_drone(gid: int, user=Depends(drones_user), conn=db.DB):
     db.audit(conn, user['id'], 'Yer Kontrol: dron kaydını sildi', 'gcs_drone', gid, old['name'])
     conn.commit()
     _harita_yenile()
+    drone_mprelay.close_gcs(gid, 'dron kaydı silindi', user)
     if old['bridge_id']:
         await drone_hub.disconnect_bridge(old['bridge_id'])
     return {'ok': True}
@@ -756,6 +757,40 @@ _DURUM_ALAN = ('sysid', 'type', 'type_name', 'armed', 'mode', 'lat', 'lon', 'alt
                'home_lat', 'home_lon', 'home_alt', 'last_text', 'flight_s', 'dist_m', 'last_hb', 'updated', 'pkt', 'mis_dl')
 
 
+def _vekilsiz_host():
+    try:
+        from . import live_rtmp
+        return (live_rtmp.HOST or '')[:120]
+    except Exception:   # noqa: BLE001
+        return ''
+
+
+def _mp_bilgi(g, host=None):
+    """Mission Planner / QGroundControl aktarımının durumu (app/drone_mprelay.py; Telemetri ekranının alt şeridi)."""
+    r = drone_mprelay.get_gcs(g['id'])
+    if r is None:
+        return {'active': False, 'host': drone_mprelay.PUBLIC_HOST or host or None, 'port': drone_mprelay.preferred_port({'id': -g['id']})}
+    i = r.info()
+    return {'active': True, 'host': i['host'], 'port': i['port'], 'connected': i['connected'], 'peer': i['peer'], 'locked_ip': i['locked_ip'], 'transport': i['transport'],
+            'rx_packets': i['rx_packets'], 'tx_packets': i['tx_packets'], 'closes_in_s': i['closes_in_s'], 'opened_by': i['opened_by'], 'opened_at': r.opened_at}
+
+
+async def mp_komut(user, g, yaz, ac, host):
+    """Telemetri ekranındaki BAŞLAT / DURDUR: drona Mission Planner ya da QGroundControl'ün TCP ile bağlanacağı sunucu portunu açar / kapatır."""
+    if not yaz:
+        return {'t': 'mp_res', 'ok': False, 'error': 'Bağlantıyı başlatmak için Yer Kontrol › Dronlar yazma yetkisi gerekir'}
+    try:
+        if ac:
+            if not g.get('bridge_id'):
+                return {'t': 'mp_res', 'ok': False, 'error': 'Dron kaydının köprüsü yok'}
+            await drone_mprelay.open_gcs(g['id'], g['name'], g['bridge_id'], user, drone_mprelay.PUBLIC_HOST or host or None)
+        else:
+            drone_mprelay.close_gcs(g['id'], 'kullanıcı durdurdu', user)
+        return {'t': 'mp_res', 'ok': True, 'mp': _mp_bilgi(g, host)}
+    except Exception as e:   # noqa: BLE001 — köprü bağlı değil / eski sürüm / boş port yok
+        return {'t': 'mp_res', 'ok': False, 'error': str(e)[:240] or 'Bağlantı başlatılamadı'}
+
+
 def _durum_paketi(g, o_at):
     b = drone_hub.BRIDGES.get(g['bridge_id'])
     sysid, st = _arac(b)
@@ -788,6 +823,9 @@ async def ws_drone(ws: WebSocket, gid: int):
         await ws.close(code=4404)
         return
     yaz = _yazabilir(user, 'gcs.drones')
+    # Gösterilecek sunucu adresi: LIVE_MP_PUBLIC_HOST → (yoksa) RTMP için tanımlı vekilsiz adres LIVE_RTMP_HOST → (yoksa) istek Host'u.
+    # Alan adı Cloudflare vekilinin arkasındaysa TCP portu oradan geçmez; bu yüzden vekilsiz adres önceliklidir.
+    host = _vekilsiz_host() or re.sub(r':\d+$', '', (ws.headers.get('host') or '').strip())[:120]
     link = drone_hub.parse_link(g['link'])
     await ws.send_text(json.dumps({'t': 'hello', 'drone': {'id': g['id'], 'name': g['name'], 'color': g['color'], 'vehicle': g['vehicle'],
                                                              'vehicle_text': VEHICLES.get(g['vehicle']), 'link_text': link_ozet(link)},
@@ -808,6 +846,7 @@ async def ws_drone(ws: WebSocket, gid: int):
                                                                              'vehicle_text': VEHICLES.get(y['vehicle'])}}, ensure_ascii=False))
                 g.update(y)
             p = _durum_paketi(g, g.get('open_at'))
+            p['mp'] = _mp_bilgi(g, host)
             if p['online'] != cevrimici:
                 cevrimici, son_kayit = p['online'], 0.0   # bağlandı / koptu: oturum başlangıcı hemen yenilensin
             await ws.send_text(json.dumps(p, ensure_ascii=False))
@@ -827,6 +866,8 @@ async def ws_drone(ws: WebSocket, gid: int):
                 continue
             if m.get('t') == 'mission_read':
                 await ws.send_text(json.dumps(await gorev_oku(user, g, yaz), ensure_ascii=False))
+            elif m.get('t') in ('mp_start', 'mp_stop'):
+                await ws.send_text(json.dumps(await mp_komut(user, g, yaz, m['t'] == 'mp_start', host), ensure_ascii=False))
     except (WebSocketDisconnect, RuntimeError):
         pass
     finally:

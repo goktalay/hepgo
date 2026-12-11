@@ -17,7 +17,7 @@ body{background:var(--arka);color:var(--metin);font-family:"Segoe UI",system-ui,
 .yk-logo{display:flex;align-items:center;height:clamp(40px,6.5vh,72px)}
 .yk-logo img{max-height:100%;max-width:min(22vw,260px);object-fit:contain}
 .yk-logo.sag{justify-content:flex-end}
-.yk-logo img{background:#fff;border-radius:8px;padding:4px 10px}
+.yk-logo.sag img{max-height:74%}
 .yk-orta{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
 .yk-ad{display:flex;align-items:center;gap:12px;font-size:clamp(20px,2.6vh,34px);letter-spacing:.02em;min-width:0}
 .yk-ad b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}

@@ -118,7 +118,9 @@
     }
     for (i = 0; i < liste.length; i++) {
       f = liste[i];
-      if (Number(f.bridge_id) !== Number(h.bridge_id) || f.protocol === "sanal") continue;
+      // çift hat: etkin hat ikinci köprü (bridge2_id) olabilir — uçuş iki köprüden de tanınır
+      var b2 = (f.bridge2_id === null || f.bridge2_id === undefined) ? NaN : Number(f.bridge2_id);
+      if ((Number(f.bridge_id) !== Number(h.bridge_id) && b2 !== Number(h.bridge_id)) || f.protocol === "sanal") continue;
       if (Number(f.sysid) === Number(h.sysid)) return f;
       if (f.sysid === null || f.sysid === undefined) aday = aday || f;
     }

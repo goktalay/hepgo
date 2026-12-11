@@ -224,7 +224,8 @@ def _dron_satiri(r, ozet, yaz):
             'first_at': o.get('first_at'), 'last_seen': db.now() if b is not None else o.get('last_seen'),
             'packets': (b.packets if b is not None else 0) + (o.get('packets') or 0), 'host': b.host if b is not None else None,
             'telemetry': bool(st and now - (d.get('last_hb') or 0) < 5), 'sysid': sysid,
-            'mode': d.get('mode'), 'armed': bool(d.get('armed')), 'batt_pct': d.get('batt_pct'), 'alt_rel': d.get('alt_rel'), 'sats': d.get('sats')}
+            'mode': d.get('mode'), 'armed': bool(d.get('armed')), 'batt_pct': d.get('batt_pct'), 'alt_rel': d.get('alt_rel'), 'sats': d.get('sats'),
+            **_prog_alan('dron', r['id'])}
 
 
 def _dronlar(conn, user, where='1=1', args=()):
@@ -446,7 +447,7 @@ def _kameralar(conn, user, where='1=1', args=()):
                     'online': online, 'connected_at': z.get('open_at') if online else None, 'connected_s': acik_s, 'total_s': (z.get('closed_s') or 0) + acik_s,
                     'sessions': z.get('sessions') or 0, 'drops': z.get('drops') or 0, 'first_at': z.get('first_at'),
                     'last_seen': db.now() if online else z.get('last_seen'), 'status': st.get('status'), 'detail': st.get('detail') or '',
-                    'kbps': st.get('kbps'), 'out_fps': st.get('fps')})
+                    'kbps': st.get('kbps'), 'out_fps': st.get('fps'), **_prog_alan('kamera', r['id'])})
     return out
 
 
@@ -531,6 +532,163 @@ def camera_sessions(kid: int, user=Depends(cams_user), conn=db.DB):
         s['seconds'] = int((b or now) - a) if a else 0
         s['open'] = s['ended_at'] is None
     return {'sessions': rows}
+
+
+# ---------------- Köprü programı: uzaktan yönetim ----------------
+# Köprü programı (1.1.0+) açık ve oturumluyken birkaç saniyede bir /program/poll çağırır: kendini tanıtır, çalışan köprülerini bildirir ve
+# web'den verilen komutları (başlat / durdur / yeniden başlat / programı kapat) alır. Durum bellektedir: sunucu yeniden başlarsa program bir
+# sonraki yoklamada yeniden görünür. Kapalı bir program komut alamaz — uzaktan yeniden AÇILAMAZ.
+PROGRAMLAR = {}           # inst → {'pid', 'user_id', 'user', 'host', 'ver', 'last', 'running': {(tur, id)}, 'queue': [komut], 'n'}
+UZAK_SON = {}             # (tur, id) → {'n', 'cmd', 'state': 'bekliyor' | 'tamam' | 'hata', 'error', 'at', 'by'}
+PROG_CANLI_SN = 12        # bu kadar süredir yoklamayan program çevrimdışı sayılır
+UZAK_BEKLEME_SN = 30      # komut bu sürede uygulanmazsa 'hata' (program yanıt vermedi)
+_UZAK_AD = {'start': 'başlat', 'stop': 'durdur', 'restart': 'yeniden başlat'}
+_INST_RE = re.compile(r'^[A-Za-z0-9_-]{16,64}$')
+_TUR_DUGUM = {'dron': 'gcs.drones', 'kamera': 'gcs.cameras'}
+
+
+def _prog_temizle(now=None):
+    now = now or time.time()
+    for inst in [i for i, p in PROGRAMLAR.items() if now - p['last'] > PROG_CANLI_SN]:
+        for c in PROGRAMLAR.pop(inst)['queue']:
+            _uzak_bitir(c, False, 'Köprü programı çevrimdışı oldu')
+    for u in UZAK_SON.values():
+        if u['state'] == 'bekliyor' and now - u['at'] > UZAK_BEKLEME_SN:
+            u.update(state='hata', error='Köprü programı yanıt vermedi')
+    for a in [a for a, u in UZAK_SON.items() if now - u['at'] > 600]:
+        del UZAK_SON[a]
+
+
+def _uzak_bitir(c, ok, hata=None):
+    u = UZAK_SON.get((c.get('tur'), c.get('id')))
+    if u and u['n'] == c['n'] and u['state'] == 'bekliyor':
+        u.update(state='tamam' if ok else 'hata', error=None if ok else _clean(hata, 200) or 'Uygulanamadı', at=time.time())
+
+
+def _prog_ozet(p):
+    return {'id': p['pid'], 'host': p['host'], 'ver': p['ver'], 'user': p['user'], 'running': len(p['running']), 'seen_s': int(time.time() - p['last'])}
+
+
+def _prog_alan(tur, kid):
+    """Kayıt satırına eklenen uzaktan yönetim bilgisi: köprüyü çalıştıran program + son uzaktan komutun durumu."""
+    _prog_temizle()
+    p = next((p for p in PROGRAMLAR.values() if (tur, kid) in p['running']), None)
+    u = UZAK_SON.get((tur, kid))
+    return {'program': _prog_ozet(p) if p else None, 'programs': len(PROGRAMLAR),
+            'remote': {'n': u['n'], 'cmd': u['cmd'], 'state': u['state'], 'error': u['error'], 'age_s': int(time.time() - u['at'])} if u else None}
+
+
+class ProgPollIn(BaseModel):
+    inst: str
+    host: Optional[str] = None
+    ver: Optional[str] = None
+    running: list = []
+    results: list = []
+    bye: bool = False
+
+
+@router.post('/program/poll')
+def program_poll(body: ProgPollIn, user=Depends(any_user)):
+    """Köprü programının kalp atışı: çalışan köprüler + uygulanan komutların sonucu gelir, bekleyen komutlar döner."""
+    if not _INST_RE.match(body.inst or ''):
+        raise HTTPException(400, 'Program kimliği geçersiz')
+    now = time.time()
+    _prog_temizle(now)
+    p = PROGRAMLAR.get(body.inst)
+    if p is not None and p['user_id'] != user['id']:
+        raise HTTPException(403, 'Bu program kimliği başka bir kullanıcıya ait')
+    if p is None:
+        if len(PROGRAMLAR) >= 50:
+            raise HTTPException(429, 'Çok fazla köprü programı açık')
+        p = PROGRAMLAR[body.inst] = {'pid': hashlib.sha256(body.inst.encode()).hexdigest()[:12], 'user_id': user['id'], 'queue': [], 'n': 0, 'running': set()}
+    p.update(user=user.get('full_name') or user['username'], host=_clean(body.host, 60) or '?', ver=_clean(body.ver, 20) or '?', last=now)
+    calisan = set()
+    for x in (body.running or [])[:200]:
+        if isinstance(x, dict) and x.get('tur') in _TUR_DUGUM and isinstance(x.get('id'), int):
+            calisan.add((x['tur'], x['id']))
+    p['running'] = calisan
+    for x in (body.results or [])[:50]:
+        if not isinstance(x, dict):
+            continue
+        c = next((c for c in p['queue'] if c['n'] == x.get('n')), None)
+        if c:
+            p['queue'].remove(c)
+            _uzak_bitir(c, bool(x.get('ok')), x.get('error'))
+    if body.bye:
+        for c in PROGRAMLAR.pop(body.inst)['queue']:
+            _uzak_bitir(c, False, 'Köprü programı kapandı')
+        return {'cmds': []}
+    return {'cmds': [{k: c[k] for k in ('n', 'tur', 'id', 'cmd')} for c in p['queue']], 'interval': 3}
+
+
+@router.get('/programs')
+def list_programs(user=Depends(any_user)):
+    _prog_temizle()
+    return {'programs': sorted((_prog_ozet(p) for p in PROGRAMLAR.values()), key=lambda x: (x['host'], x['id'])),
+            'can_exit': _yazabilir(user, 'gcs.drones') or _yazabilir(user, 'gcs.cameras')}
+
+
+class RemoteIn(BaseModel):
+    cmd: str
+    program: Optional[str] = None
+
+
+def _uzak_komut(conn, user, tur, kid, ad, body):
+    if not _yazabilir(user, _TUR_DUGUM[tur]):
+        raise HTTPException(403, 'Köprüyü uzaktan yönetmek için yazma yetkisi gerekir')
+    if body.cmd not in _UZAK_AD:
+        raise HTTPException(400, 'Komut geçersiz (start, stop, restart)')
+    _prog_temizle()
+    calistiran = next((p for p in PROGRAMLAR.values() if (tur, kid) in p['running']), None)
+    if body.cmd == 'start':
+        if calistiran:
+            raise HTTPException(409, f'Bu köprü zaten çalışıyor ({calistiran["host"]})')
+        adaylar = [p for p in PROGRAMLAR.values() if not body.program or p['pid'] == body.program]
+        if not adaylar:
+            raise HTTPException(409, 'Açık bir köprü programı yok. Uzaktan başlatmak için köprü programı (1.1.0 ve üzeri) bilgisayarda açık ve oturumlu olmalı.')
+        if len(adaylar) > 1:
+            raise HTTPException(409, 'Birden fazla köprü programı açık; hangisinde başlatılacağını seçin.')
+        p = adaylar[0]
+    else:
+        p = calistiran
+        if not p:
+            raise HTTPException(409, 'Bu köprü şu anda uzaktan yönetilebilen bir programda çalışmıyor. (Köprü çevrimiçi görünüyorsa program eski sürümdür: 1.1.0 ve üzeri gerekir.)')
+    if any(c['tur'] == tur and c['id'] == kid for c in p['queue']):
+        raise HTTPException(409, 'Bu köprü için bekleyen bir komut var')
+    p['n'] += 1
+    c = {'n': p['n'], 'tur': tur, 'id': kid, 'cmd': body.cmd, 'at': time.time()}
+    p['queue'].append(c)
+    UZAK_SON[(tur, kid)] = {'n': c['n'], 'cmd': body.cmd, 'state': 'bekliyor', 'error': None, 'at': c['at'], 'by': user['id']}
+    db.audit(conn, user['id'], f'Yer Kontrol: köprüyü uzaktan {_UZAK_AD[body.cmd]} komutu verdi', 'gcs_drone' if tur == 'dron' else 'gcs_camera', kid, f'{ad} · {p["host"]}')
+    conn.commit()
+    return {'ok': True, 'n': c['n'], 'program': _prog_ozet(p)}
+
+
+@router.post('/drones/{gid}/remote')
+def drone_remote(gid: int, body: RemoteIn, user=Depends(drones_user), conn=db.DB):
+    return _uzak_komut(conn, user, 'dron', gid, _dron(conn, gid)['name'], body)
+
+
+@router.post('/cameras/{kid}/remote')
+def camera_remote(kid: int, body: RemoteIn, user=Depends(cams_user), conn=db.DB):
+    return _uzak_komut(conn, user, 'kamera', kid, _kamera(conn, kid)['name'], body)
+
+
+@router.post('/programs/{pid}/exit')
+def program_exit(pid: str, user=Depends(any_user), conn=db.DB):
+    """Köprü programını uzaktan kapatır (tüm köprüleri durur). Program kapandıktan sonra uzaktan yeniden açılamaz."""
+    if not (_yazabilir(user, 'gcs.drones') or _yazabilir(user, 'gcs.cameras')):
+        raise HTTPException(403, 'Köprü programını kapatmak için Yer Kontrol yazma yetkisi gerekir')
+    _prog_temizle()
+    p = next((p for p in PROGRAMLAR.values() if p['pid'] == pid), None)
+    if not p:
+        raise HTTPException(404, 'Köprü programı çevrimiçi değil')
+    if not any(c['cmd'] == 'exit' for c in p['queue']):
+        p['n'] += 1
+        p['queue'].append({'n': p['n'], 'tur': None, 'id': None, 'cmd': 'exit', 'at': time.time()})
+    db.audit(conn, user['id'], 'Yer Kontrol: köprü programını uzaktan kapattı', 'gcs_app', None, f'{p["host"]} · v{p["ver"]} · {len(p["running"])} köprü çalışıyordu')
+    conn.commit()
+    return {'ok': True}
 
 
 # ---------------- Köprü programı (indirme) ----------------

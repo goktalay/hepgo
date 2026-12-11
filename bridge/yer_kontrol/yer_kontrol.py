@@ -16,6 +16,7 @@ import collections
 import http.cookiejar
 import json
 import os
+import re
 import secrets
 import socket
 import sys
@@ -350,6 +351,15 @@ class Motor:
         self.araclar = None
         self.pencere = None                # arayüzden "tepsiye çek" / "kapat" için geri çağrılar
         self.kapaniyor = threading.Event()
+        # uzaktan yönetim (web'den başlat / durdur / kapat): program kimliği kalıcıdır, komutlar ayrı iş parçacığında uygulanır
+        if not re.match(r'^[A-Za-z0-9_-]{16,64}$', str(self.ayar.get('ornek') or '')):
+            self.ayar['ornek'] = secrets.token_urlsafe(24)
+            self.ayar_yaz()
+        self.uzak_sonuc = []               # sunucuya bildirilecek komut sonuçları
+        self.uzak_gorulen = set()          # uygulanmaya başlanan komut numaraları (yineleme önleme)
+        self.uzak_gunluk = collections.deque(maxlen=20)
+        self.uzak_hata = None
+        self._veda = False
         threading.Thread(target=self._dongu, daemon=True, name='yk-dongu').start()
 
     def ayar_yaz(self):
@@ -370,6 +380,68 @@ class Motor:
                     pass
             if n % 3 == 0 and self.hepgo.acik:
                 self.listele(sessiz=True)
+                self.yokla()
+
+    # ---- uzaktan yönetim: sunucuyu yokla, web'den verilen komutları uygula ----
+    def _yoklama_govdesi(self, veda=False):
+        with self.kilit:
+            calisan = [{'tur': t, 'id': k} for (t, k), i in self.isler.items() if not i.durdu]
+            sonuc = list(self.uzak_sonuc)
+        return {'inst': self.ayar['ornek'], 'host': socket.gethostname()[:60], 'ver': VERSION, 'running': calisan, 'results': sonuc, 'bye': veda}, sonuc
+
+    def yokla(self):
+        govde, sonuc = self._yoklama_govdesi()
+        try:
+            y = self.hepgo.cagir('/api/gcs/program/poll', govde, sure=8) or {}
+            self.uzak_hata = None
+        except HepgoHata as e:      # eski sunucu (404) ya da ağ hatası: köprüler etkilenmez
+            self.uzak_hata = str(e)
+            return
+        with self.kilit:
+            self.uzak_sonuc = [x for x in self.uzak_sonuc if x not in sonuc]
+        for c in y.get('cmds') or []:
+            n = c.get('n')
+            if not isinstance(n, int) or n in self.uzak_gorulen:
+                continue
+            self.uzak_gorulen.add(n)
+            threading.Thread(target=self._uzak_uygula, args=(c,), daemon=True, name='yk-uzak').start()
+
+    def _uzak_uygula(self, c):
+        cmd, tur, kid, hata = c.get('cmd'), c.get('tur'), c.get('id'), None
+        ad = {'start': 'başlat', 'stop': 'durdur', 'restart': 'yeniden başlat', 'exit': 'programı kapat'}.get(cmd, str(cmd))
+        try:
+            if cmd == 'exit':
+                self.uzak_gunluk.append((time.time(), 'Uzaktan komut: programı kapat'))
+                self.veda()
+                (self.pencere or {}).get('cik', self.kapat)()
+                return
+            if tur not in ('dron', 'kamera') or not isinstance(kid, int):
+                raise HepgoHata(400, 'Komut geçersiz')
+            if cmd == 'start':
+                self.baslat(tur, kid)
+            elif cmd == 'stop':
+                self.durdur(tur, kid)
+            elif cmd == 'restart':
+                self.yenile(tur, kid)
+            else:
+                raise HepgoHata(400, 'Bilinmeyen komut')
+        except Exception as e:   # noqa: BLE001
+            hata = str(e) or type(e).__name__
+        self.uzak_gunluk.append((time.time(), 'Uzaktan komut: {} · {} #{}{}'.format(ad, tur, kid, ' — ' + hata if hata else '')))
+        with self.kilit:
+            self.uzak_sonuc.append({'n': c['n'], 'ok': hata is None, 'error': hata})
+        if self.hepgo.acik and not self.kapaniyor.is_set():
+            self.yokla()            # sonucu bir sonraki tura bırakmadan bildir
+
+    def veda(self):
+        """Kapanırken sunucuya haber ver: web'de program hemen çevrimdışı görünsün (en iyi çaba)."""
+        if self._veda or not self.hepgo.acik:
+            return
+        self._veda = True
+        try:
+            self.hepgo.cagir('/api/gcs/program/poll', self._yoklama_govdesi(veda=True)[0], sure=3)
+        except HepgoHata:
+            pass
 
     def listele(self, sessiz=False):
         try:
@@ -395,6 +467,8 @@ class Motor:
     def cikis(self):
         for a in list(self.isler):
             self.durdur(*a)
+        self.veda()
+        self._veda = False
         self.hepgo.cikis()
         self.kayitlar = {'dron': [], 'kamera': []}
 
@@ -457,7 +531,8 @@ class Motor:
         return {'surum': VERSION, 'giris': self.hepgo.acik, 'kullanici': self.hepgo.kullanici, 'sunucu': self.hepgo.alan or self.ayar.get('sunucu'),
                 'ayar': {'sunucu': self.ayar.get('sunucu') or VARSAYILAN_SUNUCU, 'kullanici': self.ayar.get('kullanici') or ''},
                 'meta': self.hepgo.meta, 'liste_hata': self.liste_hata, 'calisan': sum(1 for i in self.isler.values() if not i.durdu),
-                'dronlar': satirlar('dron'), 'kameralar': satirlar('kamera'), 'tepsi': bool(self.pencere and self.pencere.get('tepsi'))}
+                'dronlar': satirlar('dron'), 'kameralar': satirlar('kamera'), 'tepsi': bool(self.pencere and self.pencere.get('tepsi')),
+                'uzak': {'acik': self.hepgo.acik and self.uzak_hata is None, 'hata': self.uzak_hata, 'gunluk': [[int(t), m] for t, m in self.uzak_gunluk]}}
 
     def aygitlar(self):
         return {'portlar': seri_portlar(), 'usb': goruntu_core.usb_devices(ffmpeg_yolu()), 'ffmpeg': bool(self._ffmpeg_var())}
@@ -470,6 +545,7 @@ class Motor:
 
     def kapat(self):
         self.kapaniyor.set()
+        self.veda()
         for i in list(self.isler.values()):
             try:
                 i.durdur()

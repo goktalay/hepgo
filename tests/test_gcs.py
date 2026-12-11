@@ -122,6 +122,46 @@ def main():
     assert a.get(ap['files'][0]['url']).content[:2] == b'MZ'
 
     # --- silme: gizli köprü ve kamera satırı da gider ---
+    # --- uzaktan yönetim: köprü programı yoklaması + komut kuyruğu ---
+    inst = 'x' * 24
+    ok(a.post('/api/gcs/program/poll', json={'inst': 'kisa'}), 400)
+    assert ok(a.get('/api/gcs/programs')) == {'programs': [], 'can_exit': True}
+    ok(a.post('/api/gcs/drones/{}/remote'.format(d['id']), json={'cmd': 'start'}), 409)          # açık program yok
+    assert ok(a.post('/api/gcs/program/poll', json={'inst': inst, 'host': 'PC-1', 'ver': '1.1.0', 'running': []})) == {'cmds': [], 'interval': 3}
+    pr = ok(a.get('/api/gcs/programs'))['programs']
+    assert len(pr) == 1 and pr[0]['host'] == 'PC-1' and pr[0]['running'] == 0 and inst not in json.dumps(pr), pr
+    ok(a.post('/api/gcs/drones/{}/remote'.format(d['id']), json={'cmd': 'ucur'}), 400)
+    ok(a.post('/api/gcs/drones/{}/remote'.format(d['id']), json={'cmd': 'stop'}), 409)           # çalışmıyor
+    n = ok(a.post('/api/gcs/drones/{}/remote'.format(d['id']), json={'cmd': 'start'}))['n']
+    ok(a.post('/api/gcs/drones/{}/remote'.format(d['id']), json={'cmd': 'start'}), 409)          # bekleyen komut var
+    r = ok(a.get('/api/gcs/drones'))[0]
+    assert r['programs'] == 1 and r['program'] is None and r['remote']['state'] == 'bekliyor' and r['remote']['cmd'] == 'start', r
+    y = ok(a.post('/api/gcs/program/poll', json={'inst': inst, 'host': 'PC-1', 'ver': '1.1.0', 'running': []}))
+    assert y['cmds'] == [{'n': n, 'tur': 'dron', 'id': d['id'], 'cmd': 'start'}], y
+    y = ok(a.post('/api/gcs/program/poll', json={'inst': inst, 'host': 'PC-1', 'ver': '1.1.0', 'running': [{'tur': 'dron', 'id': d['id']}], 'results': [{'n': n, 'ok': True}]}))
+    assert y['cmds'] == [], y
+    r = ok(a.get('/api/gcs/drones'))[0]
+    assert r['program']['host'] == 'PC-1' and r['remote']['state'] == 'tamam', r
+    ok(a.post('/api/gcs/drones/{}/remote'.format(d['id']), json={'cmd': 'start'}), 409)          # zaten çalışıyor
+    n2 = ok(a.post('/api/gcs/drones/{}/remote'.format(d['id']), json={'cmd': 'stop'}))['n']
+    ok(a.post('/api/gcs/program/poll', json={'inst': inst, 'running': [{'tur': 'dron', 'id': d['id']}], 'results': [{'n': n2, 'ok': False, 'error': 'port meşgul'}]}))
+    r = ok(a.get('/api/gcs/drones'))[0]
+    assert r['remote']['state'] == 'hata' and r['remote']['error'] == 'port meşgul', r
+    n3 = ok(a.post('/api/gcs/cameras/{}/remote'.format(c['id']), json={'cmd': 'start'}))['n']
+    ok(a.post('/api/gcs/programs/{}/exit'.format('yok')), 404)
+    ok(a.post('/api/gcs/programs/{}/exit'.format(pr[0]['id'])))
+    y = ok(a.post('/api/gcs/program/poll', json={'inst': inst, 'running': []}))
+    assert [x['cmd'] for x in y['cmds']] == ['start', 'exit'] and y['cmds'][0]['n'] == n3, y
+    ok(a.post('/api/gcs/program/poll', json={'inst': inst, 'running': [], 'bye': True}))         # program kapanırken veda eder
+    assert ok(a.get('/api/gcs/programs'))['programs'] == []
+    r = ok(a.get('/api/gcs/cameras'))
+    r = next(x for x in r if x['id'] == c['id'])
+    assert r['remote']['state'] == 'hata' and 'kapandı' in r['remote']['error'] and r['programs'] == 0, r
+    # yoklamayı kesen program bir süre sonra çevrimdışı sayılır
+    ok(a.post('/api/gcs/program/poll', json={'inst': inst, 'running': []}))
+    gcs.PROGRAMLAR[inst]['last'] -= gcs.PROG_CANLI_SN + 1
+    assert ok(a.get('/api/gcs/programs'))['programs'] == []
+
     ok(a.delete('/api/gcs/drones/{}'.format(d['id'])))
     ok(a.delete('/api/gcs/cameras/{}'.format(c['id'])))
     assert ok(a.get('/api/gcs/drones')) == [] and len(ok(a.get('/api/gcs/cameras'))) == 2

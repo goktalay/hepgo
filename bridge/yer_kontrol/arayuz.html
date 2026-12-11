@@ -221,7 +221,7 @@ function ciz(bastan) {
   if (!D) return;
   $('giris').hidden = D.giris; $('ana').hidden = !D.giris;
   if (!D.giris) { if (!$('g-sunucu').value) $('g-sunucu').value = D.ayar.sunucu || ''; if (!$('g-kullanici').value) $('g-kullanici').value = D.ayar.kullanici || ''; $('g-surum').textContent = 'sürüm ' + D.surum; if (D.liste_hata && D.calisan) $('g-hata').textContent = 'Oturum süresi doldu; köprüler çalışmayı sürdürüyor. Yönetmek için yeniden giriş yapın.'; return; }
-  $('u-kim').textContent = (D.kullanici || '') + ' · ' + (D.sunucu || ''); $('u-tepsi').textContent = D.tepsi ? 'Tepsiye çek' : 'Simge durumuna küçült';
+  $('u-kim').textContent = (D.kullanici || '') + ' · ' + (D.sunucu || '') + (D.uzak ? (D.uzak.acik ? ' · uzaktan yönetim açık' : ' · uzaktan yönetim yok') : ''); $('u-kim').title = D.uzak ? (D.uzak.hata || (D.uzak.gunluk || []).map(g => new Date(g[0] * 1000).toLocaleTimeString('tr-TR') + ' ' + g[1]).join('\n') || 'Web’deki Yer Kontrol sayfasından köprüler başlatılıp durdurulabilir') : ''; $('u-tepsi').textContent = D.tepsi ? 'Tepsiye çek' : 'Simge durumuna küçült';
   $('s-dron').textContent = D.dronlar.length; $('s-kamera').textContent = D.kameralar.length;
   $('y-alt').textContent = 'Sürüm ' + D.surum + (D.calisan ? ' · ' + D.calisan + ' köprü çalışıyor' : '');
   const dron = bolum === 'dron', liste = dron ? D.dronlar : D.kameralar, m = D.meta || {};

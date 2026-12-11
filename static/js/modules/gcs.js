@@ -65,6 +65,14 @@ const STIL = `
 .ykm-islem button,.ykm-sekme button{border:1px solid var(--cizgi2);background:var(--yuzey2);color:var(--m2);border-radius:9px;padding:6px 11px;font-size:12.5px;font-weight:600;transition:.12s}
 .ykm-islem button:hover,.ykm-sekme button:hover{border-color:var(--renk);color:var(--m)}
 .ykm-islem button.sil:hover{border-color:var(--kt);color:var(--kt)}
+.ykm-uzak{display:flex;gap:7px;align-items:center;flex-wrap:wrap;background:var(--bg2);border:1px solid var(--cizgi);border-radius:11px;padding:7px 10px}
+.ykm-uzak small{font-size:10px;letter-spacing:.12em;color:var(--m3);font-weight:700}
+.ykm-uzak span{flex:1;min-width:120px;font-size:12.5px;color:var(--m2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ykm-uzak span.kt{color:var(--kt)} .ykm-uzak span.uy{color:var(--uy)} .ykm-uzak span.ok{color:var(--ok)}
+.ykm-uzak button{border:1px solid var(--cizgi2);background:var(--yuzey2);color:var(--m);border-radius:9px;padding:6px 12px;font-size:12.5px;font-weight:700;transition:.12s}
+.ykm-uzak button:hover:not(:disabled){border-color:var(--renk)}
+.ykm-uzak button.bas{border-color:rgba(52,211,153,.5);color:var(--ok)} .ykm-uzak button.dur{border-color:rgba(248,113,113,.5);color:var(--kt)}
+.ykm-uzak button:disabled{opacity:.4;cursor:not-allowed}
 .ykm-rozetler{display:flex;gap:6px;flex-wrap:wrap}
 .ykm-rozet{font-size:11.5px;font-weight:700;letter-spacing:.04em;border-radius:99px;padding:3px 10px;border:1px solid var(--cizgi2);color:var(--m2);white-space:nowrap}
 .ykm-rozet.ok{color:var(--ok);border-color:rgba(52,211,153,.4);background:rgba(52,211,153,.1)}
@@ -160,6 +168,10 @@ function kartKur(tur, k, yukle) {
       if (!await confirmDialog('Kaydı sil', `${q.k.name} silinsin mi? Bağlantı geçmişi de silinir; köprü programındaki kart çalışmaz hâle gelir.`, { okLabel: 'Sil', danger: true })) return;
       await api.del(`/api/gcs/${tur}/${q.k.id}`).catch(toastError); toast('Silindi'); yukle();
     } }, 'Sil'));
+  // uzaktan yönetim: köprü programına (1.1.0+) başlat / durdur / yeniden başlat komutu
+  q.uDurum = h('span'); q.uBas = h('button', { class: 'bas', onclick: () => uzakKomut(q, 'start') }, '▶ Başlat');
+  q.uDur = h('button', { class: 'dur', onclick: () => uzakKomut(q, 'stop') }, '■ Durdur'); q.uYen = h('button', { onclick: () => uzakKomut(q, 'restart') }, '↻ Yeniden başlat');
+  q.uzak = h('div', { class: 'ykm-uzak' }, h('small', null, 'KÖPRÜ'), q.uDurum, q.uBas, q.uDur, q.uYen);
   // canlı değer kutuları: grafiği olanlara tıklanınca grafik o diziye geçer
   q.kutu = {}; q.canli = h('div', { class: 'ykm-canli' });
   const kutular = dron ? [['mod', 'MOD'], ['motor', 'MOTOR'], ['irtifa', 'İRTİFA', 'irtifa'], ['batarya', 'BATARYA', 'batarya'], ['uydu', 'UYDU', 'uydu'], ['ag', 'PAKET/SN', 'ag']]
@@ -182,9 +194,35 @@ function kartKur(tur, k, yukle) {
     dron ? EKRANLAR.map(([e, ad, no]) => h('button', { title: `${ad} ekranını ayrı pencerede aç (ayrı monitöre taşınabilir)`, onclick: () => ekranAc(e, `d=${q.k.id}`) }, h('i', null, no), ad))
       : h('button', { onclick: () => ekranAc('kamera', `k=${q.k.id}`) }, 'Kamera görüntüsü'),
     dron ? h('button', { class: 'hepsi', title: 'Beş ekranı birden açar (tarayıcı açılır pencere izni isteyebilir)', onclick: () => EKRANLAR.forEach(([e]) => ekranAc(e, `d=${q.k.id}`)) }, 'Tümünü aç') : null);
-  q.kok = h('div', { class: 'ykm' }, h('div', { class: 'ykm-bas' }, q.ikon, h('div', { class: 'ykm-ad' }, q.ad, q.altYazi), islem), q.rozetler, q.canli, q.grafik, q.sekme, q.bilgi, alt);
+  q.kok = h('div', { class: 'ykm' }, h('div', { class: 'ykm-bas' }, q.ikon, h('div', { class: 'ykm-ad' }, q.ad, q.altYazi), islem), q.rozetler, q.uzak, q.canli, q.grafik, q.sekme, q.bilgi, alt);
   new ResizeObserver(() => grafikCiz(q)).observe(q.cv);
   return q;
+}
+
+const UZAK_AD = { start: ['Başlatılıyor…', 'Köprü başlatıldı', 'Başlatılamadı'], stop: ['Durduruluyor…', 'Köprü durduruldu', 'Durdurulamadı'], restart: ['Yeniden başlatılıyor…', 'Köprü yeniden başlatıldı', 'Yeniden başlatılamadı'] };
+async function uzakKomut(q, cmd) {
+  const k = q.k, dron = q.tur === 'drones', govde = { cmd };
+  try {
+    if (cmd === 'start') {
+      const { programs } = await api.get('/api/gcs/programs');
+      if (!programs.length) { toast('Açık köprü programı yok — program (1.1.0 ve üzeri) bilgisayarda açık ve oturumlu olmalı', 'err'); return; }
+      if (programs.length > 1) {
+        const sec = h('select', { class: 'input' }, programs.map(p => h('option', { value: p.id }, `${p.host} · v${p.ver} · ${p.user} · ${p.running} köprü çalışıyor`)));
+        const tamam = await new Promise(coz => modal({ title: `${k.name}: hangi bilgisayarda başlatılsın?`, body: field('Köprü programı', sec, 'Dron / kamera hangi bilgisayara bağlıysa onu seçin.'), onClose: () => coz(false),
+          actions: [{ label: 'Vazgeç', onClick: () => { coz(false); } }, { label: 'Başlat', class: 'primary', onClick: () => { coz(true); } }] }));
+        if (!tamam) return;
+        govde.program = sec.value;
+      }
+    } else {
+      const ucuyor = dron && k.online && k.telemetry;
+      const metin = cmd === 'stop'
+        ? `${k.name} köprüsü durdurulsun mu? ${dron ? 'Telemetri ve komut bağlantısı kesilir.' : 'Görüntü kesilir.'}${ucuyor ? (k.armed ? ' DİKKAT: dron ARM durumda — uçuş sırasında durdurmayın!' : ' Drondan şu anda veri geliyor.') : ''} Program açık kaldıkça buradan yeniden başlatabilirsiniz.`
+        : `${k.name} köprüsü yeniden başlatılsın mı? Bağlantı birkaç saniye kesilir.${ucuyor && k.armed ? ' DİKKAT: dron ARM durumda!' : ''}`;
+      if (!await confirmDialog(cmd === 'stop' ? 'Köprüyü durdur' : 'Köprüyü yeniden başlat', metin, { okLabel: cmd === 'stop' ? 'Durdur' : 'Yeniden başlat', danger: cmd === 'stop' || (ucuyor && k.armed) })) return;
+    }
+    const y = await api.post(`/api/gcs/${q.tur}/${k.id}/remote`, govde);
+    q.uzakN = y.n; q.uDurum.textContent = UZAK_AD[cmd][0]; q.uDurum.className = 'uy';
+  } catch (e) { toastError(e); }
 }
 
 const KAM_DURUM = { canli: ['ok', 'Canlı'], kare_yok: ['kt', 'Görüntü yok'], basliyor: ['uy', 'Kaynak açılıyor'], bekliyor: ['uy', 'Bekliyor'], hata: ['kt', 'Kaynak hatası'], h265: ['uy', 'H.265 kaynak'], kopru_yok: ['', 'Köprü yok'] };
@@ -201,6 +239,20 @@ function kartGuncelle(q, k, ornekEkle = true) {
   if (dron && k.online) roz.push(k.telemetry ? ['ok', 'Dron: veri geliyor'] : ['uy', 'Dron: veri yok']);
   if (dron && canli && k.armed) roz.push(['uy', 'ARM · motor çalışıyor']);
   if (!dron && k.online) { const d = KAM_DURUM[k.status] || ['uy', k.status || '—']; roz.push([d[0], `Kamera: ${d[1].toLocaleLowerCase('tr-TR')}`]); }
+  // uzaktan yönetim satırı
+  const u = k.remote, bekliyor = !!(u && u.state === 'bekliyor'), pr = k.program;
+  if (u && q.uzakN === u.n && !bekliyor) { q.uzakN = null; if (u.state === 'tamam') toast(`${k.name}: ${UZAK_AD[u.cmd][1]}`); else toast(`${k.name}: ${UZAK_AD[u.cmd][2]} — ${u.error || 'bilinmeyen hata'}`, 'err'); }
+  q.uzak.hidden = !k.can_edit;
+  q.uBas.hidden = !!pr || k.online; q.uDur.hidden = q.uYen.hidden = !pr;
+  q.uBas.disabled = bekliyor || !k.programs; q.uDur.disabled = q.uYen.disabled = bekliyor;
+  let um, us = '';
+  if (bekliyor) { um = UZAK_AD[u.cmd][0]; us = 'uy'; }
+  else if (u && u.state === 'hata' && u.age_s < 30) { um = `${UZAK_AD[u.cmd][2]}: ${u.error || ''}`; us = 'kt'; }
+  else if (pr) { um = `${pr.host} · v${pr.ver} programında çalışıyor`; us = 'ok'; }
+  else if (k.online) { um = 'Eski sürüm programda çalışıyor — uzaktan yönetim için 1.1.0 ve üzeri gerekir'; us = 'uy'; }
+  else if (k.programs) um = 'Durdu — köprü programı açık, buradan başlatılabilir';
+  else um = 'Durdu — açık köprü programı yok (uzaktan başlatılamaz)';
+  q.uDurum.textContent = um; q.uDurum.title = um; q.uDurum.className = us;
   clear(q.rozetler, roz.map(([s, m, nabiz]) => h('span', { class: `ykm-rozet${s ? ` ${s}` : ''}` }, nabiz ? h('i') : null, m)));
   // örnek (grafik geçmişi)
   if (ornekEkle) {
@@ -209,7 +261,8 @@ function kartGuncelle(q, k, ornekEkle = true) {
       const o = q.onceki; o0 = o; v.ag = o && k.online && k.packets >= o.p && simdi > o.t ? (k.packets - o.p) / ((simdi - o.t) / 1000) : 0; q.onceki = { p: k.packets || 0, t: simdi };
       v.irtifa = canli ? Number(k.alt_rel) || 0 : 0; v.batarya = canli && k.batt_pct >= 0 ? Number(k.batt_pct) || 0 : 0; v.uydu = canli ? Number(k.sats) || 0 : 0;
     } else { v.hiz = canli ? Number(k.kbps) || 0 : 0; v.fps = canli ? Number(k.out_fps) || 0 : 0; }
-    if (!(dron && k.online && !o0)) q.ornek.push({ t: simdi, on: !!k.online, canli, v });   // ilk ölçümde paket hızı bilinmez: örnek atlanır if (q.ornek.length > ORNEK_MAKS) q.ornek.shift();
+    if (!(dron && k.online && !o0)) q.ornek.push({ t: simdi, on: !!k.online, canli, v });   // ilk ölçümde paket hızı bilinmez: örnek atlanır
+    if (q.ornek.length > ORNEK_MAKS) q.ornek.shift();
   }
   const son = q.ornek[q.ornek.length - 1] || { v: {} };
   const yaz = (a, metin, birim, sinif) => { const x = q.kutu[a]; clear(x.b, metin, birim && metin !== '—' ? h('em', null, birim) : null); x.d.className = `ykm-kutu${x.dizi ? ' sec' : ''}${x.dizi === q.dizi ? ' secili' : ''}${sinif ? ` ${sinif}` : ''}`; };
@@ -228,6 +281,25 @@ function kartGuncelle(q, k, ornekEkle = true) {
   q.b.basladi.textContent = k.online ? zaman(k.connected_at) : '—'; q.b.bagli.textContent = k.online ? sure(k.connected_s) : '—'; q.b.toplam.textContent = sure(k.total_s);
   q.b.sayi.textContent = String(k.sessions || 0); q.b.kopma.textContent = String(k.drops || 0); q.b.son.textContent = k.online ? 'şimdi' : zaman(k.last_seen); q.b.kopru.textContent = k.host || '—';
   grafikCiz(q);
+}
+
+// Açık köprü programları (1.1.0+ yoklama yapar): bilgisayar, sürüm, çalışan köprü sayısı + "Programı kapat"
+function programKarti(root) {
+  const govde = h('div', { class: 'card', style: { marginBottom: '14px' } });
+  root.append(govde);
+  let imza = null;
+  return async () => {
+    const v = await api.get('/api/gcs/programs').catch(() => null); if (!v) return;
+    const yeni = JSON.stringify([v.programs.map(p => [p.id, p.host, p.ver, p.user, p.running]), v.can_exit]); if (yeni === imza) return; imza = yeni;
+    clear(govde, h('b', null, 'Açık köprü programları'),
+      v.programs.length ? h('div', { style: { display: 'grid', gap: '8px', marginTop: '10px' } }, v.programs.map(p => h('div', { style: { display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' } },
+        h('span', { class: 'badge green' }, 'Çevrimiçi'), h('b', null, p.host), h('span', { class: 'small muted', style: { flex: '1', minWidth: '160px' } }, `v${p.ver} · ${p.user} · ${p.running} köprü çalışıyor`),
+        v.can_exit ? h('button', { class: 'btn danger', onclick: async () => {
+          if (!await confirmDialog('Köprü programını kapat', `${p.host} bilgisayarındaki köprü programı kapatılsın mı? ${p.running ? `Çalışan ${p.running} köprü durur (telemetri / görüntü kesilir). ` : ''}Program kapandıktan sonra buradan YENİDEN AÇILAMAZ — o bilgisayarda elle açılması gerekir.`, { okLabel: 'Programı kapat', danger: true })) return;
+          try { await api.post(`/api/gcs/programs/${p.id}/exit`, {}); toast('Kapatma komutu gönderildi'); } catch (e) { toastError(e); }
+        } }, 'Programı kapat') : null)))
+        : h('div', { class: 'small muted', style: { marginTop: '6px' } }, 'Şu anda açık köprü programı görünmüyor. Köprüleri buradan başlatıp durdurabilmek için köprü programı (1.1.0 ve üzeri) bilgisayarda açık ve oturumlu olmalı; kapalı bir program uzaktan açılamaz.'));
+  };
 }
 
 function indirmeKarti(root, meta) {
@@ -266,6 +338,7 @@ export async function render(view, params) {
     tabs: sekmeler.length > 1 ? segmented(sekmeler, cur, k => { location.hash = `#/gcs/${k}`; }, { tabs: true }) : null }), ust, liste);
   if (!cur) { clear(liste, h('div', { class: 'card empty' }, 'Bu modülde yetkili olduğunuz bir bölüm yok.')); return; }
   await indirmeKarti(ust, meta);
+  const programlar = programKarti(ust); await programlar();
   if (!stilVar) { stilVar = true; document.head.appendChild(h('style', null, STIL)); }
   const izgara = h('div', { class: 'ykm-izgara' }), bos = h('div');
   clear(liste, bos, izgara);
@@ -286,4 +359,5 @@ export async function render(view, params) {
   };
   await yukle().catch(e => clear(bos, h('div', { class: 'card empty' }, `Liste alınamadı: ${e.message || e}`)));
   every(1000, () => { yukle().catch(() => {}); });
+  every(3000, () => { programlar().catch(() => {}); });
 }

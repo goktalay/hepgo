@@ -791,6 +791,75 @@ async def mp_komut(user, g, yaz, ac, host):
         return {'t': 'mp_res', 'ok': False, 'error': str(e)[:240] or 'Bağlantı başlatılamadı'}
 
 
+# Telemetri ekranındaki komut panelleri (static/gcs/js/ekran_komut.js). Komutlar Canlı Uçuş'un kurallarıyla (drone_hub: ön adımlar, konsol
+# satırları, akış kilidi) gider; yetki Yer Kontrol › Dronlar yazma iznidir, denetim kaydı 'gcs_drone' üzerine yazılır.
+KOMUTLAR = {'arm', 'disarm', 'set_mode', 'takeoff', 'land', 'rtl', 'altitude_change', 'set_home', 'reboot', 'mission_run', 'mission_pause',
+            'mission_resume', 'mission_jump', 'mission_clear', 'param_list', 'param_get', 'param_set'}
+
+
+async def komut(user, g, yaz, m):
+    """{t:'cmd', rid, name, params} → {t:'cmd_res', rid, ok, result?, error?}"""
+    rid, name = m.get('rid'), str(m.get('name') or '')
+    params = dict(m.get('params')) if isinstance(m.get('params'), dict) else {}
+
+    def son(ok, **ek):
+        return {'t': 'cmd_res', 'rid': rid, 'ok': ok, **ek}
+    if not yaz:
+        return son(False, error='Komut için Yer Kontrol › Dronlar yazma yetkisi gerekir')
+    if name not in KOMUTLAR:
+        return son(False, error='Bilinmeyen komut')
+    b = drone_hub.BRIDGES.get(g['bridge_id'])
+    sysid, st = _arac(b)
+    if st is None:
+        return son(False, error='Dron bağlı değil ya da telemetri gelmiyor')
+    params.pop('kontrol', None)   # kalkış kontrol listesi kaydı Canlı Uçuş görevlerine özgüdür
+
+    def audit():
+        with db.connect() as conn:
+            db.audit(conn, user['id'], 'Yer Kontrol: dron komutu', 'gcs_drone', g['id'], f"{g['name']} · {name} · {json.dumps(params, ensure_ascii=False)[:200]}")
+            conn.commit()
+    try:
+        if name in drone_hub.SEQ_CMDS:
+            drone_hub._mission_cache(b, int(sysid), name, None)
+            res = await drone_hub._start_sequence(user, b, False, int(sysid), name, params, None, audit)
+        else:
+            res = await drone_hub._single_command(b, False, int(sysid), name, params, None, None, audit)
+            drone_hub._mission_cache(b, int(sysid), name, res)
+        res = res or {}
+        return son(bool(res.get('ok')), result=res.get('result'), error=None if res.get('ok') else str(res.get('error') or 'Komut reddedildi')[:240])
+    except Exception as e:   # noqa: BLE001 — köprü koptu / zaman aşımı
+        return son(False, error=str(e)[:240] or 'Komut gönderilemedi')
+
+
+def bilgi_istegi(g, m):
+    """Salt okunur istekler: {t:'ask', rid, what: 'modes' | 'params' | 'console' | 'arm_check'} → {t:'ask_res', rid, what, …}"""
+    what = m.get('what')
+    b = drone_hub.BRIDGES.get(g['bridge_id'])
+    sysid, st = _arac(b)
+    r = {'t': 'ask_res', 'rid': m.get('rid'), 'what': what, 'ok': st is not None}
+    if st is None:
+        r['error'] = 'Dron bağlı değil ya da telemetri gelmiyor'
+    elif what == 'modes':
+        try:
+            from pymavlink import mavutil
+            r['items'] = sorted((mavutil.mode_mapping_byname(st.d.get('type') if st.d.get('type') is not None else 2) or {}).keys())
+        except Exception:   # noqa: BLE001
+            r['items'] = []
+    elif what == 'params':   # sunucudaki PARAM_VALUE önbelleği: ad → [değer, sıra, toplam, tür]
+        r['items'] = dict(st.params)
+        r['count'] = max((v[2] for v in st.params.values()), default=0)
+    elif what == 'console':
+        r['lines'] = list(st.console[-80:])
+    elif what == 'arm_check':
+        try:
+            r['report'] = drone_hub.arm_check_report(st)
+        except Exception as e:   # noqa: BLE001
+            r['ok'], r['error'] = False, str(e)[:200]
+    else:
+        r['ok'], r['error'] = False, 'Bilinmeyen istek'
+    return r
+
+
 def _durum_paketi(g, o_at):
     b = drone_hub.BRIDGES.get(g['bridge_id'])
     sysid, st = _arac(b)
@@ -858,6 +927,7 @@ async def ws_drone(ws: WebSocket, gid: int):
             await asyncio.sleep(1 / STATE_HZ if p['online'] else 1.0)
 
     gorev = asyncio.ensure_future(gonderici())
+    isler = set()
     try:
         while True:
             try:
@@ -866,6 +936,16 @@ async def ws_drone(ws: WebSocket, gid: int):
                 continue
             if m.get('t') == 'mission_read':
                 await ws.send_text(json.dumps(await gorev_oku(user, g, yaz), ensure_ascii=False))
+            elif m.get('t') == 'cmd':   # akış komutları (kalkış / görev) uzun sürebilir: kanal okuması beklemesin
+                async def calis(mm=m):
+                    try:
+                        await ws.send_text(json.dumps(await komut(user, g, yaz, mm), ensure_ascii=False, default=str))
+                    except Exception:   # noqa: BLE001 — ekran kapandı
+                        pass
+                isler.add(t := asyncio.ensure_future(calis()))
+                t.add_done_callback(isler.discard)
+            elif m.get('t') == 'ask':
+                await ws.send_text(json.dumps(bilgi_istegi(g, m), ensure_ascii=False, default=str))
             elif m.get('t') in ('mp_start', 'mp_stop'):
                 await ws.send_text(json.dumps(await mp_komut(user, g, yaz, m['t'] == 'mp_start', host), ensure_ascii=False))
     except (WebSocketDisconnect, RuntimeError):

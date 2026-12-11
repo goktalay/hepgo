@@ -1,6 +1,10 @@
 // Yer Kontrol · Ekran 3 — TELEMETRİ: yalnız seçilebilir telemetri değerleri (HUD / kamera yok). Kutular "+ Değer ekle" ile seçilir, sürüklenerek sıralanır,
 // seçim dron başına tarayıcıda saklanır. Sözleşme: ekran.js başındaki yorum.
+import { komutKur } from './ekran_komut.js';
+
 export const baslik = 'TELEMETRİ';
+// Kutuya tıklanınca açılan komut paneli (ekran_komut.js): mod kutusu → modlar, motor → ARM/DISARM, irtifa → uçuş komutları …
+const PANEL = { mode: 'mod', armed: 'motor', alt_rel: 'ucus', alt: 'ucus', climb: 'ucus', flight_s: 'ucus', ev: 'ucus', wp: 'gorev', wp_dist: 'gorev', last_text: 'konsol', type_name: 'sistem' };
 
 const FIX = ['Yok', 'Fix yok', '2B', '3B', 'DGPS', 'RTK float', 'RTK fix'];
 function mesafe(a1, o1, a2, o2) { const R = 6371000, r = Math.PI / 180, x = Math.sin((a2 - a1) * r / 2), y = Math.sin((o2 - o1) * r / 2); return 2 * R * Math.asin(Math.sqrt(x * x + Math.cos(a1 * r) * Math.cos(a2 * r) * y * y)); }
@@ -35,6 +39,11 @@ const STIL = `
 .yk-tel-ust{display:flex;align-items:center;gap:10px;flex:0 0 auto}
 .yk-tel-ust span{color:var(--soluk2);font-size:13px}
 .yk-tel-ust .bos{flex:1}
+.yk-tel-kom{display:flex;gap:6px;flex-wrap:wrap}
+.yk-tel-kom .yk-dugme{padding:8px 13px;font-size:12.5px;letter-spacing:.08em}
+.yk-tel-goz.tikla{cursor:pointer}
+.yk-tel-goz.tikla:hover{border-color:var(--siyan)}
+.yk-tel-goz.tikla::after{content:"KOMUT ▸";position:absolute;right:14px;bottom:10px;font-size:10px;letter-spacing:.14em;font-weight:700;color:var(--siyan);opacity:.75}
 .yk-tel-mp{flex:0 0 auto;display:flex;align-items:center;gap:clamp(10px,1.6vw,26px);flex-wrap:wrap;padding:clamp(8px,1.2vh,14px) clamp(12px,1.4vw,22px);border:1px solid var(--cizgi2);
   border-radius:14px;background:linear-gradient(165deg,rgba(17,30,41,.9),rgba(6,11,16,.9))}
 .yk-tel-mp.acik{border-color:rgba(92,200,255,.55)} .yk-tel-mp.bagli{border-color:rgba(87,208,138,.7)}
@@ -133,10 +142,15 @@ export function init(kok, ctx) {
     }
   }
   const ekle = el('button', 'yk-dugme', '+ Değer ekle'); ekle.type = 'button'; ekle.onclick = secimAc;
-  const not = el('span', '', 'Kutuları sürükleyerek sıralayın; kaldırmak için üzerine gelip × düğmesine basın.');
+  const kom = komutKur(ctx), komG = el('div', 'yk-tel-kom');
+  for (const [k, ad] of [['mod', 'MOD'], ['motor', 'ARM / DISARM'], ['ucus', 'UÇUŞ'], ['gorev', 'GÖREV'], ['parametreler', 'PARAMETRELER'], ['konsol', 'KONSOL'], ['sistem', 'SİSTEM']]) {
+    const b = el('button', 'yk-dugme', ad); b.type = 'button'; b.onclick = () => kom[k](); komG.appendChild(b);
+  }
+  const not = el('span', '', 'Kutuları sürükleyin; “KOMUT ▸” yazan kutuya tıklayınca ilgili panel açılır.');
   const boyG = el('div', 'yk-tel-boy');
   for (const [k, ad] of [['K', 'Küçük'], ['O', 'Orta'], ['B', 'Büyük']]) { const b = el('button', k === boy ? 'secili' : '', ad); b.type = 'button'; b.onclick = () => { boy = k; kaydet(); boyUygula(); }; b.dataset.k = k; boyG.appendChild(b); }
-  ust.append(ekle, not, el('span', 'bos'), boyG);
+  ekle.title = not.textContent; ekle.style.whiteSpace = 'nowrap';
+  ust.append(ekle, komG, el('span', 'bos'), boyG);
   function boyUygula() { izgara.style.setProperty('--yk-tel-en', BOY[boy][0] + 'px'); izgara.style.setProperty('--yk-tel-boy', BOY[boy][1] + 'px'); for (const b of boyG.children) b.classList.toggle('secili', b.dataset.k === boy); }
 
   let gozler = {}, suruklenen = null;
@@ -156,6 +170,7 @@ export function init(kok, ctx) {
         e.preventDefault(); if (!suruklenen || suruklenen === k) return;
         const i = secili.indexOf(suruklenen), j = secili.indexOf(k); secili.splice(i, 1); secili.splice(j, 0, suruklenen); kaydet(); kur(); ciz();
       });
+      if (PANEL[k]) { g.classList.add('tikla'); g.title = 'Komut panelini aç'; g.addEventListener('click', e => { if (e.target !== sil) kom[PANEL[k]](); }); }
       izgara.appendChild(g); gozler[k] = { g, sayi, son: null };
     }
   }

@@ -24,6 +24,9 @@
 //   ctx.on(olay, fn)   olaylar: 'state' (her durum paketi, ~5 Hz) · 'mission' · 'drone' (ad / renk değişti) · 'conn' (WS açıldı / kapandı: fn(bagli))
 //   ctx.readMission()  → Promise<{ok, count?, error?}>  drondan yüklü görevi okutur (sonuç 'mission' olayıyla gelir)
 //   ctx.mpRelay(ac)    → Promise<{ok, error?}>  Mission Planner / QGroundControl için sunucudaki TCP portunu açar (true) / kapatır (false)
+//   ctx.cmd(ad, params) → Promise<{ok, result?, error?}>  drona komut (arm, disarm, set_mode, takeoff, land, rtl, altitude_change, set_home, reboot,
+//                      mission_run / _pause / _resume / _jump / _clear, param_list / _get / _set) — yazma yetkisi gerekir; uzun akışlar 120 sn bekler
+//   ctx.ask(ne)        → Promise<{ok, …}>  salt okunur: 'modes' {items} · 'params' {items: {ad: [değer, sıra, toplam, tür]}, count} · 'console' {lines} · 'arm_check' {report}
 //   ctx.now()          sunucu saatine göre şimdiki epoch (sn) — süre hesapları bununla yapılır (istemci saati yanlış olabilir)
 //   ctx.toast(metin, hata?)   alt ortada kısa bildirim
 //   ctx.fmt  {sure(sn) → '1:02:03' | '02:03', saat(epoch) → '14:03:22', sayi(v, ondalik=0, yok='—'), mesafe(m) → '850 m' | '12,4 km'}
@@ -34,7 +37,15 @@ const EKRAN = (P.get('e') || 'harita').replace(/[^a-z]/g, '');
 const DRON = Number(P.get('d')) || 0;
 const $ = id => document.getElementById(id);
 const dinleyici = {};
-let ws = null, saatFarki = 0, uyariZ = 0, bekleyen = null, mpBekleyen = null;
+let ws = null, saatFarki = 0, uyariZ = 0, bekleyen = null, mpBekleyen = null, istekNo = 0;
+const istekler = new Map();   // rid → çözücü (cmd / ask)
+function istek(govde, sureMs) {
+  return new Promise(coz => {
+    if (!ws || ws.readyState !== 1) return coz({ ok: false, error: 'Sunucu bağlantısı yok' });
+    const rid = 'r' + (++istekNo); istekler.set(rid, coz); ws.send(JSON.stringify({ ...govde, rid }));
+    setTimeout(() => { if (istekler.delete(rid)) coz({ ok: false, error: 'Sunucu yanıt vermedi' }); }, sureMs);
+  });
+}
 
 const iki = n => String(n).padStart(2, '0');
 const fmt = {
@@ -58,6 +69,8 @@ const ctx = {
       setTimeout(() => { if (bekleyen === coz) { bekleyen = null; coz({ ok: false, error: 'Görev okuma zaman aşımına uğradı' }); } }, 70000);
     });
   },
+  cmd(name, params) { return istek({ t: 'cmd', name, params: params || {} }, 120000); },
+  ask(what) { return istek({ t: 'ask', what }, 15000); },
   mpRelay(ac) {
     return new Promise(coz => {
       if (!ws || ws.readyState !== 1) return coz({ ok: false, error: 'Sunucu bağlantısı yok' });
@@ -100,6 +113,7 @@ function baglan() {
     else if (m.t === 's') { saatFarki = m.now - Date.now() / 1000; ctx.s = m; ctx.d = m.d; yay('state', m); }
     else if (m.t === 'mission') { ctx.mission = m.items ? { items: m.items, at: m.at } : null; yay('mission', ctx.mission); }
     else if (m.t === 'mission_res') { const c = bekleyen; bekleyen = null; if (c) c(m); }
+    else if (m.t === 'cmd_res' || m.t === 'ask_res') { const c = istekler.get(m.rid); if (c) { istekler.delete(m.rid); c(m); } }
     else if (m.t === 'mp_res') { const c = mpBekleyen; mpBekleyen = null; if (m.ok && m.mp && ctx.s) { ctx.s.mp = m.mp; yay('state', ctx.s); } if (c) c(m); }
     baslikCiz();
   };

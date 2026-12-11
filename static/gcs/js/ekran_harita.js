@@ -23,6 +23,7 @@ const KAYNAK = {
 };
 const ESKI_KAYNAK = { uydu: 'esri', hibrit: 'google_hibrit', sokak: 'osm', topo: 'esri_topo', koyu: 'carto_koyu' };   // önceki sürümde saklanan seçimler
 const GOVDE = '/static/models/caymaz-sim.glb';                 // sabit kanat ikonu: CAYMAZ gövdesi (Canlı Uçuş'taki hepgo_govde.js ile aynı model)
+const PIST_M = 40;      // iniş brandasının yerdeki yarıçapı (m)
 const NAV = new Set([16, 17, 18, 19, 21, 22, 82, 84, 85]);     // konumu olan seyrüsefer komutları
 const IZ_MAKS = 9000;
 
@@ -51,6 +52,12 @@ const STIL = `
   font-size:13px;color:var(--soluk2);backdrop-filter:blur(6px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .yk-har-hak{position:absolute;right:8px;bottom:4px;z-index:2;font-size:10px;color:rgba(255,255,255,.55);text-shadow:0 1px 2px #000}
 .yk-har.soluk .yk-har-alt{opacity:.55}
+.yk-har-ok{position:absolute;top:clamp(64px,9vh,110px);left:50%;transform:translateX(-50%);z-index:3;display:flex;flex-direction:column;align-items:center;pointer-events:none;text-align:center}
+.yk-har-ok[hidden]{display:none}
+.yk-har-ok svg{width:clamp(96px,17vh,210px);height:clamp(96px,17vh,210px);filter:drop-shadow(0 4px 10px rgba(0,0,0,.75))}
+.yk-har-ok path{fill:#ff6a00;stroke:#fff;stroke-width:4;stroke-linejoin:round}
+.yk-har-ok b{margin-top:6px;font-size:clamp(17px,2.7vh,32px);font-weight:700;font-variant-numeric:tabular-nums;color:#fff;background:rgba(10,17,25,.82);border:1px solid var(--cizgi2);border-radius:9px;padding:2px 12px;white-space:nowrap}
+.yk-har-ok small{margin-top:4px;font-size:clamp(10px,1.2vh,13px);letter-spacing:.18em;font-weight:700;color:#fff;text-shadow:0 1px 3px #000}
 @media (max-width:900px){.yk-har-kutu{min-width:64px;padding:5px 8px}.yk-har-mesaj{display:none}}
 `;
 
@@ -76,6 +83,10 @@ export function init(kok, ctx) {
   const mesaj = el('div', 'yk-har-mesaj'); mesaj.hidden = true; sar.appendChild(mesaj);
   const hak = el('div', 'yk-har-hak'); sar.appendChild(hak);
   const alt = el('div', 'yk-har-alt'); sar.appendChild(alt);
+  // görevin son noktasını (iniş noktası) gösteren büyük yön oku: dron → son nokta kerterizi, ekrandaki harita yönüne göre döner
+  const ok = el('div', 'yk-har-ok'); ok.hidden = true; sar.appendChild(ok);
+  ok.innerHTML = '<svg viewBox="0 0 100 100"><path d="M50 4 L88 62 H64 V96 H36 V62 H12 Z"/></svg><b></b><small>İNİŞ NOKTASI</small>';
+  const okSvg = ok.querySelector('svg'), okYazi = ok.querySelector('b');
   const kutu = {};
   for (const [k, ad] of [['hiz', 'YER HIZI'], ['irtifa', 'İRTİFA'], ['yon', 'YÖN'], ['tirmanma', 'TIRMANMA'], ['ev', 'EVE UZAKLIK'], ['sonraki', 'SIRADAKİ NOKTA'], ['batarya', 'BATARYA'], ['gps', 'UYDU']]) {
     const d = el('div', 'yk-har-kutu'); d.appendChild(el('small', '', ad)); const b = el('b'); b.textContent = '—'; d.appendChild(b); alt.appendChild(d); kutu[k] = { d, b };
@@ -177,19 +188,27 @@ export function init(kok, ctx) {
       label: { text: 'EV', font: '700 14px "Segoe UI",sans-serif', fillColor: C.Color.WHITE, outlineColor: C.Color.BLACK, outlineWidth: 3, style: C.LabelStyle.FILL_AND_OUTLINE,
         pixelOffset: new C.Cartesian2(0, -20), disableDepthTestDistance: Number.POSITIVE_INFINITY } });
     // görev
-    let gorevVarlik = [], gorevNokta = [], etkinSeq = null, evAlt = 0;
+    let gorevVarlik = [], gorevNokta = [], etkinSeq = null, evAlt = 0, pist = null;      // pist: görevin konumu olan son noktası
+    const pistResmi = (() => {      // iniş brandası: turuncu daire, beyaz çerçeve, ortada H
+      const cv = document.createElement('canvas'); cv.width = cv.height = 512; const c = cv.getContext('2d');
+      c.beginPath(); c.arc(256, 256, 250, 0, 7); c.fillStyle = '#ffffff'; c.fill();
+      c.beginPath(); c.arc(256, 256, 222, 0, 7); c.fillStyle = '#ff6a00'; c.fill();
+      c.beginPath(); c.arc(256, 256, 176, 0, 7); c.lineWidth = 12; c.strokeStyle = 'rgba(255,255,255,.9)'; c.stroke();
+      c.fillStyle = '#ffffff'; c.fillRect(160, 132, 52, 248); c.fillRect(300, 132, 52, 248); c.fillRect(160, 230, 192, 52);
+      return cv;
+    })();
     const sonrakiHat = v.entities.add({ polyline: { positions: new C.CallbackProperty(() => {
       const n = gorevNokta.find(q => q.seq === etkinSeq); return (n && simdi.lat !== null) ? [konum(), n.poz] : [];
     }, false), width: 2.5, material: new C.PolylineDashMaterialProperty({ color: C.Color.fromCssColorString('#F2B24A'), dashLength: 14 }) } });
     function gorevCiz() {
       for (const e of gorevVarlik) v.entities.remove(e);
-      gorevVarlik = []; gorevNokta = [];
+      gorevVarlik = []; gorevNokta = []; pist = null;
       const m = ctx.mission; if (!m || !m.items) return;
       for (const it of m.items) {
         if (!NAV.has(Number(it.command))) continue;
         const lat = derece(Number(it.x)), lon = derece(Number(it.y)); if (!gecerli(lat, lon)) continue;
         let z = Number(it.z) || 0; if (Number(it.frame) === 0 || Number(it.frame) === 5) z -= evAlt;      // mutlak irtifa → eve göre
-        gorevNokta.push({ seq: Number(it.seq) + 1, cmd: Number(it.command), poz: C.Cartesian3.fromDegrees(lon, lat, Math.max(0, z)), yer: C.Cartesian3.fromDegrees(lon, lat, 0) });
+        gorevNokta.push({ seq: Number(it.seq) + 1, cmd: Number(it.command), lat, lon, poz: C.Cartesian3.fromDegrees(lon, lat, Math.max(0, z)), yer: C.Cartesian3.fromDegrees(lon, lat, 0) });
       }
       if (!gorevNokta.length) return;
       const rota = gorevNokta.map(q => q.poz);
@@ -204,6 +223,11 @@ export function init(kok, ctx) {
             outlineWidth: 3, style: C.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new C.Cartesian2(0, -22), disableDepthTestDistance: Number.POSITIVE_INFINITY } });
         gorevVarlik.push(e);
       }
+      // son nokta: yerde büyük H iniş brandası (uzaktan da seçilsin diye uzaklaşınca ekranda sabit boyutlu simge)
+      pist = gorevNokta[gorevNokta.length - 1];
+      gorevVarlik.push(v.entities.add({ position: pist.yer, ellipse: { semiMajorAxis: PIST_M, semiMinorAxis: PIST_M, height: 0.4, material: new C.ImageMaterialProperty({ image: pistResmi, transparent: true }) } }));
+      gorevVarlik.push(v.entities.add({ position: pist.yer, billboard: { image: pistResmi, width: 78, height: 78, disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        distanceDisplayCondition: new C.DistanceDisplayCondition(PIST_M * 45, Number.MAX_VALUE) } }));
     }
 
     function kipSec(k) {
@@ -241,6 +265,24 @@ export function init(kok, ctx) {
         const canli = hiz.canli ? 1 : 0;
         can.eL += (sinir((pH * 0.9 - rH * 0.7) * Math.PI / 180) * canli - can.eL) * y; can.eR += (sinir((pH * 0.9 + rH * 0.7) * Math.PI / 180) * canli - can.eR) * y;
       }
+    });
+    // yön oku: her karede dron → son nokta kerterizi − kameranın baktığı yön (harita döndürülse de ok doğru yeri gösterir)
+    let okAci = null, okMetin = '';
+    const ekranaCevir = C.SceneTransforms.worldToWindowCoordinates || C.SceneTransforms.wgs84ToWindowCoordinates;
+    v.scene.postRender.addEventListener(() => {
+      const goster = !!pist && simdi.lat !== null; if (ok.hidden === goster) ok.hidden = !goster;
+      if (!goster) return;
+      const r = Math.PI / 180, a1 = simdi.lat * r, a2 = pist.lat * r, dl = (pist.lon - simdi.lon) * r;
+      const kert = Math.atan2(Math.sin(dl) * Math.cos(a2), Math.cos(a1) * Math.sin(a2) - Math.sin(a1) * Math.cos(a2) * Math.cos(dl)) / r;
+      const m = mesafe(simdi.lat, simdi.lon, pist.lat, pist.lon);
+      // ekrandaki gerçek doğrultu: dron ile brandanın ekran izdüşümleri arasındaki açı (eğik bakışta da ok brandayı gösterir); izdüşüm yoksa kerteriz − kamera yönü
+      let aci = null;
+      try { const a = ekranaCevir(v.scene, konum()), b = ekranaCevir(v.scene, pist.yer); if (a && b && Math.hypot(b.x - a.x, b.y - a.y) > 6) aci = Math.atan2(b.x - a.x, a.y - b.y) / r; } catch { /* aşağıdaki yedek */ }
+      if (aci === null) aci = kert - C.Math.toDegrees(v.camera.heading);
+      aci = Math.round((aci + 720) % 360);
+      if (aci !== okAci) { okAci = aci; okSvg.style.transform = 'rotate(' + aci + 'deg)'; }
+      const metin = ctx.fmt.mesafe(m) + ' · ' + String(Math.round((kert + 360) % 360) % 360).padStart(3, '0') + '°';
+      if (metin !== okMetin) { okMetin = metin; okYazi.textContent = metin; }
     });
 
     function durum(s) {

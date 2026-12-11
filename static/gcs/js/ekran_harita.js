@@ -1,15 +1,28 @@
-// Yer Kontrol · Ekran 1 — HARİTA: Cesium üzerinde tek dron (3B ikon, iz, yer izdüşümü, yüklü görev rotası, ev konumu, sıradaki nokta hattı).
+// Yer Kontrol · Ekran 1 — HARİTA: Cesium üzerinde tek dron (3B ikon — sabit kanatta CAYMAZ gövdesi, hareketleri canlandırılır —, iz, yer izdüşümü,
+// yüklü görev rotası, ev konumu, sıradaki nokta hattı) + Canlı Uçuş'taki harita kaynakları (Google, Bing, Esri, OSM, OpenTopoMap, Carto).
 // Sözleşme: ekran.js başındaki yorum. Cesium, Canlı Uçuş (static/ops/index.html) ile aynı sürüm ve aynı bütünlük özetiyle CDN'den yüklenir.
 export const baslik = 'HARİTA';
 
 const CES = 'https://cdn.jsdelivr.net/npm/cesium@1.145.0/Build/Cesium/';
+// Harita kaynakları: Canlı Uçuş'taki liste (static/ops/js/hepgo_patch_pre.js KARO_SABLON + hepgo_patch.js Bing) ile aynı adresler.
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/', GOOGLE = 'https://mt1.google.com/vt/lyrs=';
 const KAYNAK = {
-  uydu: { ad: 'Uydu', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', maks: 19, hak: 'Esri, Maxar, Earthstar Geographics' },
-  hibrit: { ad: 'Hibrit', url: 'https://mt1.google.com/vt/lyrs=y&hl=tr&x={x}&y={y}&z={z}', maks: 20, hak: 'Google' },
-  sokak: { ad: 'Sokak', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', maks: 19, hak: '© OpenStreetMap katkıcıları' },
-  topo: { ad: 'Topoğrafik', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', maks: 19, hak: 'Esri' },
-  koyu: { ad: 'Koyu', url: 'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', maks: 19, hak: '© OpenStreetMap, © CARTO' },
+  google: { ad: 'Google Uydu', url: GOOGLE + 's&x={x}&y={y}&z={z}', maks: 20, hak: '© Google' },
+  google_hibrit: { ad: 'Google Hibrit (Uydu+Yol)', url: GOOGLE + 'y&hl=tr&x={x}&y={y}&z={z}', maks: 20, hak: '© Google' },
+  google_yol: { ad: 'Google Yol', url: GOOGLE + 'm&hl=tr&x={x}&y={y}&z={z}', maks: 20, hak: '© Google' },
+  google_arazi: { ad: 'Google Arazi', url: GOOGLE + 'p&hl=tr&x={x}&y={y}&z={z}', maks: 20, hak: '© Google' },
+  bing: { ad: 'Bing Uydu', bing: 'a', maks: 19, hak: '© Microsoft Bing Maps' },
+  bing_hibrit: { ad: 'Bing Hibrit (Uydu+Yol)', bing: 'h', maks: 19, hak: '© Microsoft Bing Maps' },
+  esri: { ad: 'Esri Uydu', url: ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', maks: 19, hak: 'Esri, Maxar, Earthstar Geographics' },
+  esri_sokak: { ad: 'Esri Sokak', url: ESRI + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}', maks: 19, hak: 'Esri' },
+  esri_topo: { ad: 'Esri Topoğrafik', url: ESRI + 'World_Topo_Map/MapServer/tile/{z}/{y}/{x}', maks: 19, hak: 'Esri' },
+  osm: { ad: 'OpenStreetMap', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', maks: 19, hak: '© OpenStreetMap katkıcıları' },
+  otm: { ad: 'OpenTopoMap', url: 'https://tile.opentopomap.org/{z}/{x}/{y}.png', maks: 17, hak: '© OpenTopoMap (CC-BY-SA), © OpenStreetMap' },
+  carto_acik: { ad: 'Carto Açık', url: 'https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png', maks: 19, hak: '© OpenStreetMap, © CARTO' },
+  carto_koyu: { ad: 'Carto Koyu', url: 'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', maks: 19, hak: '© OpenStreetMap, © CARTO' },
 };
+const ESKI_KAYNAK = { uydu: 'esri', hibrit: 'google_hibrit', sokak: 'osm', topo: 'esri_topo', koyu: 'carto_koyu' };   // önceki sürümde saklanan seçimler
+const GOVDE = '/static/models/caymaz-sim.glb';                 // sabit kanat ikonu: CAYMAZ gövdesi (Canlı Uçuş'taki hepgo_govde.js ile aynı model)
 const NAV = new Set([16, 17, 18, 19, 21, 22, 82, 84, 85]);     // konumu olan seyrüsefer komutları
 const IZ_MAKS = 9000;
 
@@ -23,6 +36,9 @@ const STIL = `
 .yk-har-grup button+button{border-left:1px solid var(--cizgi)}
 .yk-har-grup button:hover{color:var(--metin)}
 .yk-har-grup button.secili{background:rgba(92,200,255,.16);color:var(--siyan)}
+.yk-har-grup label{display:flex;align-items:center;padding:0 4px 0 12px;font-size:11px;font-weight:700;letter-spacing:.12em;color:var(--soluk2)}
+.yk-har-grup select{border:0;background:transparent;color:var(--metin);font:inherit;font-size:13px;font-weight:600;padding:8px 10px 8px 4px;cursor:pointer;outline:none;max-width:46vw}
+.yk-har-grup select option{background:#0a1119;color:#e8f0f6}
 .yk-har-alt{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:2px;z-index:3;background:rgba(10,17,25,.86);border:1px solid var(--cizgi2);
   border-radius:14px;padding:6px;backdrop-filter:blur(8px);box-shadow:0 12px 34px rgba(0,0,0,.5);max-width:calc(100% - 28px)}
 .yk-har-kutu{min-width:clamp(78px,8.4vw,150px);padding:6px 14px;text-align:center;border-radius:9px}
@@ -75,8 +91,13 @@ export function init(kok, ctx) {
   function kur(C) {
     bekle.remove();
     C.Ion.defaultAccessToken = '';
-    let kaynak = sakla.al('kaynak', 'uydu'); if (!KAYNAK[kaynak]) kaynak = 'uydu';
-    const katman = k => new C.ImageryLayer(new C.UrlTemplateImageryProvider({ url: KAYNAK[k].url, maximumLevel: KAYNAK[k].maks }));
+    let kaynak = sakla.al('kaynak', 'google_hibrit'); kaynak = ESKI_KAYNAK[kaynak] || kaynak; if (!KAYNAK[kaynak]) kaynak = 'google_hibrit';
+    const saglayici = q => (q.bing
+      ? new C.UrlTemplateImageryProvider({     // Bing karo adresi "quadkey" ister
+        url: 'https://ecn.t{s}.tiles.virtualearth.net/tiles/' + q.bing + '{q}.jpeg?g=1&mkt=tr-TR', subdomains: ['0', '1', '2', '3'], minimumLevel: 1, maximumLevel: q.maks,
+        customTags: { q(ip, x, y, level) { let a = ''; for (let i = level; i > 0; i--) { const m = 1 << (i - 1); a += ((x & m) ? 1 : 0) + ((y & m) ? 2 : 0); } return a; } } })
+      : new C.UrlTemplateImageryProvider({ url: q.url, maximumLevel: q.maks }));
+    const katman = k => new C.ImageryLayer(saglayici(KAYNAK[k]));
     const v = new C.Viewer(harita, {
       baseLayer: katman(kaynak), baseLayerPicker: false, geocoder: false, timeline: false, animation: false, homeButton: false, sceneModePicker: false,
       navigationHelpButton: false, fullscreenButton: false, infoBox: false, selectionIndicator: false, terrainProvider: new C.EllipsoidTerrainProvider(),
@@ -94,35 +115,45 @@ export function init(kok, ctx) {
     for (const [k, ad] of [['takip', 'TAKİP'], ['serbest', 'SERBEST'], ['tumu', 'TÜMÜNÜ GÖSTER']]) {
       const b = el('button', '', ad); b.type = 'button'; b.onclick = () => kipSec(k); gKip.appendChild(b); kipDugme[k] = b;
     }
-    for (const k of Object.keys(KAYNAK)) {
-      const b = el('button', k === kaynak ? 'secili' : '', KAYNAK[k].ad); b.type = 'button';
-      b.onclick = () => {
-        kaynak = k; sakla.yaz('kaynak', k); v.imageryLayers.removeAll(); v.imageryLayers.add(katman(k)); hak.textContent = KAYNAK[k].hak;
-        for (const x of gKay.children) x.classList.toggle('secili', x === b);
-      };
-      gKay.appendChild(b);
-    }
+    const sec = el('select'); sec.id = 'yk-har-kaynak'; sec.title = 'Harita kaynağı';
+    const etiket = el('label', '', 'HARİTA'); etiket.htmlFor = sec.id; gKay.append(etiket, sec);
+    for (const k of Object.keys(KAYNAK)) { const o = el('option', '', KAYNAK[k].ad); o.value = k; sec.appendChild(o); }
+    sec.value = kaynak;
+    sec.onchange = () => {
+      const k = sec.value; if (!KAYNAK[k]) return;
+      kaynak = k; sakla.yaz('kaynak', k); v.imageryLayers.removeAll(); v.imageryLayers.add(katman(k)); hak.textContent = KAYNAK[k].hak; sec.blur();
+    };
 
     // ---- dron: yumuşatılmış konum / yönelim
     const hedef = { lat: null, lon: null, alt: 0, h: 0, p: 0, r: 0 }, simdi = { lat: null, lon: null, alt: 0, h: 0, p: 0, r: 0 };
     let renk = C.Color.fromCssColorString(ctx.drone.color || '#2f81f7'), tip = null, dron = null, ilkOdak = false;
     const konum = () => C.Cartesian3.fromDegrees(simdi.lon, simdi.lat, Math.max(0, simdi.alt));
+    // Sabit kanat: CAYMAZ gövdesi. Modelde burun glTF +Z (Cesium model ekseni +X) → Cesium yön tanımı doğrudan uygulanır (yön 0 = doğu, o yüzden -90°).
+    // Pervane motor çalışırken (ARM + gaz) döner; elevonlar yatış / yunuslama değişimine göre oynar (servo çıkışı telemetride yok → hareketten türetilir).
+    // Çok rotorlu: Canlı Uçuş'taki quad ikonu (kendi eksen kuralıyla).
+    const can = { armed: false, gaz: 0, pervane: 0, eL: 0, eR: 0 };
+    const X1 = C.Cartesian3.UNIT_X, Z1 = C.Cartesian3.UNIT_Z;
     function dronKur() {
-      const t = ctx.drone.vehicle === 'plane' ? 'ucak' : 'quad';
+      const t = ctx.drone.vehicle === 'plane' ? 'caymaz' : 'quad';
       if (dron && t === tip) return;
       if (dron) v.entities.remove(dron);
       tip = t;
+      const ucak = t === 'caymaz';
       dron = v.entities.add({
         position: new C.CallbackProperty(() => (simdi.lat === null ? undefined : konum()), false),
         orientation: new C.CallbackProperty(() => (simdi.lat === null ? undefined
-          : C.Transforms.headingPitchRollQuaternion(konum(), new C.HeadingPitchRoll(C.Math.toRadians(simdi.h), C.Math.toRadians(simdi.p), C.Math.toRadians(simdi.r)))), false),
-        model: { uri: '/static/ops/models/' + t + '.glb', scale: 1.5, minimumPixelSize: 110, maximumScale: 6000, colorBlendMode: C.ColorBlendMode.MIX, colorBlendAmount: 0.55,
-          color: new C.CallbackProperty(() => renk, false), silhouetteColor: C.Color.WHITE.withAlpha(0.85), silhouetteSize: 1.2 },
+          : C.Transforms.headingPitchRollQuaternion(konum(), new C.HeadingPitchRoll(C.Math.toRadians(simdi.h - (ucak ? 90 : 0)), C.Math.toRadians(simdi.p), C.Math.toRadians(simdi.r)))), false),
+        model: { uri: ucak ? GOVDE : '/static/ops/models/quad.glb', scale: ucak ? 12 : 1.5, minimumPixelSize: ucak ? 150 : 110, maximumScale: 6000, colorBlendMode: C.ColorBlendMode.MIX,
+          colorBlendAmount: ucak ? 0.35 : 0.55, color: new C.CallbackProperty(() => renk, false), silhouetteColor: C.Color.WHITE.withAlpha(0.85), silhouetteSize: 1.2 },
         label: { text: new C.CallbackProperty(() => ctx.drone.name || '', false), font: '600 17px "Segoe UI",sans-serif', fillColor: C.Color.WHITE, outlineColor: C.Color.BLACK, outlineWidth: 4,
           style: C.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new C.Cartesian2(0, -78), disableDepthTestDistance: Number.POSITIVE_INFINITY, showBackground: true,
           backgroundColor: new C.Color(0.04, 0.07, 0.1, 0.78), backgroundPadding: new C.Cartesian2(9, 6) },
         viewFrom: new C.Cartesian3(-260, -260, 190),
       });
+      if (ucak) {
+        const don = (eksen, f) => ({ rotation: new C.CallbackProperty(() => C.Quaternion.fromAxisAngle(eksen, f()), false) });
+        try { dron.model.nodeTransformations = { prop: don(Z1, () => can.pervane), elevon_l: don(X1, () => can.eL), elevon_r: don(X1, () => can.eR) }; } catch { /* eski Cesium: gövde yine görünür */ }
+      }
       if (kip === 'takip' && simdi.lat !== null) v.trackedEntity = dron;
     }
     // iz (hava) + yer izdüşümü + dikme
@@ -191,21 +222,37 @@ export function init(kok, ctx) {
     // ---- yumuşatma döngüsü
     let onceki = performance.now();
     const aci = (a, b, k) => { let f = ((b - a + 540) % 360) - 180; return (a + f * k + 360) % 360; };
+    const hiz = { n: 0, e: 0, d: 0, an: 0, canli: false };      // son paketteki hız (kuzey, doğu m/sn; tırmanma m/sn) + paketin geldiği an
     v.scene.preUpdate.addEventListener(() => {
       const t = performance.now(), dt = Math.min(0.5, (t - onceki) / 1000); onceki = t;
       if (hedef.lat === null) return;
-      if (simdi.lat === null || mesafe(simdi.lat, simdi.lon, hedef.lat, hedef.lon) > 800) { Object.assign(simdi, hedef); return; }
-      const k = 1 - Math.exp(-dt * 5);
-      simdi.lat += (hedef.lat - simdi.lat) * k; simdi.lon += (hedef.lon - simdi.lon) * k; simdi.alt += (hedef.alt - simdi.alt) * k;
+      // paketler arası (~5 Hz) ara kestirim: son hızla en çok 1 sn ileri taşınır → ikon kesik kesik değil akarak uçar
+      const ileri = hiz.canli ? Math.min(1, (t - hiz.an) / 1000) : 0, kLat = 111320, kLon = 111320 * Math.cos(hedef.lat * Math.PI / 180) || 1;
+      const hLat = hedef.lat + hiz.n * ileri / kLat, hLon = hedef.lon + hiz.e * ileri / kLon, hAlt = hedef.alt + hiz.d * ileri;
+      if (simdi.lat === null || mesafe(simdi.lat, simdi.lon, hLat, hLon) > 800) { Object.assign(simdi, hedef); return; }
+      const k = 1 - Math.exp(-dt * 6);
+      simdi.lat += (hLat - simdi.lat) * k; simdi.lon += (hLon - simdi.lon) * k; simdi.alt += (hAlt - simdi.alt) * k;
+      const r0 = simdi.r, p0 = simdi.p;
       simdi.h = aci(simdi.h, hedef.h, k); simdi.p += (hedef.p - simdi.p) * k; simdi.r += (hedef.r - simdi.r) * k;
+      // canlandırma: pervane devri gazla artar; elevonlar yatış / yunuslama hızına göre (sağa yatarken sağ elevon yukarı, burun kalkarken ikisi yukarı)
+      if (can.armed && can.gaz > 3) can.pervane = (can.pervane + dt * (18 + can.gaz * 0.5)) % (2 * Math.PI);
+      if (dt > 0) {
+        const sinir = x => Math.max(-0.42, Math.min(0.42, x)), rH = (simdi.r - r0) / dt, pH = (simdi.p - p0) / dt, y = 1 - Math.exp(-dt * 8);
+        const canli = hiz.canli ? 1 : 0;
+        can.eL += (sinir((pH * 0.9 - rH * 0.7) * Math.PI / 180) * canli - can.eL) * y; can.eR += (sinir((pH * 0.9 + rH * 0.7) * Math.PI / 180) * canli - can.eR) * y;
+      }
     });
 
     function durum(s) {
       const d = s && s.d, canli = !!(s && s.online && s.telemetry && d);
       sar.classList.toggle('soluk', !canli);
+      if (!canli) { hiz.canli = false; can.armed = false; }
       if (d && gecerli(d.lat, d.lon)) {
         hedef.lat = d.lat; hedef.lon = d.lon; hedef.alt = Number(d.alt_rel) || 0; hedef.h = Number(d.hdg ?? d.yaw) || 0; hedef.p = Number(d.pitch) || 0; hedef.r = Number(d.roll) || 0;
         if (canli) izEkle(d.lat, d.lon, hedef.alt);
+        const sy = x => (Number.isFinite(Number(x)) ? Number(x) : 0);
+        hiz.n = sy(d.vx); hiz.e = sy(d.vy); hiz.d = sy(d.climb); hiz.an = performance.now(); hiz.canli = canli && !!d.armed && Math.hypot(hiz.n, hiz.e) > 0.5;
+        can.armed = canli && !!d.armed; can.gaz = sy(d.throttle);
         if (!ilkOdak) {
           ilkOdak = true; Object.assign(simdi, hedef); dronKur();
           if (kip === 'takip') v.trackedEntity = dron;

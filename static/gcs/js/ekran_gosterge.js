@@ -1,5 +1,6 @@
 // Yer Kontrol › UÇUŞ GÖSTERGELERİ ekranı (ekran.html?e=gosterge&d=<dron>)
-// Altılı analog panel (ufuk, hız, irtifa, yön, tırmanma, gaz) + alt şerit (batarya, GPS, devir, sıradaki nokta).
+// Altılı analog panel (ufuk, hız, irtifa, yön, tırmanma, gaz) + alt şerit (batarya, GPS, devir, sıradaki nokta) + en altta AĞ TRAFİĞİ çizgi grafiği
+// (drondan sunucuya ulaşan MAVLink paketi/sn; bağlantı yokken çizgi ve çerçeve kırmızı).
 // Hepsi satır içi SVG; veri ~5 Hz gelir, ibreler requestAnimationFrame ile üstel yumuşatılır.
 export const baslik = 'UÇUŞ GÖSTERGELERİ';
 
@@ -45,7 +46,7 @@ function uzaklik(lat1, lon1, lat2, lon2) {
 }
 
 const CSS = `
-.yk-gos{position:absolute;inset:0;display:grid;grid-template-rows:minmax(0,1fr) minmax(0,21%);gap:clamp(5px,1.1vmin,14px);padding:clamp(6px,1.3vmin,16px);overflow:hidden;font-variant-numeric:tabular-nums}
+.yk-gos{position:absolute;inset:0;display:grid;grid-template-rows:minmax(0,1fr) minmax(0,18%) minmax(0,15%);gap:clamp(5px,1.1vmin,14px);padding:clamp(6px,1.3vmin,16px);overflow:hidden;font-variant-numeric:tabular-nums}
 .yk-gos-izgara{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:inherit;min-height:0}
 .yk-gos-serit{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:inherit;min-height:0}
 .yk-gos-kart{position:relative;min-width:0;min-height:0;overflow:hidden;border-radius:clamp(8px,1.5vmin,18px);border:1px solid var(--cizgi);
@@ -67,6 +68,17 @@ const CSS = `
 .yk-gos-t1{stroke:#e8f0f6;stroke-width:1.6}
 .yk-gos-t2{stroke:var(--soluk2);stroke-width:.8}
 .yk-gos-halka{fill:none;stroke:currentColor;color:var(--siyan);stroke-width:.7;opacity:.55;transition:color .3s}
+.yk-gos-ag{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch;gap:clamp(8px,1.4vmin,20px);padding:clamp(5px,1vmin,12px) clamp(10px,1.6vmin,22px);transition:border-color .3s,background .3s}
+.yk-gos-ag.kopuk{border-color:rgba(255,91,91,.6);background:linear-gradient(165deg,rgba(58,14,16,.85),rgba(16,6,8,.85))}
+.yk-gos-ag.kopuk::before{background:linear-gradient(90deg,transparent,var(--kotu),transparent)}
+.yk-gos-ag-bilgi{display:flex;flex-direction:column;justify-content:center;min-width:clamp(120px,15vw,250px)}
+.yk-gos-ag-bilgi small{font-size:clamp(9px,1.25vmin,13px);letter-spacing:.18em;color:var(--soluk2);font-weight:700}
+.yk-gos-ag-bilgi b{font-size:clamp(18px,4vmin,44px);font-weight:650;line-height:1.05;color:var(--siyan);white-space:nowrap}
+.yk-gos-ag-bilgi b i{font-style:normal;font-size:.4em;color:var(--soluk2);margin-left:.35em;font-weight:500;letter-spacing:.04em}
+.yk-gos-ag-bilgi span{font-size:clamp(9px,1.2vmin,13px);color:var(--soluk2);white-space:nowrap}
+.yk-gos-ag.kopuk .yk-gos-ag-bilgi b,.yk-gos-ag.kopuk .yk-gos-ag-bilgi small{color:var(--kotu)}
+.yk-gos-ag-cizim{position:relative;min-width:0;min-height:0}
+.yk-gos-ag-cizim canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .yk-gos-iz{fill:none;stroke:var(--cizgi2)}
 .yk-gos-dolgu{fill:none;stroke:currentColor;color:var(--siyan);stroke-dasharray:0 200;transition:color .3s}
 .yk-gos-gecis{transition:stroke-dasharray .3s linear,color .3s}
@@ -74,7 +86,7 @@ const CSS = `
 .yk-gos-pen{fill:#04080d;stroke:var(--cizgi2);stroke-width:.8}
 .yk-gos-kay{transition:transform .3s linear}
 @media (orientation:portrait){
-  .yk-gos{grid-template-rows:minmax(0,1fr) minmax(0,23%)}
+  .yk-gos{grid-template-rows:minmax(0,1fr) minmax(0,21%) minmax(0,13%)}
   .yk-gos-izgara{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr))}
   .yk-gos-serit{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
 }`;
@@ -476,6 +488,64 @@ function noktaKur(serit, F) {
   };
 }
 
+// ── ağ trafiği: saniyede bir örnek (paket sayacı farkı), son AG_SN saniye; bağlantısız örnekler kırmızı çizilir ───────────────
+const AG_SN = 120;
+function agKur(ust, F) {
+  const kart = div('yk-gos-kart yk-gos-ag', ust), bilgi = div('yk-gos-ag-bilgi', kart);
+  const etiket = document.createElement('small'); etiket.textContent = 'AĞ TRAFİĞİ'; bilgi.appendChild(etiket);
+  const deger = document.createElement('b'); bilgi.appendChild(deger);
+  const altYazi = document.createElement('span'); bilgi.appendChild(altYazi);
+  const cizim = div('yk-gos-ag-cizim', kart), tuval = document.createElement('canvas'); cizim.appendChild(tuval);
+  const g = tuval.getContext('2d'), ornek = [];            // {v: paket/sn, ok: bağlantı var mı}
+  const renk = ad => getComputedStyle(kart).getPropertyValue(ad).trim();
+  let kopuk = null;
+  function ciz() {
+    const o = window.devicePixelRatio || 1, w = Math.round(cizim.clientWidth * o), h = Math.round(cizim.clientHeight * o);
+    if (w < 8 || h < 8) return;
+    if (tuval.width !== w || tuval.height !== h) { tuval.width = w; tuval.height = h; }
+    g.clearRect(0, 0, w, h);
+    const siyan = renk('--siyan') || '#5cc8ff', kotu = renk('--kotu') || '#ff5b5b', soluk = 'rgba(255,255,255,.09)';
+    const yazi = Math.max(9, Math.round(h * 0.13)), sol = Math.round(yazi * 2.6), ust2 = Math.round(yazi * 0.7), alt2 = h - Math.round(yazi * 1.4);
+    let tepe = 10; for (const q of ornek) if (q.v > tepe) tepe = q.v;
+    const adim = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find(a => a >= tepe * 1.12) || Math.ceil(tepe * 1.12 / 1000) * 1000;
+    const X = i => sol + (w - sol - 2) * (1 - (ornek.length - 1 - i) / (AG_SN - 1)), Yk = v => alt2 - (alt2 - ust2) * Math.min(1, v / adim);
+    g.font = '600 ' + yazi + 'px "Segoe UI",sans-serif'; g.textBaseline = 'middle'; g.lineWidth = 1;
+    for (const oran of [0, 0.5, 1]) {                       // yatay ızgara + ölçek
+      const y = Math.round(Yk(adim * oran)) + 0.5;
+      g.strokeStyle = soluk; g.beginPath(); g.moveTo(sol, y); g.lineTo(w, y); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,.42)'; g.textAlign = 'right'; g.fillText(String(Math.round(adim * oran)), sol - Math.round(yazi * 0.45), y);
+    }
+    g.textBaseline = 'alphabetic'; g.textAlign = 'center';
+    for (let sn = 0; sn < AG_SN; sn += 30) {               // zaman ekseni: şimdi sağda
+      const x = Math.round(sol + (w - sol - 2) * (1 - sn / (AG_SN - 1))) + 0.5;
+      if (sn) { g.strokeStyle = soluk; g.beginPath(); g.moveTo(x, ust2); g.lineTo(x, alt2); g.stroke(); }
+      g.fillStyle = 'rgba(255,255,255,.42)'; g.textAlign = sn ? 'center' : 'right'; g.fillText(sn ? '-' + sn + ' sn' : 'şimdi', sn ? x : w - 2, h - 2);
+    }
+    if (ornek.length < 2) return;
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    for (let i = 1; i < ornek.length; i++) {                // parça parça: bağlantısız aralıklar kırmızı
+      const a = ornek[i - 1], b = ornek[i], iyi = a.ok && b.ok, r = iyi ? siyan : kotu;
+      g.beginPath(); g.moveTo(X(i - 1), alt2); g.lineTo(X(i - 1), Yk(a.v)); g.lineTo(X(i), Yk(b.v)); g.lineTo(X(i), alt2); g.closePath();
+      g.globalAlpha = iyi ? 0.16 : 0.22; g.fillStyle = r; g.fill(); g.globalAlpha = 1;
+      g.strokeStyle = r; g.lineWidth = Math.max(2, h * 0.022); g.beginPath(); g.moveTo(X(i - 1), Yk(a.v)); g.lineTo(X(i), Yk(b.v)); g.stroke();
+    }
+    const son = ornek[ornek.length - 1]; g.fillStyle = son.ok ? siyan : kotu; g.beginPath(); g.arc(X(ornek.length - 1), Yk(son.v), Math.max(3, h * 0.04), 0, 6.3); g.fill();
+  }
+  new ResizeObserver(ciz).observe(cizim);
+  return {
+    ekle(v, ok, neden) {
+      ornek.push({ v: ok ? Math.max(0, v) : 0, ok }); if (ornek.length > AG_SN) ornek.shift();
+      if (kopuk !== !ok) { kopuk = !ok; kart.classList.toggle('kopuk', kopuk); }
+      deger.textContent = ok ? F.sayi(v, 0) : 'BAĞLANTI YOK';
+      if (ok) { const i = document.createElement('i'); i.textContent = 'paket/sn'; deger.appendChild(i); }
+      const iyi = ornek.filter(q => q.ok);
+      altYazi.textContent = ok ? 'ort. ' + F.sayi(iyi.reduce((t, q) => t + q.v, 0) / iyi.length, 0) + ' · en çok ' + F.sayi(Math.max(...iyi.map(q => q.v)), 0) + ' paket/sn' : neden;
+      if (!document.hidden) ciz();
+    },
+    ciz,
+  };
+}
+
 // ── ekran ─────────────────────────────────────────────────────────────────────
 export function init(kok, ctx) {
   ctx.css(CSS);
@@ -486,6 +556,7 @@ export function init(kok, ctx) {
   const ufuk = ufukKur(izgara, F), hiz = hizKur(izgara, F), irtifa = irtifaKur(izgara, F);
   const yon = yonKur(izgara, F), tirmanma = tirmanmaKur(izgara, F), gaz = gazKur(izgara, F);
   const batarya = bataryaKur(serit, F), gps = gpsKur(serit, F), devir = devirKur(serit, F), nokta = noktaKur(serit, F);
+  const ag = agKur(ana, F);
   const analog = [ufuk, hiz, irtifa, yon, tirmanma, gaz, devir];
 
   // yumuşatılan değerler: v = çizilen, h = hedef; aci → en kısa yoldan sarılır
@@ -527,11 +598,26 @@ export function init(kok, ctx) {
   }
   function baslat() { if (!kareNo && !document.hidden) { sonKare = 0; kareNo = requestAnimationFrame(kare); } }
 
+  // ağ trafiği örnekleyicisi: paket sayacının (d.pkt) sunucu saatine göre farkı. Sunucu ya da köprü bağlantısı yoksa örnek "bağlantısız" (kırmızı) girer.
+  let agPkt = null, agAn = 0, agSon = 0;
+  setInterval(() => {
+    const s = ctx.s, d = s && s.d, taze = performance.now() - agSon < 3000;
+    if (!bagli || !taze) { agPkt = null; ag.ekle(0, false, 'Sunucuya ulaşılamıyor'); return; }
+    if (!s.online) { agPkt = null; ag.ekle(0, false, 'Köprü programı bağlı değil'); return; }
+    const p = d ? say(d.pkt) : null;
+    if (!s.telemetry || p === null) { agPkt = p; agAn = s.now; ag.ekle(0, false, 'Drondan veri gelmiyor'); return; }
+    let v = 0;
+    if (agPkt !== null && p >= agPkt && s.now > agAn) v = (p - agPkt) / (s.now - agAn);
+    else if (agPkt !== null && s.now <= agAn) return;      // aynı durum paketi: yeni örnek yok
+    agPkt = p; agAn = s.now;
+    ag.ekle(v, true);
+  }, 1000);
+  ctx.on('state', () => { agSon = performance.now(); });
   ctx.on('state', veri);
   ctx.on('conn', b => { bagli = !!b; if (!b) durum(true); });
   ctx.on('drone', dr => hiz.olcekCiz(dr && dr.vehicle));
   hiz.olcekCiz(ctx.drone && ctx.drone.vehicle);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(kareNo); kareNo = 0; } else baslat(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(kareNo); kareNo = 0; } else { baslat(); ag.ciz(); } });
   setInterval(() => { if (!yok && performance.now() - sonPaket > 3000) durum(true); }, 1000);   // paket kesildiyse (WS takıldı) canlı görünmesin
   if (ctx.s) veri(ctx.s);
   baslat();

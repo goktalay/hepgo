@@ -99,12 +99,32 @@ function baglan() {
     setTimeout(baglan, 2000);
   };
 }
+// Tam ekran: başlıktaki düğme, F tuşu ya da boş alana çift tıklama. Tarayıcı izin vermezse (iframe, eski Safari) düğme gizlenir.
+function tamEkranKur() {
+  const dugme = $('yk-tam'), kok = document.documentElement;
+  const iste = kok.requestFullscreen || kok.webkitRequestFullscreen, cik = document.exitFullscreen || document.webkitExitFullscreen;
+  if (!iste || !cik) { dugme.hidden = true; return; }
+  const acik = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const degis = () => { try { const p = acik() ? cik.call(document) : iste.call(kok); if (p && p.catch) p.catch(() => ctx.toast('Tam ekran açılamadı', true)); } catch { ctx.toast('Tam ekran açılamadı', true); } };
+  const ciz = () => {
+    const a = acik(); dugme.classList.toggle('acik', a); $('yk-tam-yazi').textContent = a ? 'KÜÇÜLT' : 'TAM EKRAN'; dugme.title = a ? 'Tam ekrandan çık (F / Esc)' : 'Tam ekran (F)';
+    $('yk-tam-yol').setAttribute('d', a ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5');
+  };
+  dugme.onclick = degis;
+  document.addEventListener('fullscreenchange', ciz); document.addEventListener('webkitfullscreenchange', ciz);
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'f' && e.key !== 'F') return;
+    if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable)) return;
+    e.preventDefault(); degis();
+  });
+}
 function bosEkran(b, m) { const k = $('yk-govde'); k.innerHTML = ''; const d = document.createElement('div'); d.className = 'yk-bos'; d.innerHTML = '<b></b><span></span>'; d.children[0].textContent = b; d.children[1].textContent = m; k.appendChild(d); }
 
 (async function () {
   fetch('/api/meta', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(m => {
     const l = $('yk-logo-sol'); l.src = m.logo_url || '/static/img/logo.png'; l.alt = m.company || ''; l.hidden = false;
   });
+  tamEkranKur();
   saat(); setInterval(() => { saat(); baslikCiz(); }, 1000);
   let mod;
   try { mod = await import('./ekran_' + EKRAN + '.js'); } catch (e) { console.error(e); bosEkran('Ekran yüklenemedi', 'Bilinmeyen ekran: ' + EKRAN); return; }

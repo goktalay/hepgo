@@ -43,5 +43,9 @@ body{background:var(--arka);color:var(--metin);font-family:"Segoe UI",system-ui,
 .yk-dugme{border:1px solid var(--cizgi2);background:var(--kart2);color:var(--metin);border-radius:10px;padding:9px 18px;font:inherit;font-weight:600;cursor:pointer}
 .yk-dugme:hover{border-color:var(--siyan);color:var(--siyan)}
 .yk-dugme:disabled{opacity:.5;cursor:default}
+.yk-tam{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--cizgi2);background:var(--kart2);color:var(--soluk2);border-radius:8px;padding:5px 11px;font:inherit;
+  font-size:12px;font-weight:700;letter-spacing:.08em;cursor:pointer;white-space:nowrap}
+.yk-tam:hover,.yk-tam.acik{border-color:var(--siyan);color:var(--siyan)}
+@media (max-width:900px){.yk-tam span{display:none}}
 @keyframes yk-nabiz{50%{opacity:.25}}
 @media (max-width:700px){.yk-bas{grid-template-columns:auto 1fr auto;padding:8px 10px;gap:8px}.yk-logo img{max-width:20vw}.yk-ad b{max-width:40vw}}

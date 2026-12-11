@@ -374,6 +374,14 @@
   // ---------------------------------------------------------------
   guvenli("harita-karo", function () {
     var KARO_YEDEK = {
+      // Google / Bing: saglayicinin herkese acik karo adresleri (anahtarsiz). Kullanici istegi (2026-12-11). {z}/{x}/{y} yer tutuculu
+      // olanlar dogrudan; Bing "quadkey" ister -> buradaki adres yalniz yer tutucudur, asil saglayici hepgo_patch.js'te kurulur.
+        google: "https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}",
+      google_hibrit: "https://mt1.google.com/vt/lyrs=y&hl=tr&x={x}&y={y}&z={z}",
+      google_yol: "https://mt1.google.com/vt/lyrs=m&hl=tr&x={x}&y={y}&z={z}",
+      google_arazi: "https://mt1.google.com/vt/lyrs=p&hl=tr&x={x}&y={y}&z={z}",
+      bing: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      bing_hibrit: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
       esri: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
       esri_sokak: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
       esri_topo: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
@@ -428,6 +436,44 @@
       } catch (e) { uyar("harita-karo/katman", e); }
     }
 
+    // (b0) BING (Microsoft): karo adresi "quadkey" ister; harita.js'teki {z}/{x}/{y} sablonu buna cevrilemez. Saglayici burada
+    //      yeniden tanimlanir (HARITA_KAYNAKLARI harita.js'in genel const'i; nesne degistirilebilir), "Bing Hibrit" eklenir.
+    //      Secili kaynak Bing ise ilk katman yer tutucuyla (ESRI) kuruldu -> taban katmani yeniden kurulur.
+    try {
+      var bingYap = function (tur) {
+        return function () {
+          return new Cesium.UrlTemplateImageryProvider({
+            url: "https://ecn.t{s}.tiles.virtualearth.net/tiles/" + tur + "{q}.jpeg?g=1&mkt=tr-TR",
+            subdomains: ["0", "1", "2", "3"], minimumLevel: 1, maximumLevel: 19, credit: "\u00a9 Microsoft Bing Maps",
+            customTags: { q: function (ip, x, y, level) {
+              var q = "";
+              for (var i = level; i > 0; i--) { var m = 1 << (i - 1), b = 0; if (x & m) b += 1; if (y & m) b += 2; q += b; }
+              return q;
+            } }
+          });
+        };
+      };
+      if (typeof HARITA_KAYNAKLARI !== "undefined") {
+        HARITA_KAYNAKLARI.bing = { ad: "Bing Uydu", atif: "\u00a9 Microsoft Bing Maps", yap: bingYap("a") };
+        var yeniMi = !HARITA_KAYNAKLARI.bing_hibrit;
+        HARITA_KAYNAKLARI.bing_hibrit = { ad: "Bing Hibrit (Uydu+Yol)", atif: "\u00a9 Microsoft Bing Maps", yap: bingYap("h") };
+        var selB = document.getElementById("selHaritaKaynak");
+        if (selB && yeniMi && !selB.querySelector("option[value='bing_hibrit']")) {
+          var ob = document.createElement("option"); ob.value = "bing_hibrit"; ob.textContent = "Bing Hibrit (Uydu+Yol)";
+          var bo = selB.querySelector("option[value='bing']");
+          if (bo && bo.nextSibling) selB.insertBefore(ob, bo.nextSibling); else selB.appendChild(ob);
+        }
+        var kayitli = null;
+        try { kayitli = localStorage.getItem("gcs_harita_kaynak"); } catch (e) {}
+        var simdi = (typeof window.haritaKaynakAdi === "function") ? window.haritaKaynakAdi() : null;
+        if (kayitli === "bing_hibrit" && simdi !== "bing_hibrit" && typeof window.haritaKaynakUygula === "function") window.haritaKaynakUygula("bing_hibrit", false);
+        else if (simdi === "bing") {
+          var vb = (typeof window.__haritaViewerAl === "function") ? window.__haritaViewerAl() : null;
+          if (vb && vb.imageryLayers && typeof haritaKatmani === "function") { vb.imageryLayers.removeAll(); vb.imageryLayers.add(haritaKatmani()); }
+        }
+      }
+    } catch (e) { uyar("harita-karo/bing", e); }
+
     // (b)+(c) combobox budama ve secili kaynak duzeltmesi
     var sel = document.getElementById("selHaritaKaynak");
     var kalanlar = [];
@@ -436,8 +482,7 @@
       for (var i = 0; i < ops.length; i++) {
         var deger = ops[i].value || "";
         var dogrudanVar = !!window.hepgoKaroUrl(deger);
-        var yasak = /^google/.test(deger) || deger === "bing";
-        if (yasak || !dogrudanVar) ops[i].remove();
+        if (!dogrudanVar) ops[i].remove();
         else kalanlar.push(deger);
       }
     }
@@ -719,7 +764,7 @@
   guvenli("harita-sayac", function () {
     if (!document.getElementById("hrtCacheDurum") || typeof PerformanceObserver !== "function") return;
     var adet = 0, boyut = 0, bilinen = 0, zaman = null;
-    var KARO = /arcgisonline\.com|openstreetmap\.org|opentopomap\.org|cartocdn\.com/;
+    var KARO = /arcgisonline\.com|openstreetmap\.org|opentopomap\.org|cartocdn\.com|mt\d\.google\.com|virtualearth\.net/;
     function yaz() {
       if (zaman) return;
       zaman = setTimeout(function () {
@@ -1001,4 +1046,56 @@
     var i = DK_MODLAR.plane.findIndex(function (m) { return Number(m[0]) > 13; });
     DK_MODLAR.plane.splice(i < 0 ? DK_MODLAR.plane.length : i, 0, [13, "TAKEOFF"]);
   } catch (e) { console.error("[hepgo_patch] TAKEOFF modu eklenemedi", e); }
+})();
+
+// ---------------------------------------------------------------
+// HEPGO: 3B HARİTA (WebGL) KAYBI — ekran kartı sürücüsü sıfırlanınca / tarayıcının grafik süreci çökünce ("ekranlar gitti geldi")
+// Cesium çizemez: ya açılışta "Error constructing CesiumWidget" kutusu çıkar ya da çalışırken harita donar. Burada:
+//  (a) çalışırken bağlam kaybolursa (webglcontextlost) bilgi bandı gösterilir ve sayfa kendiliğinden yeniden yüklenir
+//      (2 dakikada en çok 2 kez; döngüye girmesin);
+//  (b) açılışta harita kurulamadıysa İngilizce Cesium kutusunun yerine Türkçe açıklama + "Yeniden dene" düğmesi gösterilir.
+// Telemetri bağlantısı ve dron bundan etkilenmez; yalnız bu tarayıcı penceresinin çizimi durur.
+// ---------------------------------------------------------------
+(function () {
+  "use strict";
+  var ANAHTAR = "hepgo_webgl_yeniden";
+  function tr() { try { return String((typeof hepgoDil === "function" ? hepgoDil() : document.documentElement.lang) || "tr").slice(0, 2) === "tr"; } catch (e) { return true; } }
+  function denemeler() {
+    try { return JSON.parse(sessionStorage.getItem(ANAHTAR) || "[]").filter(function (t) { return Date.now() - t < 120000; }); } catch (e) { return []; }
+  }
+  function yenidenYukle() { try { var d = denemeler(); d.push(Date.now()); sessionStorage.setItem(ANAHTAR, JSON.stringify(d)); } catch (e) {} location.reload(); }
+  function kutu(otomatik) {
+    if (document.getElementById("hepgoWebglKutu")) return;
+    var k = document.createElement("div"), b = document.createElement("b"), p = document.createElement("div"), d = document.createElement("button");
+    k.id = "hepgoWebglKutu";
+    k.style.cssText = "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:99999;max-width:520px;padding:18px 20px;border-radius:10px;" +
+      "background:rgba(22,26,34,.97);border:1px solid rgba(255,170,60,.7);color:#f2f4f8;font:13px/1.5 system-ui,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.6);text-align:center";
+    b.textContent = tr() ? "3B harita çizilemiyor" : "The 3D map cannot be drawn";
+    b.style.cssText = "display:block;font-size:15px;margin-bottom:8px;color:#ffc46b";
+    p.textContent = tr()
+      ? "Bu bilgisayarın ekran kartı sürücüsü sıfırlandı ya da tarayıcının grafik süreci kapandı. Dron ve telemetri bağlantısı bundan etkilenmez." +
+        (otomatik ? " Sayfa birazdan kendiliğinden yeniden yüklenecek." : " Yeniden deneyin; düzelmezse tarayıcıyı tümüyle kapatıp açın.")
+      : "The graphics driver was reset or the browser's GPU process stopped. The drone and telemetry link are not affected." +
+        (otomatik ? " The page will reload shortly." : " Try again; if it persists, close and reopen the browser.");
+    d.type = "button"; d.textContent = tr() ? "Yeniden dene" : "Try again";
+    d.style.cssText = "margin-top:12px;padding:7px 16px;border-radius:6px;border:1px solid rgba(255,170,60,.8);background:rgba(255,170,60,.18);color:#ffd9a0;font-weight:700;cursor:pointer";
+    d.addEventListener("click", yenidenYukle);
+    k.appendChild(b); k.appendChild(p); k.appendChild(d);
+    document.body.appendChild(k);
+    try { var cp = document.querySelector(".cesium-widget-errorPanel"); if (cp) cp.style.display = "none"; } catch (e) {}
+  }
+  var v = null;
+  try { v = (typeof window.__haritaViewerAl === "function") ? window.__haritaViewerAl() : null; } catch (e) { v = null; }
+  if (!v) {   // (b) harita.js görüntüleyiciyi kuramadı
+    if (denemeler().length < 2 && document.querySelector(".cesium-widget-errorPanel")) { kutu(true); setTimeout(yenidenYukle, 4000); }
+    else if (document.querySelector(".cesium-widget-errorPanel")) kutu(false);
+    return;
+  }
+  try {
+    v.scene.canvas.addEventListener("webglcontextlost", function () {   // (a)
+      var az = denemeler().length < 2;
+      kutu(az);
+      if (az) setTimeout(yenidenYukle, 3000);
+    });
+  } catch (e) {}
 })();

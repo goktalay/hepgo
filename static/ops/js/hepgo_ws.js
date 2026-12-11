@@ -491,7 +491,9 @@ function telemetriPaketiUret(){
     kullanilan.add(g);
     dronlar.push({sysid: g, baglanti: false, armed: false, mod: "", isim: ucusEtiket(f), kullanici_isim: ucusEtiket(f),
                   uid: "f" + f.id, dron_uid: "f" + f.id, baglanti_id: ucusGrupId(f), kopru_adi: ucusKopruAdi(f),
-                  lat: null, lon: null, hazirlik: {}, hepgo_ucus: f.id, hepgo_yer: true});
+                  lat: null, lon: null, hazirlik: {}, hepgo_ucus: f.id, hepgo_yer: true,
+                  // veri gelmeden önce de kart / ikon dron kaydındaki tiple görünsün (yoksa GÖKTUNGU çok rotorlu varsayar); telemetri gelince MAV_TYPE geçerli
+                  arac_tipi: YER_TIP[f.frame] ? YER_TIP[f.frame][0] : undefined, tip: YER_TIP[f.frame] ? YER_TIP[f.frame][1] : ""});
   }
   gorevDurumTazele(dronlar.filter(d => !d.hepgo_yer));
   const renkler = {}, tablo = renkTablosu();
@@ -500,6 +502,9 @@ function telemetriPaketiUret(){
   return {tip: "telemetri", dronlar: dronlar, dron_renkler: renkler, baglanti_durumlari: ucusDurumlari(),
           gorev_durum: GOREV, gorev_surdurulebilir: surdurulebilirPaketi(dronlar)};
 }
+// Dron kaydındaki tip (flights[].frame; app/drone_sitl.py TIP_ESLEME anahtarı) → [MAV_TYPE, ad]
+var YER_TIP = {sabit_kanat: [1, "Sabit Kanat"], multirotor: [2, "Quadrotor"], hexarotor: [13, "Hexarotor"], helikopter: [4, "Helikopter"],
+               vtol: [20, "VTOL"], interceptor: [23, "VTOL Tailsitter"], rover: [10, "Kara Aracı"]};
 function telemetriDongu(){
   const m = telemetriPaketiUret();
   const bos = m.dronlar.length === 0;
@@ -918,6 +923,18 @@ function bekleyenleriDusur(sebep){
   for (const rid of Object.keys(BEKLEYEN)) resIsle({rid: rid, ok: false, error: sebep});
 }
 
+// Yüklü görev (sunucu önbelleği; app/drone_hub.py _mission_cache): paketi taşıyan köprü + sysid → uçuş → hepgo_mission.js
+function missionIsle(m){
+  if (!window.hepgoMission || typeof window.hepgoMission.al !== "function") return;
+  const bid = Number(m.bridge_id), sid = Number(m.sysid);
+  for (const f of FLIGHTS){
+    const kopruler = [f.bridge_id, f.bridge2_id, f.sim_bridge_id].filter(x => x !== null && x !== undefined).map(Number);
+    if (kopruler.indexOf(bid) < 0) continue;
+    if (f.sysid && Number(f.sysid) !== sid && f.sim_bridge_id == null) continue;
+    window.hepgoMission.al(f.id, m.items, m.at);
+  }
+}
+
 function mesajIsle(m){
   // Görev dışı köprü (sunucu filtresi watch'tan önce devrede olmayabilir; res/hello köprüye bağlı değil)
   if (m.t !== "hello" && m.t !== "res" && hwVar(m.bridge_id) && !gorevKoprusuMu(m.bridge_id)) return;
@@ -934,6 +951,7 @@ function mesajIsle(m){
     case "params": paramsIsle(m); break;
     case "param_cache": paramCacheIsle(m); break;
     case "log": logIsle(m); break;
+    case "mission": missionIsle(m); break;
     case "pong": break;
     case "ended": izleUst({t: "izle-ended"}); break;
     case "kicked": izleUst({t: "izle-kicked"}); break;

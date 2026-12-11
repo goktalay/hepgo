@@ -39,6 +39,14 @@
   // URL'sine gider; dokunulmaz.
   // ---------------------------------------------------------------
   var KARO_SABLON = {
+    // Google / Bing: saglayicinin herkese acik karo adresleri (anahtarsiz). Kullanici istegi (2026-12-11). {z}/{x}/{y} yer tutuculu
+    // olanlar dogrudan; Bing "quadkey" ister -> buradaki adres yalniz yer tutucudur, asil saglayici hepgo_patch.js'te kurulur.
+    google: "https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}",
+    google_hibrit: "https://mt1.google.com/vt/lyrs=y&hl=tr&x={x}&y={y}&z={z}",
+    google_yol: "https://mt1.google.com/vt/lyrs=m&hl=tr&x={x}&y={y}&z={z}",
+    google_arazi: "https://mt1.google.com/vt/lyrs=p&hl=tr&x={x}&y={y}&z={z}",
+    bing: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    bing_hibrit: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
     esri: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
     esri_sokak: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
     esri_topo: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",

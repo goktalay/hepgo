@@ -15,7 +15,9 @@
 /* global KOPRU_OF, DURUM, Cesium, viewer, cmdGonder */
 (function () {
   "use strict";
-  if (document.documentElement.dataset.hepgoIzle) return;   // dış izleme linki: salt okunur
+  // Dış izleme linki (hepgo_ws.js IZLE): SALT OKUNUR — okuma / AUTO / adım atlama yok; görev sunucudan "mission" paketiyle gelir (içeride
+  // okunan son görev; app/drone_hub.py _mission_cache). Aynı paket içerideki öteki ekranlara da gider (biri okuyunca herkes görür).
+  var IZLE = !!document.documentElement.dataset.hepgoIzle;
   var SOZ = {
     "Görev": { en: "Mission" }, "adım": { en: "steps" }, "Drondan oku": { en: "Read from drone" }, "Yeniden oku": { en: "Read again" },
     "Görev drondan okunuyor…": { en: "Reading mission from drone…" }, "Görev henüz okunmadı.": { en: "Mission not read yet." },
@@ -28,7 +30,7 @@
     "Dron ARM değilse yalnız adım seçilir; görev AUTO'ya alınınca bu adımdan başlar.": { en: "If the drone is disarmed only the step is selected; the mission starts from it once in AUTO." },
     "Komut yetkiniz yok (yalnız izleme)": { en: "No command permission (view only)" }, "Hata": { en: "Error" },
     "planlanan": { en: "planned" }, "tahmini uçuş yolu": { en: "estimated flight path" }, "etkin": { en: "active" },
-    "Drondaki yüklü görev": { en: "Mission loaded on the drone" }
+    "Drondaki yüklü görev": { en: "Mission loaded on the drone" }, "Görev bilgisi henüz paylaşılmadı.": { en: "Mission details are not available yet." }
   };
   function T(s) {
     var d = "tr";
@@ -308,10 +310,12 @@
       var satir = el("div", "hepgo-mis-satir");
       var kip = el("span", "hepgo-mis-rozet" + (gorevde(st) ? " auto" : ""), T("Kip") + ": " + ((st && st.mode) || "—"));
       satir.appendChild(kip);
-      var ob = dugme("", k.ogeler ? T("Yeniden oku") : T("Drondan oku"), function () { oku(g, ciz); });
-      ob.disabled = k.okunuyor || !yetki();
-      if (!k.ogeler) ob.classList.add("birincil");
-      satir.appendChild(ob);
+      if (!IZLE) {
+        var ob = dugme("", k.ogeler ? T("Yeniden oku") : T("Drondan oku"), function () { oku(g, ciz); });
+        ob.disabled = k.okunuyor || !yetki();
+        if (!k.ogeler) ob.classList.add("birincil");
+        satir.appendChild(ob);
+      }
       ust.appendChild(satir);
       if (k.okunuyor) {
         var dst = (k.dlKopru != null && window.hepgoHat && window.hepgoHat.durumOf) ? (window.hepgoHat.durumOf(k.dlKopru, g) || st) : st;
@@ -323,7 +327,7 @@
         ust.appendChild(kutu);
       }
       if (k.hata) ust.appendChild(el("div", "hepgo-mis-hata", T("Hata") + ": " + k.hata));
-      if (k.ogeler && k.ogeler.length && st && String(st.mode || "").toUpperCase() !== "AUTO") {
+      if (!IZLE && k.ogeler && k.ogeler.length && st && String(st.mode || "").toUpperCase() !== "AUTO") {
         var ab = dugme("basla", T("AUTO'ya al · göreve başla"), function () {
           onay("D" + g + " " + T("AUTO kipine alınıp yüklü görev çalıştırılsın mı?") + (st.armed ? "" : "\n" + T("Dron ARM değil: GUIDED → ARM → AUTO sırasıyla kalkıp göreve başlar.")), function () {
             mesgul = true; ciz();
@@ -333,7 +337,7 @@
         ab.disabled = mesgul || !yetki();
         ust.appendChild(ab);
       }
-      if (!yetki()) ust.appendChild(el("div", "hepgo-mis-not", T("Komut yetkiniz yok (yalnız izleme)")));
+      if (!yetki() && !IZLE) ust.appendChild(el("div", "hepgo-mis-not", T("Komut yetkiniz yok (yalnız izleme)")));
     }
 
     function listeCiz(st, k) {
@@ -342,7 +346,7 @@
       if (imza !== sonImza) {
         sonImza = imza;
         while (liste.firstChild) liste.removeChild(liste.firstChild);
-        if (!k.ogeler) { liste.appendChild(el("div", "hepgo-mis-not", k.okunuyor ? "…" : T("Görev henüz okunmadı."))); return; }
+        if (!k.ogeler) { liste.appendChild(el("div", "hepgo-mis-not", k.okunuyor ? "…" : IZLE ? T("Görev bilgisi henüz paylaşılmadı.") : T("Görev henüz okunmadı."))); return; }
         if (!k.ogeler.length) { liste.appendChild(el("div", "hepgo-mis-not", T("Dronda yüklü görev yok."))); return; }
         k.ogeler.forEach(function (o, i) {
           var sira = i + 1, kod = Number(o.command);
@@ -428,8 +432,15 @@
     ciz();
     zaman = setInterval(ciz, 500);
   }
+  /** Sunucudan gelen "mission" paketi (hepgo_ws.js): uçuşun görevi yerine konur; items null → görev düştü (yeniden yüklendi / silindi). */
+  function al(ucusId, ogeler, an) {
+    var k = "f" + ucusId, kyt = GOREVLER[k] || (GOREVLER[k] = { ogeler: null, okundu: null, okunuyor: false, hata: null, harita: true });
+    if (kyt.okunuyor) return;   // bu ekran kendisi okuyor: sonucu komut yanıtı yazar
+    if (Array.isArray(ogeler)) { kyt.ogeler = ogeler; kyt.okundu = an ? Math.round(Number(an) * 1000) : Date.now(); kyt.hata = null; }
+    else { kyt.ogeler = null; kyt.okundu = null; haritaSil(k); }
+  }
   window.hepgoMissionPencereAc = pencereAc;
-  window.hepgoMission = { gorevler: GOREVLER, cizim: CIZIM, noktalar: noktalar, tahminiYol: tahminiYol, oku: oku };
+  window.hepgoMission = { gorevler: GOREVLER, cizim: CIZIM, noktalar: noktalar, tahminiYol: tahminiYol, oku: oku, al: al };
 
   setInterval(kartKutulari, 1000);
 })();

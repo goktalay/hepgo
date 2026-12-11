@@ -546,3 +546,14 @@ html[data-tema="acik"] .hepgo-kart-cip { color: #16222e; background: rgba(255,25
 .hepgo-bag-isler.bitti { opacity: .5; }
 .hepgo-bag-isler.hata { color: #ff8a8a; }
 .dron-kart.dk-yalniz-baslik > .hepgo-bag .hepgo-bag-is { display: none; }
+
+/* Dış izleme linki: MISSION kutusu ve paneli SALT OKUNUR açılır (adım listesi + harita çizimi; okuma / AUTO / adım atlama düğmesi yok) */
+html[data-hepgo-izle] .dk-telemetri .dk-tel-hucre.hepgo-mis-hucre { pointer-events: auto !important; cursor: pointer; }
+html[data-hepgo-izle] .dk-mini-popup.hepgo-mis-pop { display: block !important; }
+html[data-hepgo-izle] .hepgo-bag-hat { pointer-events: none; }   /* hat sabitleme yok: etkin hat kendiliğinden seçilir */
+
+/* Ekran kaydı düğmesi (hepgo_kayit.js): kayıttayken kırmızı, yanında geçen süre */
+#btnEkranKayit span:empty { display: none; }
+#btnEkranKayit.kayitta { width: auto; padding: 0 8px; gap: 6px; display: inline-flex; align-items: center; color: #ff5a5a; border-color: rgba(255,90,90,.7); animation: hepgoKayitNabiz 1.6s ease-in-out infinite; }
+#btnEkranKayit.kayitta span { font: 700 11px/1 ui-monospace, monospace; color: #ffd0d0; }
+@keyframes hepgoKayitNabiz { 50% { box-shadow: 0 0 0 3px rgba(255,90,90,.28); } }

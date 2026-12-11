@@ -571,7 +571,7 @@ async function renderLive(view, ctx, m, head, sp) {
   }
   const ver = (document.querySelector('script[src*="app.js"]')?.src.match(/[?&]v=([^&]+)/) || [])[1] || '';
   const frame = h('iframe', { class: 'ops-frame', src: `/static/ops/index.html?task=${encodeURIComponent(task)}${ver ? `&v=${encodeURIComponent(ver)}` : ''}`,
-    allow: 'geolocation', title: tr('Canlı Uçuş — görev {id} harekât ekranı', { id: task }) });
+    allow: 'geolocation; display-capture', title: tr('Canlı Uçuş — görev {id} harekât ekranı', { id: task }) });
   view.classList.add('ops-view');
   view.dataset.immersive = '1';   // HEPGO tam ekran → başlık/alt bar gizlenir
   // Kullanıcı isteği: Canlı Uçuş'ta HEPGO üst başlığı ve alt bandı HİÇ görünmez (tam ekran olmasa da); firma logosu, görev bilgisi ve

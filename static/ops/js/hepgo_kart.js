@@ -26,7 +26,16 @@
     return (d !== "tr" && SOZ[s] && (SOZ[s][d] || SOZ[s].en)) || s;
   }
   function gorev() { try { return (typeof GOREV_ID !== "undefined") ? GOREV_ID : null; } catch (e) { return null; } }
-  function ucus(g) { try { return (typeof window.hepgoUcusBul === "function") ? window.hepgoUcusBul(g) : null; } catch (e) { return null; } }
+  function ucus(g) {
+    try { var f = (typeof window.hepgoUcusBul === "function") ? window.hepgoUcusBul(g) : null; if (f) return f; } catch (e) {}
+    // Telemetrisi henüz gelmeyen dron (yer tutucu kart; hepgo_ws.js hepgo_yer): uçuş, karttaki uçuş kimliğinden bulunur → izleme düğmesi
+    // bağlantı kurulmadan da görünür (pencere açılır, veri gelince dolar).
+    try {
+      var d = (typeof sonVeri !== "undefined" && sonVeri) ? sonVeri[g] : null;
+      if (d && d.hepgo_yer && typeof FLIGHTS !== "undefined") for (var i = 0; i < FLIGHTS.length; i++) if (FLIGHTS[i].id === d.hepgo_ucus) return FLIGHTS[i];
+    } catch (e2) {}
+    return null;
+  }
   function hedef(g) { try { return (typeof KOPRU_OF !== "undefined" && KOPRU_OF) ? KOPRU_OF[Number(g)] : null; } catch (e) { return null; } }
   function durum(g) {
     var h = hedef(g);

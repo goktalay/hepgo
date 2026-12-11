@@ -148,10 +148,11 @@ def _dist_m(lat1, lon1, lat2, lon2):
 
 class DroneState:
     """Bir sysid'nin son bilinen durumu (JSON'a çevrilebilir sözlük). Alanlar GÖKTUNGU harekât paneliyle uyumlu (README eşlemesi)."""
-    __slots__ = ('d', 'emitted', 'dirty', 'timer', 'armed_at', 'last_pos', 'console', 'rc_at', 'texts', 'params', 'param_buf', 'param_timer', 'prearm_hata', 'prearm_ani', 'hedef_rel', 'scr_ask', 'scr_tries', 'scr_task')
+    __slots__ = ('mission', 'd', 'emitted', 'dirty', 'timer', 'armed_at', 'last_pos', 'console', 'rc_at', 'texts', 'params', 'param_buf', 'param_timer', 'prearm_hata', 'prearm_ani', 'hedef_rel', 'scr_ask', 'scr_tries', 'scr_task')
 
     def __init__(self, sysid):
         self.timer = None   # hız sınırına takılan güncellemeyi sonradan yayınlayan zamanlayıcı
+        self.mission = None   # son okunan yüklü görev {'items': […], 'at': epoch} (mission_download sonucu; izleyicilere 'mission' paketi)
         self.params = {}    # PARAM_VALUE önbelleği: ad → [değer, index, count, type] (status paketine GİRMEZ; param_cache ile istenir)
         self.param_buf = []   # yayın bekleyen PARAM_VALUE'lar (200 ms'de bir toplu 'params' paketi)
         self.param_timer = None
@@ -1703,8 +1704,44 @@ async def send_command(user, bridge_id, sysid, name, params, viewer_ws=None, rid
         if iz is not None:
             iz.hepgo_set(params.get('name'), params.get('value'), user.get('id'))
     if name in SEQ_CMDS:
+        _mission_cache(b, int(sysid), name, None)
         return await _start_sequence(user, b, sim, sysid, name, params, viewer_ws, audit)
-    return await _single_command(b, sim, int(sysid), name, params, viewer_ws, rid, audit)
+    res = await _single_command(b, sim, int(sysid), name, params, viewer_ws, rid, audit)
+    _mission_cache(b, int(sysid), name, res)
+    return res
+
+
+MISSION_CACHE_MAX = 2000
+
+
+def mission_msg(bridge_id, sysid, st):
+    """İzleyicilere giden 'mission' paketi: dronun SON OKUNAN yüklü görevi (yoksa items None → istemci çizimi siler)."""
+    m = getattr(st, 'mission', None)
+    return {'t': 'mission', 'bridge_id': bridge_id, 'sysid': sysid, 'items': m['items'] if m else None, 'at': m['at'] if m else None}
+
+
+def _mission_cache(b, sysid, name, res):
+    """Yüklü görev önbelleği (DroneState.mission): mission_download başarılıysa öğeler saklanır ve bu köprüyü izleyen herkese yayınlanır
+    (komut yetkisi olmayan izleyici ve dış izleme linki görevi salt okunur görür). Görevi değiştiren komutlar (mission_upload, bileşik rota
+    komutları) önbelleği düşürür: eski görev yanlışlıkla gösterilmesin."""
+    st = b.drones.get(sysid)
+    if st is None:
+        return
+    if name == 'mission_download':
+        items = ((res or {}).get('result') or {}).get('items') if (res or {}).get('ok') else None
+        if not isinstance(items, list):
+            return
+        st.mission = {'items': items[:MISSION_CACHE_MAX], 'at': time.time()}
+    elif name == 'mission_upload' or name in SEQ_CMDS:
+        if st.mission is None:
+            return
+        st.mission = None
+    else:
+        return
+    try:
+        _broadcast(mission_msg(b.id, sysid, st), b.id)
+    except Exception:   # noqa: BLE001 — yayın hatası komut sonucunu bozmamalı
+        pass
 
 
 async def _single_command(b, sim, sysid, name, params, viewer_ws, rid, audit):

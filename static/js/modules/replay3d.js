@@ -19,20 +19,48 @@ export function loadCesium() {
   return cesiumLoading;
 }
 
+// Harita altlıkları (3B uçuş oynatma + Rotalar 3B önizleme; Canlı Uçuş harekât ekranındaki kaynaklarla aynı adresler:
+// static/ops/js/hepgo_patch_pre.js). Seçim tarayıcıda saklanır. Bing karoları "quadkey" ile adreslenir.
+const LAYER_KEY = 'hepgo_map3d_layer';
+const quadkey = (ip, x, y, level) => { let q = ''; for (let i = level; i > 0; i--) { const m = 1 << (i - 1); q += (x & m ? 1 : 0) + (y & m ? 2 : 0); } return q; };
+const tpl = (Cesium, url, credit, extra = {}) => new Cesium.UrlTemplateImageryProvider({ url, credit, maximumLevel: 19, ...extra });
+const bing = (Cesium, kind) => tpl(Cesium, `https://ecn.t{s}.tiles.virtualearth.net/tiles/${kind}{q}.jpeg?g=1&mkt=tr-TR`, '© Microsoft Bing Maps',
+  { subdomains: ['0', '1', '2', '3'], minimumLevel: 1, customTags: { q: quadkey } });
+export const MAP_LAYERS = [
+  ['esri', 'ESRI Uydu', C => tpl(C, 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', '© Esri, Maxar, Earthstar Geographics')],
+  ['google', 'Google Uydu', C => tpl(C, 'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', '© Google', { maximumLevel: 20 })],
+  ['google_hibrit', 'Google Hibrit (Uydu+Yol)', C => tpl(C, 'https://mt1.google.com/vt/lyrs=y&hl=tr&x={x}&y={y}&z={z}', '© Google', { maximumLevel: 20 })],
+  ['bing', 'Bing Uydu', C => bing(C, 'a')],
+  ['bing_hibrit', 'Bing Hibrit (Uydu+Yol)', C => bing(C, 'h')],
+  ['osm', 'OpenStreetMap', C => tpl(C, 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', '© OpenStreetMap contributors')],
+];
+const savedLayer = () => { try { const v = localStorage.getItem(LAYER_KEY); return MAP_LAYERS.some(l => l[0] === v) ? v : 'esri'; } catch { return 'esri'; } };
+
 // Ortak Cesium görüntüleyici (uydu altlık, arazi modeli yok, gezgin araç çubukları kapalı). Uçuş oynatma ve
-// Dron Yönetimi › Canlı Uçuş aynı ayarları kullanır.
+// Rotalar 3B önizleme aynı ayarları kullanır. Sol üstte altlık seçici (ESRI / Google / Bing / OSM).
 export function createViewer(Cesium, holder, { timeline = false, animation = false, fullscreen = true } = {}) {
   Cesium.Ion.defaultAccessToken = '';
-  const satellite = Cesium.ImageryLayer.fromProviderAsync(
-    Cesium.ArcGisMapServerImageryProvider.fromUrl('https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer'));
+  const make = key => new Cesium.ImageryLayer((MAP_LAYERS.find(l => l[0] === key) || MAP_LAYERS[0])[2](Cesium));
   const viewer = new Cesium.Viewer(holder, {
-    baseLayer: satellite, terrainProvider: new Cesium.EllipsoidTerrainProvider(),
+    baseLayer: make(savedLayer()), terrainProvider: new Cesium.EllipsoidTerrainProvider(),
     baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false, navigationHelpButton: false,
     infoBox: false, selectionIndicator: false, fullscreenButton: fullscreen, timeline, animation,
     shouldAnimate: false,
   });
   viewer.scene.globe.enableLighting = false;
   viewer.scene.skyAtmosphere.show = true;
+  const sel = h('select', { class: 'map3d-layer', title: 'Harita altlığı', 'aria-label': 'Harita altlığı',
+    style: { position: 'absolute', top: '8px', left: '8px', zIndex: 5, font: '12px/1.2 inherit', padding: '4px 6px', borderRadius: '6px',
+      border: '1px solid rgba(255,255,255,.35)', background: 'rgba(20,24,30,.82)', color: '#fff', maxWidth: '60%' } },
+    MAP_LAYERS.map(([key, name]) => h('option', { value: key }, name)));
+  sel.value = savedLayer();
+  sel.addEventListener('change', () => {
+    if (viewer.isDestroyed()) return;
+    viewer.imageryLayers.removeAll();
+    viewer.imageryLayers.add(make(sel.value));
+    try { localStorage.setItem(LAYER_KEY, sel.value); } catch { /* özel pencere */ }
+  });
+  (viewer.container || holder).append(sel);
   return viewer;
 }
 

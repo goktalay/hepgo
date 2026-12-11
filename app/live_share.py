@@ -49,6 +49,7 @@ SESSION_S = 12 * 3600          # şifre girildikten sonra çerezin ömrü (linki
 FAIL_MAX, FAIL_WINDOW = 8, 600  # IP + link başına yanlış şifre sınırı
 TEL_HZ = 5                     # dış izleyiciye telemetri hızı (harekât ekranı 200 ms'de bir çizer)
 PUB_BRIDGE = 1                 # izleyiciye görünen takma köprü kimliği (gerçek köprü kimlikleri çıkmaz)
+PUB_BRIDGE2 = 2                # çift haberleşmeli uçuşta ikinci hattın takma kimliği (köprü adı yerine 'Hat 1' / 'Hat 2')
 RECHECK_S = 5                  # linkin geçerliliği bu aralıkla yeniden denetlenir (iptal / süre / görev kapanışı)
 VIEWERS_MAX = 60               # link başına eşzamanlı telemetri bağlantısı
 VIDEO_RESERVE = 4              # kamera başına izleyici sınırından içerideki kullanıcılara ayrılan pay
@@ -56,7 +57,8 @@ STALE_S = 8                    # son telemetriden bu kadar süre geçtiyse dron 
 # Dış izleyiciye giden telemetri alanları (drone_hub.DroneState.d'den). Bunların dışındaki hiçbir alan gönderilmez.
 PUBLIC_FIELDS = ('lat', 'lon', 'alt', 'alt_rel', 'hdg', 'yaw', 'roll', 'pitch', 'groundspeed', 'airspeed', 'climb', 'vz', 'throttle',
                  'batt_pct', 'volt', 'curr', 'armed', 'mode', 'fix', 'sats', 'hdop', 'flight_s', 'dist_m', 'home_lat', 'home_lon', 'home_alt',
-                 'mission_seq', 'mission_count', 'wp_dist', 'rpm', 'type', 'type_name', 'autopilot', 'last_hb', 'updated')
+                 'mission_seq', 'mission_count', 'wp_dist', 'rpm', 'type', 'type_name', 'autopilot', 'last_hb', 'updated',
+                 'pkt')   # pkt: drondan gelen paket sayacı → bağlantı grafiği (paket/sn)
 
 _fails = {}      # (ip, token) → [zaman…]
 _live = {}       # share id → {bağlantı no: {'vid', 'ip', 'ua', 'since', 'kick'}} (açık telemetri bağlantıları)
@@ -129,7 +131,8 @@ def targets(conn, share):
             continue
         # key: izleyiciye görünen takma sysid (1, 2, …; uçuş sırasıyla). Ad: yalnız dron adı (ad yoksa kuyruk no / kod)
         drones.append({'key': len(drones) + 1, 'name': f['name'] or str(f['label'] or ''), '_drone': f['drone_id'],
-                       '_bridge': f['sim_bridge_id'] if f['sim_bridge_id'] is not None else f['bridge_id'], '_sysid': f['sysid']})
+                       '_bridge': f['sim_bridge_id'] if f['sim_bridge_id'] is not None else f['bridge_id'], '_sysid': f['sysid'],
+                       '_bridge2': f.get('bridge2_id') if f['sim_bridge_id'] is None and f['bridge_id'] is not None else None})
     by_drone = {d['_drone']: d['key'] for d in drones if d['_drone'] is not None}
     cams = []
     cam_ids = _ids(share['camera_ids'])
@@ -154,9 +157,9 @@ def public_state(d, sysid=None):
     return out
 
 
-def drone_state(target):
-    """Linkteki dronun son durumu (köprü çevrim dışıysa / dron henüz görünmediyse None)."""
-    b = drone_hub._bridge_or_sim(target['_bridge']) if target['_bridge'] is not None else None
+def _line_st(bridge_id, target):
+    """Linkteki dronun bir hattaki (köprüdeki) DroneState'i; köprü çevrim dışıysa / dron henüz görünmediyse None."""
+    b = drone_hub._bridge_or_sim(bridge_id) if bridge_id is not None else None
     if b is None or not b.drones:
         return None
     st = None
@@ -167,7 +170,35 @@ def drone_state(target):
     if st is None and not target['_sysid']:   # sysid seçilmemiş: köprüde son görülen hava aracı
         cands = [s for s in b.drones.values() if s.d.get('type') is not None]
         st = max(cands, key=lambda s: s.d.get('updated') or 0) if cands else None
+    return st
+
+
+def lines(target):
+    """Uçuşun hatları: [(takma köprü kimliği, gerçek köprü kimliği)] — tek hatta bir, çift haberleşmede iki öğe."""
+    out = [(PUB_BRIDGE, target['_bridge'])]
+    if target.get('_bridge2') is not None:
+        out.append((PUB_BRIDGE2, target['_bridge2']))
+    return out
+
+
+def line_state(bridge_id, target):
+    st = _line_st(bridge_id, target)
     return public_state(st.d, target['key']) if st is not None else None
+
+
+def drone_state(target):
+    """Linkteki dronun son durumu (çift haberleşmede verisi en taze hat; hiçbiri görünmüyorsa None)."""
+    sts = [st for st in (_line_st(real, target) for _alias, real in lines(target)) if st is not None]
+    if not sts:
+        return None
+    st = max(sts, key=lambda s: max(s.d.get('updated') or 0, s.d.get('last_hb') or 0))
+    return public_state(st.d, target['key'])
+
+
+def drone_mission(target):
+    """Dronun son okunan yüklü görevi (hangi hattan okunduysa; en yenisi) → {'items', 'at'} | None. Salt okunur gösterim içindir."""
+    ms = [m for m in (getattr(_line_st(real, target), 'mission', None) for _alias, real in lines(target)) if m]
+    return max(ms, key=lambda m: m['at']) if ms else None
 
 
 # ---------------- link çerezi (hesap oturumu değil) ----------------
@@ -476,8 +507,10 @@ def ops_context(conn, share):
     title = share['title'] or (drones[0]['name'] if drones else '') or 'Canlı izleme'
     return ({'id': 0, 'code': title, 'status': share['task_status'], 'location_name': None, 'lat': lat, 'lon': lon},
             [{'id': d['key'], 'order_id': None, 'drone_id': None, 'label': d['name'], 'name': None, 'protocol': 'mavlink', 'sysid': d['key'],
-              'bridge_id': PUB_BRIDGE, 'bridge_name': '', 'bridge_online': True, 'drone_model': None, 'link': None, 'sim_bridge_id': None}
-             for d in drones], drones)
+              'bridge_id': PUB_BRIDGE, 'bridge_name': 'Hat 1' if dual else '', 'bridge_online': True, 'drone_model': None, 'link': None, 'sim_bridge_id': None,
+              # çift haberleşme: ikinci hat takma kimlikle (köprü adı / bağlantı ayarı YOK) → izleyicide de iki çizgili bağlantı grafiği
+              'bridge2_id': PUB_BRIDGE2 if dual else None, 'bridge2_name': 'Hat 2' if dual else None, 'bridge2_online': dual, 'link2': None}
+             for d in drones for dual in (d.get('_bridge2') is not None,)], drones)
 
 
 @router.get('/api/pub/izle/{token}/live')
@@ -542,11 +575,19 @@ def _ops_load(token):
         return (share, *ops_context(conn, share)) if share else (None, None, [], [])
 
 
-def _hello(task, flights, states):
-    """Harekât ekranının beklediği hello (drone_hub.hello_msg biçimi): kullanıcı / yetenek / köprü ayrıntısı yok, komut yetkisi yok."""
+def _hello(task, flights, drones):
+    """Harekât ekranının beklediği hello (drone_hub.hello_msg biçimi): kullanıcı / yetenek / köprü ayrıntısı yok, komut yetkisi yok.
+    Köprüler takma kimlikle: 1 (her uçuşun birinci hattı) ve — çift haberleşmeli uçuş varsa — 2 (ikinci hatlar)."""
+    by = {PUB_BRIDGE: {}}
+    for d in drones:
+        for alias, real in lines(d):
+            st = line_state(real, d)
+            by.setdefault(alias, {})
+            if st is not None:
+                by[alias][str(d['key'])] = st
     return {'t': 'hello', 'v': drone_hub.PROTO, 'me': {'id': None, 'name': '', 'can_command': False}, 'task': task, 'flights': flights, 'caps': [],
-            'bridges': [{'bridge_id': PUB_BRIDGE, 'name': '', 'host': '', 'platform': '', 'bridge_ver': '', 'caps': [],
-                         'drones': {str(k): st for k, st in states.items() if st is not None}}]}
+            'bridges': [{'bridge_id': alias, 'name': '' if len(by) == 1 else f'Hat {alias}', 'host': '', 'platform': '', 'bridge_ver': '', 'caps': [],
+                         'drones': sts} for alias, sts in sorted(by.items())]}
 
 
 @ws_router.websocket('/ws/pub/izle/{token}')
@@ -576,9 +617,9 @@ async def ws_pub_live(ws: WebSocket, token: str):
         share, task, flights, drones = await asyncio.to_thread(_ops_load, token)
         if share is None:
             return
-        await ws.send_text(json.dumps(_hello(task, flights, {d['key']: drone_state(d) for d in drones}), ensure_ascii=False))
+        await ws.send_text(json.dumps(_hello(task, flights, drones), ensure_ascii=False))
         checked = time.time()
-        last, sent = {}, {}
+        last, sent, mis = {}, {}, {}
         seen = None
         while not drain.done():
             now = time.time()
@@ -599,16 +640,23 @@ async def ws_pub_live(ws: WebSocket, token: str):
                     return
                 if flights2 != flights or task2 != task:   # dron listesi / başlık değişti: bağlam yenilenir
                     task, flights = task2, flights2
-                    await ws.send_text(json.dumps(_hello(task, flights, {d['key']: drone_state(d) for d in drones}), ensure_ascii=False))
-                    last, sent = {}, {}
+                    await ws.send_text(json.dumps(_hello(task, flights, drones), ensure_ascii=False))
+                    last, sent, mis = {}, {}, {}
             for d in drones:
-                st = drone_state(d)
-                if st is None or not st['online']:
-                    continue
-                txt = json.dumps({'t': 'status', 'bridge_id': PUB_BRIDGE, 'sysid': d['key'], 'state': st}, ensure_ascii=False)
-                if txt != last.get(d['key']) or now - sent.get(d['key'], 0) >= 1:
-                    await ws.send_text(txt)
-                    last[d['key']], sent[d['key']] = txt, now
+                for alias, real in lines(d):   # çift haberleşmede her hat ayrı (takma köprü 1 / 2); istemci etkin hattı kendisi seçer
+                    st = line_state(real, d)
+                    if st is None or not st['online']:
+                        continue
+                    k = (alias, d['key'])
+                    txt = json.dumps({'t': 'status', 'bridge_id': alias, 'sysid': d['key'], 'state': st}, ensure_ascii=False)
+                    if txt != last.get(k) or now - sent.get(k, 0) >= 1:
+                        await ws.send_text(txt)
+                        last[k], sent[k] = txt, now
+                m = drone_mission(d)   # yüklü görev (içeride okunduysa): salt okunur adım listesi + harita çizimi
+                at = m['at'] if m else None
+                if mis.get(d['key']) != at:
+                    mis[d['key']] = at
+                    await ws.send_text(json.dumps({'t': 'mission', 'bridge_id': PUB_BRIDGE, 'sysid': d['key'], 'items': m['items'] if m else None, 'at': at}, ensure_ascii=False))
             await asyncio.sleep(1.0 / TEL_HZ)
     except Exception:   # noqa: BLE001 — bağlantı koptu
         pass

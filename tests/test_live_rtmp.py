@@ -82,7 +82,7 @@ def main():
         ok(a.post('/api/drone/streams', json={'name': '  '}), 400)
         s = ok(a.post('/api/drone/streams', json={'name': 'Mavic 4 Pro · saha'}))
         on = 'rtmp://yayin.ornek.test:{}/canli/'.format(PORT)
-        assert s['rtmp_url'].startswith(on) and len(s['rtmp_url']) > len(on) + 20, 'rtmp adresi'
+        assert s['rtmp_url'].startswith(on) and len(s['rtmp_url']) == len(on) + 8, 'rtmp adresi kısa olmalı'
         anahtar = s['rtmp_url'][len(on):]
         token = s['watch_url'].rsplit('/', 1)[1]
         assert '/yayin/' in s['watch_url'] and token not in s['rtmp_url'] and anahtar not in s['watch_url']

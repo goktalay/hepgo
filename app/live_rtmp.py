@@ -58,8 +58,11 @@ def anahtar_ozeti(anahtar):
     return hashlib.sha256(('hepgo-rtmp:' + anahtar).encode()).hexdigest()
 
 
+_ANAHTAR_ABC = 'abcdefghjkmnpqrstuvwxyz23456789'   # kumanda klavyesinden elle yazılır: küçük harf + rakam, karışanlar (0/o, 1/l/i) yok
+
+
 def yeni_anahtar():
-    return secrets.token_urlsafe(24)
+    return ''.join(secrets.choice(_ANAHTAR_ABC) for _ in range(8))
 
 
 def yeni_belirtec():
@@ -181,13 +184,17 @@ def yayin_adini_ayikla(app, ad):
     ad = (ad or '').split('?', 1)[0].strip().strip('/')
     app = (app or '').split('?', 1)[0].strip().strip('/')
     aday = ad.rsplit('/', 1)[-1] if ad else (app.rsplit('/', 1)[-1] if '/' in app else '')
-    return aday if re.fullmatch(r'[A-Za-z0-9_-]{16,80}', aday or '') else None
+    return aday if re.fullmatch(r'[A-Za-z0-9_-]{6,80}', aday or '') else None
 
 
 # ---------------- veritabanı ----------------
 def _kayit_bul(anahtar):
     with db.connect() as conn:
-        return db.row(conn.execute('SELECT id, name, active FROM drone_streams WHERE key_hash = ?', (anahtar_ozeti(anahtar),)))
+        for aday in dict.fromkeys((anahtar, anahtar.lower())):   # klavye büyük harfe çevirdiyse de tanınır
+            r = db.row(conn.execute('SELECT id, name, active FROM drone_streams WHERE key_hash = ?', (anahtar_ozeti(aday),)))
+            if r:
+                return r
+        return None
 
 
 def _kayit_isaretle(sid, basladi, ip=None, sure=0, bayt=0):

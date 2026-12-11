@@ -1,0 +1,127 @@
+name: Hepgo Köprü Servisi (Windows · arka plan servisi + kurulum)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'bridge/dron_koprusu_servis/**'
+      - 'bridge/dron_koprusu/kopru_core.py'
+      - 'bridge/dron_koprusu/goruntu_core.py'
+      - '.github/workflows/kopru-servis.yml'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: bridge/dron_koprusu_servis
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Bağımlılıklar
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r ..\dron_koprusu\requirements.txt pywin32==311 pyinstaller==6.16.0
+
+      - name: Sürüm
+        id: ver
+        run: |
+          $v = (Select-String -Path sabit.py -Pattern "^SERVIS_VERSION = '(.+)'").Matches[0].Groups[1].Value
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Servis exe (PyInstaller, penceresiz)
+        run: >
+          pyinstaller --noconfirm --onefile --windowed --name HepgoKopruServis --icon ..\dron_koprusu\kopru.ico
+          --paths ..\dron_koprusu --hidden-import pymavlink.dialects.v20.ardupilotmega --collect-submodules pymavlink.dialects.v20
+          --hidden-import win32timezone --hidden-import servicemanager --hidden-import serial.tools.list_ports_windows
+          kopru_servis.py
+
+      - name: ffmpeg (kurulum paketine girer)
+        run: |
+          choco install ffmpeg -y --no-progress
+          $ff = Get-ChildItem "C:\ProgramData\chocolatey\lib" -Recurse -Filter ffmpeg.exe | Where-Object { $_.Length -gt 10MB } | Select-Object -First 1
+          if (-not $ff) { throw "ffmpeg.exe bulunamadı" }
+          New-Item -ItemType Directory -Force yuk | Out-Null
+          Copy-Item $ff.FullName yuk\ffmpeg.exe
+          Copy-Item dist\HepgoKopruServis.exe yuk\HepgoKopruServis.exe
+          $surum = (& yuk\ffmpeg.exe -hide_banner -version | Select-Object -First 1)
+          "Bu klasördeki ffmpeg.exe ayrı bir programdır: FFmpeg (https://ffmpeg.org), GPL sürüm 3 ya da sonrası ile lisanslıdır.`r`n$surum`r`nKaynak kodu: https://ffmpeg.org/download.html · Derleme: https://www.gyan.dev/ffmpeg/builds/" |
+            Out-File -Encoding utf8 yuk\LISANS-ffmpeg.txt
+          $surum
+
+      - name: Kurulum exe (servis + ffmpeg içinde)
+        run: >
+          pyinstaller --noconfirm --onefile --windowed --name HepgoKopruServis-${{ steps.ver.outputs.version }}-kur --icon ..\dron_koprusu\kopru.ico
+          --paths ..\dron_koprusu --hidden-import pymavlink.dialects.v20.ardupilotmega --collect-submodules pymavlink.dialects.v20
+          --hidden-import win32timezone --hidden-import servicemanager --hidden-import serial.tools.list_ports_windows
+          --add-data "yuk;yuk" kopru_servis.py
+
+      - name: Deneme · görüntü çekirdeği (ffmpeg test görüntüsü → parçalı MP4)
+        run: |
+          $p = Start-Process -FilePath dist\HepgoKopruServis.exe -ArgumentList 'kamera-dene','--ffmpeg',"$PWD\yuk\ffmpeg.exe",'--sure','8' -PassThru -Wait -NoNewWindow
+          "kamera-dene çıkış kodu: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "görüntü çekirdeği parça üretmedi" }
+
+      - name: Deneme · kurulum → Windows servisi → web arayüzü
+        run: |
+          $kur = "dist\HepgoKopruServis-${{ steps.ver.outputs.version }}-kur.exe"
+          $p = Start-Process -FilePath $kur -ArgumentList 'kur','--sessiz' -PassThru -Wait
+          "kurulum çıkış kodu: $($p.ExitCode)"
+          if (Test-Path "C:\Program Files\HepgoKopru\kurulum.log") { Get-Content "C:\Program Files\HepgoKopru\kurulum.log" -Encoding UTF8 }
+          if ($p.ExitCode -ne 0) { throw "kurulum başarısız" }
+          $s = Get-Service HepgoKopru
+          "servis: $($s.Status) · başlatma: $($s.StartType)"
+          if ($s.Status -ne 'Running' -or $s.StartType -ne 'Automatic') { throw "servis çalışmıyor / otomatik değil" }
+          Get-ChildItem "C:\Program Files\HepgoKopru" | Format-Table Name, Length
+          if (-not (Test-Path "C:\Program Files\HepgoKopru\ffmpeg.exe")) { throw "ffmpeg kurulmadı" }
+          $d = Invoke-RestMethod http://127.0.0.1:8765/api/durum
+          "sürüm $($d.surum) · çekirdek $($d.cekirdek) · hat $($d.hatlar.Count) · ffmpeg $($d.goruntu.ffmpeg_bulunan)"
+          if ($d.surum -ne '${{ steps.ver.outputs.version }}') { throw "sürüm uyuşmuyor" }
+          $sayfa = Invoke-WebRequest http://localhost:8765/ -UseBasicParsing
+          if ($sayfa.StatusCode -ne 200 -or $sayfa.Content -notmatch 'HEPGO') { throw "web arayüzü açılmadı" }
+          $h = @{ 'X-Hepgo-Kopru' = '1' }
+          Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8765/api/hat -Headers $h -ContentType 'application/json' -Body '{}' | Out-Null
+          Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8765/api/hat -Headers $h -ContentType 'application/json' -Body '{"no":2,"ad":"UDP","baglanti":{"type":"udp","port":14555}}' | Out-Null
+          "seri portlar: $(($d.portlar | ForEach-Object { $_.ad }) -join ', ')"
+
+      - name: Deneme · servis yeniden başlayınca ayarlar duruyor
+        run: |
+          Restart-Service HepgoKopru
+          Start-Sleep -Seconds 6
+          $d = Invoke-RestMethod http://127.0.0.1:8765/api/durum
+          "hat sayısı: $($d.hatlar.Count) · 2. hat: $($d.hatlar[1].ad) $($d.hatlar[1].yerel.baglanti.type):$($d.hatlar[1].yerel.baglanti.port)"
+          if ($d.hatlar.Count -ne 2 -or $d.hatlar[1].yerel.baglanti.port -ne 14555) { throw "ayar kalıcı değil" }
+          # ayar dizini yalnız SYSTEM + Yöneticiler
+          icacls "C:\ProgramData\HepgoKopru"
+          Get-Process HepgoKopruServis | Format-Table Id, SessionId, WS
+
+      - name: Deneme · kaldırma
+        run: |
+          $p = Start-Process -FilePath "C:\Program Files\HepgoKopru\HepgoKopruServis.exe" -ArgumentList 'kaldir','--sessiz' -PassThru -Wait
+          "kaldırma çıkış kodu: $($p.ExitCode)"
+          Start-Sleep -Seconds 8
+          if (Get-Service HepgoKopru -ErrorAction SilentlyContinue) { throw "servis silinmedi" }
+          if (Test-Path "C:\ProgramData\HepgoKopru") { throw "ayar dizini silinmedi" }
+          "kurulum klasörü duruyor mu: $(Test-Path 'C:\Program Files\HepgoKopru')"
+
+      - name: SHA-256
+        run: |
+          Get-ChildItem dist\*.exe | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$h  $($_.Name)" | Out-File -Encoding ascii "$($_.FullName).sha256"
+            "$h  $($_.Name)  $([math]::Round($_.Length / 1MB, 1)) MB"
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HepgoKopruServis-${{ steps.ver.outputs.version }}
+          path: |
+            bridge/dron_koprusu_servis/dist/HepgoKopruServis-${{ steps.ver.outputs.version }}-kur.exe
+            bridge/dron_koprusu_servis/dist/HepgoKopruServis-${{ steps.ver.outputs.version }}-kur.exe.sha256
+          if-no-files-found: error

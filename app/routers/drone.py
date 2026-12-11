@@ -412,7 +412,7 @@ def _bridges(conn, where='1=1', args=()):
     """Köprü satırları: anahtar/kod ASLA dönmez (has_key yalnız tanımlı mı); flight_count = köprüye bağlı uçuşlar (açık görevler)."""
     rows = db.rows(conn.execute(
         f'''SELECT b.id, b.name, b.platform, b.owner_id, b.host, b.bridge_ver, b.status, b.last_seen, b.note, b.active, b.created_at,
-                   b.key_enc IS NOT NULL AS has_key, u.full_name AS owner_name, b.caps,
+                   b.key_enc IS NOT NULL AS has_key, u.full_name AS owner_name, b.caps, b.parent_id, b.channel,
                    (SELECT COUNT(*) FROM drone_cameras c WHERE c.bridge_id = b.id) AS camera_count,
                    (SELECT COUNT(*) FROM field_flights f JOIN field_tasks t ON t.id = f.task_id
                     WHERE f.bridge_id = b.id AND t.status IN ('BASLANGIC', 'GOREVDE')) AS flight_count,
@@ -453,6 +453,8 @@ def _kopru_os(name):
     """İndirme kartı için işletim sistemi: .exe/.msix → windows; Linux/Jetson tar.gz (kurulum betiği + kaynak; tools/kopru_linux_paket.py)
     → linux-arm64 (adında 'jetson' ya da 'arm64'/'aarch64' geçen) ya da linux."""
     n = name.lower()
+    if n.endswith('.exe') and 'servis' in n:   # arka plan servisi (arayüzsüz; yerel web arayüzü, çok bağlantı + çok kamera)
+        return 'windows-servis'
     if n.endswith(('.exe', '.msix', '.msi')):
         return 'windows'
     if n.endswith(('.tar.gz', '.tgz')) and any(k in n for k in ('jetson', 'arm64', 'aarch64')):
@@ -543,6 +545,15 @@ def update_bridge(bid: int, body: BridgeIn, user=Depends(bridges_user), conn=db.
         raise HTTPException(400, 'Bu adda köprü var')
     conn.execute('UPDATE drone_bridges SET name = ?, platform = ?, owner_id = ?, note = ?, active = ?, updated_at = ? WHERE id = ?',
                  (name, body.platform, body.owner_id, _clean(body.note, 1000), int(body.active), db.now(), bid))
+    if not old['parent_id']:   # çok hatlı köprü: ek hatlar ana köprünün adını / sahibini / etkinliğini izler
+        for c in db.rows(conn.execute('SELECT id, name, channel FROM drone_bridges WHERE parent_id = ?', (bid,))):
+            yeni = c['name']
+            if name != old['name'] and yeni.lower().startswith(old['name'].lower() + ' · '):
+                yeni = (name[:68] + yeni[len(old['name']):])[:80]
+                if conn.execute('SELECT 1 FROM drone_bridges WHERE name = ? COLLATE NOCASE AND id != ?', (yeni, c['id'])).fetchone():
+                    yeni = c['name']
+            conn.execute('UPDATE drone_bridges SET name = ?, owner_id = ?, active = CASE WHEN ? = 0 THEN 0 ELSE active END, updated_at = ? WHERE id = ?',
+                         (yeni, body.owner_id, int(body.active), db.now(), c['id']))
     db.audit(conn, user['id'], 'Dron köprüsü güncelledi', 'drone_bridge', bid, name)
     return {'ok': True}
 
@@ -554,6 +565,11 @@ def delete_bridge(bid: int, user=Depends(bridges_user), conn=db.DB):
         raise HTTPException(404, 'Köprü bulunamadı')
     if bid in drone_hub.BRIDGES or drone_video.bridge_online(bid):
         raise HTTPException(400, 'Köprü şu an bağlı; önce bağlantıyı kesin')
+    ekler = [r['id'] for r in conn.execute('SELECT id FROM drone_bridges WHERE parent_id = ?', (bid,))]
+    if any(e in drone_hub.BRIDGES for e in ekler):
+        raise HTTPException(400, 'Köprünün ek hatlarından biri şu an bağlı; önce bağlantıyı kesin')
+    if ekler:   # ek hatlar ana köprüyle birlikte silinir
+        conn.execute('DELETE FROM drone_bridges WHERE parent_id = ?', (bid,))
     conn.execute('DELETE FROM drone_bridges WHERE id = ?', (bid,))   # oturumlar CASCADE, uçuşların (field_flights) bridge_id NULL
     db.audit(conn, user['id'], 'Dron köprüsü sildi', 'drone_bridge', bid, old['name'])
     return {'ok': True}
@@ -562,9 +578,11 @@ def delete_bridge(bid: int, user=Depends(bridges_user), conn=db.DB):
 @router.post('/bridges/{bid}/pair')
 def pair_bridge(bid: int, user=Depends(bridges_user), conn=db.DB):
     """6 karakterlik tek kullanımlık eşleştirme kodu (10 dk). Köprü yazılımı bu kodla bağlanır, kalıcı anahtarını alır."""
-    b = db.row(conn.execute('SELECT id, name, active FROM drone_bridges WHERE id = ?', (bid,)))
+    b = db.row(conn.execute('SELECT id, name, active, parent_id FROM drone_bridges WHERE id = ?', (bid,)))
     if not b or not b['active']:
         raise HTTPException(404, 'Köprü bulunamadı ya da pasif')
+    if b['parent_id']:
+        raise HTTPException(400, 'Bu kayıt çok hatlı köprünün ek hattıdır; ana köprünün koduyla bağlanır')
     out = drone_hub.make_pair_code(bid)
     db.audit(conn, user['id'], 'Dron köprüsü eşleştirme kodu üretti', 'drone_bridge', bid, b['name'])
     return out
@@ -573,18 +591,20 @@ def pair_bridge(bid: int, user=Depends(bridges_user), conn=db.DB):
 @router.post('/bridges/{bid}/rekey')
 def rekey_bridge(bid: int, request: Request, user=Depends(bridges_user), conn=db.DB):
     """Yeni kalıcı anahtar + köprü kodu ({key, code}; düz metin yalnız bu yanıtta); eski anahtar hemen geçersiz, bağlı köprü düşürülür."""
-    b = db.row(conn.execute('SELECT id, name FROM drone_bridges WHERE id = ?', (bid,)))
+    b = db.row(conn.execute('SELECT id, name, parent_id FROM drone_bridges WHERE id = ?', (bid,)))
     if not b:
         raise HTTPException(404, 'Köprü bulunamadı')
+    if b['parent_id']:
+        raise HTTPException(400, 'Bu kayıt çok hatlı köprünün ek hattıdır; kod ana köprüden yenilenir')
     key = drone_hub.issue_key(conn, bid)
     db.audit(conn, user['id'], 'Dron köprüsü anahtarını yeniledi', 'drone_bridge', bid, b['name'])
-    live = drone_hub.BRIDGES.get(bid)
-    if live is not None:
-        import asyncio
-        try:
-            asyncio.get_running_loop().create_task(drone_hub.disconnect_bridge(bid, 'KAPANDI'))
-        except RuntimeError:
-            pass
+    import asyncio
+    for kid in [bid] + [r['id'] for r in conn.execute('SELECT id FROM drone_bridges WHERE parent_id = ?', (bid,))]:   # ek hatlar da düşer
+        if drone_hub.BRIDGES.get(kid) is not None:
+            try:
+                asyncio.get_running_loop().create_task(drone_hub.disconnect_bridge(kid, 'KAPANDI'))
+            except RuntimeError:
+                pass
     drone_video.disconnect_threadsafe(bid)   # eski anahtarla açık görüntü bağlantısı da düşer
     return {'key': key, 'code': bridge_code(conn, _req_host(request), key)}
 

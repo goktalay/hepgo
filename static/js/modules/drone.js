@@ -428,7 +428,9 @@ async function renderBridges(view, ctx, m, head) {
     clear(body, rows.length ? h('div', { class: 'table-wrap' }, h('table', null,
       h('thead', null, h('tr', null, ['Köprü', 'Platform', 'Sahibi', 'Bağlantı', 'Cihaz', 'Canlı dron', ''].map(c => h('th', null, c)))),
       h('tbody', null, rows.map(b => h('tr', null,
-        h('td', null, h('b', null, b.name), b.active ? null : h('span', { class: 'badge gray', style: { marginLeft: '6px' } }, 'Pasif'),
+        h('td', null, b.parent_id ? h('span', { class: 'muted', style: { marginRight: '4px' } }, '↳') : null, h('b', null, b.name),
+          b.parent_id ? h('span', { class: 'badge blue', style: { marginLeft: '6px' }, title: 'Çok hatlı köprünün ek hattı: ana köprünün koduyla, köprü servisinin web arayüzünden açılır' }, tr('Hat {n}', { n: b.channel })) : null,
+          b.active ? null : h('span', { class: 'badge gray', style: { marginLeft: '6px' } }, 'Pasif'),
           b.video ? h('span', { class: `badge ${b.video_online ? 'teal' : 'gray'}`, style: { marginLeft: '6px' }, title: b.video_online ? 'Görüntü bağlantısı açık (/ws/drone/video)' : 'Görüntü köprüsü (şu an görüntü bağlantısı yok)' }, 'Görüntü') : null,
           b.camera_count ? h('a', { class: 'small', href: '#/drone/cameras', style: { marginLeft: '6px' } }, tr('{n} kamera', { n: b.camera_count })) : null,
           h('div', { class: 'small muted' }, b.note || '')),
@@ -436,14 +438,14 @@ async function renderBridges(view, ctx, m, head) {
         h('td', null, b.owner_name || h('span', { class: 'muted' }, '—')),
         h('td', null, onlineBadge(b.online), h('div', { class: 'small muted' }, b.online ? tr('{n} paket · oturum #{s}', { n: b.live?.packets || 0, s: b.live?.session_id || '' })
           : b.last_seen ? `Son görülme ${ago(b.last_seen)}` : 'Hiç bağlanmadı'),
-          b.has_key ? null : h('span', { class: 'badge yellow' }, 'Kodu yok')),
+          b.has_key || b.parent_id ? null : h('span', { class: 'badge yellow' }, 'Kodu yok')),
         h('td', { class: 'small' }, b.host || '—', h('div', { class: 'muted' }, b.bridge_ver ? `sürüm ${b.bridge_ver}` : '')),
         h('td', null, b.online && b.live?.drones && Object.keys(b.live.drones).length
           ? h('div', { class: 'small' }, Object.values(b.live.drones).map(st => h('div', null, `sysid ${st.sysid}: `, liveLine(st))))
           : h('span', { class: 'muted' }, '—')),
         h('td', { class: 'num' }, h('div', { class: 'pill-group' },
-          h('button', { class: 'btn sm primary', title: 'Köprü yazılımına girilecek köprü kodunu yeniden üretir; eski kod geçersiz olur', onclick: () => rekey(b) }, 'Kodu yenile'),
-          h('button', { class: 'btn sm', title: 'Tek kullanımlık 6 haneli eşleştirme kodu (10 dk) — ikincil yol', onclick: () => pairModal(b) }, 'Eşleştir'),
+          b.parent_id ? null : h('button', { class: 'btn sm primary', title: 'Köprü yazılımına girilecek köprü kodunu yeniden üretir; eski kod geçersiz olur', onclick: () => rekey(b) }, 'Kodu yenile'),
+          b.parent_id ? null : h('button', { class: 'btn sm', title: 'Tek kullanımlık 6 haneli eşleştirme kodu (10 dk) — ikincil yol', onclick: () => pairModal(b) }, 'Eşleştir'),
           h('button', { class: 'btn sm', onclick: () => sessionsModal(b) }, 'Oturumlar'),
           b.online ? h('button', { class: 'btn sm', onclick: async () => {
             if (!await confirmDialog('Bağlantıyı kes', tr('{name} köprüsünün bağlantısı kesilsin mi? Köprü yeniden bağlanabilir.', { name: b.name }), { okLabel: 'Kes', danger: true })) return;
@@ -490,6 +492,7 @@ async function renderBridges(view, ctx, m, head) {
   api.get('/api/drone/bridge-app').then(app => {
     const files = app.files || [];
     const exe = files.filter(f => f.os === 'windows' && f.name.toLowerCase().endsWith('.exe'));
+    const srv = files.filter(f => f.os === 'windows-servis');
     const lin = files.filter(f => f.os === 'linux-arm64' || (f.os === 'linux' && f.name.endsWith('.tar.gz')));
     const mb = f => h('span', { class: 'small', style: { marginLeft: '6px', opacity: .8 } }, `(${f.size >= 1048576 ? `${(f.size / 1048576).toFixed(0)} MB` : `${Math.max(1, Math.round(f.size / 1024))} KB`})`);
     const cmd = txt => h('code', { class: 'mono', style: { cursor: 'copy' }, title: 'Kopyala', onclick: () => copy(txt, 'Komut kopyalandı') }, txt);
@@ -497,12 +500,22 @@ async function renderBridges(view, ctx, m, head) {
     const linDir = linName.replace(/\.tar\.gz$/, '');
     clear(appBox, h('div', { style: { display: 'flex', gap: '16px', alignItems: 'flex-start', flexWrap: 'wrap' } },
       h('div', { style: { flex: '1 1 320px' } },
-        h('b', null, 'Hepgo Dron Köprüsü uygulaması'), app.version ? h('span', { class: 'badge blue', style: { marginLeft: '8px' } }, `sürüm ${app.version}`) : null,
+        h('b', null, 'Hepgo Dron Köprüsü uygulaması'), exe[0] ? h('span', { class: 'badge blue', style: { marginLeft: '8px' } }, `sürüm ${exe[0].version}`) : null,
         h('div', { class: 'small muted', style: { marginTop: '4px' } },
           'Pilot bilgisayarına kurulur: drona USB/telemetri radyosu (seri), TCP ya da UDP ile bağlanır ve telemetriyi buraya taşır. ',
           'Kurulum: 1) indirip çalıştırın · 2) sunucu adresini girin · 3) aşağıdaki köprünün "Eşleştir" kodunu girin.')),
       exe.length ? exe.map(f => h('a', { class: 'btn primary', href: f.url, download: f.name, title: `SHA-256: ${f.sha256}` }, '⬇ Windows için indir', mb(f)))
         : h('span', { class: 'small muted' }, 'Windows uygulaması henüz sunucuya yüklenmedi.')),
+    h('div', { style: { display: 'flex', gap: '16px', alignItems: 'flex-start', flexWrap: 'wrap', marginTop: '12px', paddingTop: '12px', borderTop: '1px solid var(--line, #e5e7eb)' } },
+      h('div', { style: { flex: '1 1 320px' } },
+        h('b', null, 'Hepgo Köprü Servisi (Windows · arka plan)'), srv[0] ? h('span', { class: 'badge blue', style: { marginLeft: '8px' } }, `sürüm ${srv[0].version}`) : null,
+        h('div', { class: 'small muted', style: { marginTop: '4px' } },
+          'Pencere açmaz; Windows servisi olarak arka planda çalışır ve bilgisayar açılınca kendiliğinden başlar. Yönetimi tarayıcıdan yapılır: ',
+          h('code', { class: 'mono' }, 'http://localhost:8765'), '. Tek köprü koduyla birden çok bağlantı (her biri ayrı hat: seri / UDP / TCP) ve birden çok kamera taşır. ',
+          'Kurulum: 1) indirip çalıştırın (yönetici onayı ister) · 2) açılan sayfaya köprü kodunu yapıştırın · 3) "Bağlantı ekle" ile hatları tanımlayın. ',
+          'Ek hatlar bu listede "Hat 2, Hat 3…" olarak belirir; uçuşun bağlantı ayarında köprü olarak seçilir.')),
+      srv.length ? srv.map(f => h('a', { class: 'btn primary', href: f.url, download: f.name, title: `SHA-256: ${f.sha256}` }, '⬇ Windows servisi için indir', mb(f)))
+        : h('span', { class: 'small muted' }, 'Windows servis paketi henüz sunucuya yüklenmedi.')),
     h('div', { style: { display: 'flex', gap: '16px', alignItems: 'flex-start', flexWrap: 'wrap', marginTop: '12px', paddingTop: '12px', borderTop: '1px solid var(--line, #e5e7eb)' } },
       h('div', { style: { flex: '1 1 320px' } },
         h('b', null, 'Linux / Jetson (arm64)'), lin[0] ? h('span', { class: 'badge blue', style: { marginLeft: '8px' } }, `sürüm ${lin[0].version}`) : null,

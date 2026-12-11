@@ -1576,7 +1576,9 @@ CREATE TABLE IF NOT EXISTS drone_bridges (
     active      INTEGER NOT NULL DEFAULT 1,
     created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
     created_at  TEXT NOT NULL,
-    updated_at  TEXT
+    updated_at  TEXT,
+    parent_id   INTEGER REFERENCES drone_bridges(id) ON DELETE CASCADE,   -- çok hatlı köprünün EK HATTI: ana köprü (kodu o taşır; ek hattın key_enc'i yoktur)
+    channel     INTEGER                                 -- ek hat numarası (2..8); ana köprüde NULL
 );
 -- Dron kaydında BAĞLANTI BİLGİSİ TUTULMAZ (Faz 1): köprü / sysid / seri-tcp-udp ayarları saha görevindeki uçuşta (field_flights) seçilir.
 CREATE TABLE IF NOT EXISTS drone_drones (
@@ -3794,6 +3796,9 @@ def _migrate_drone_links(conn):
     db_cols = {r[1] for r in conn.execute('PRAGMA table_info(drone_bridges)')}
     if db_cols and 'caps' not in db_cols:   # v1.3: köprünün son bildirdiği yetenekler (görüntü köprüsü rozeti çevrimdışıyken de görünsün)
         conn.execute('ALTER TABLE drone_bridges ADD COLUMN caps TEXT')
+    if db_cols and 'parent_id' not in db_cols:   # çok hatlı köprü (servis sürümü): ek hatlar ana köprünün koduyla bağlanan alt kayıtlar
+        conn.execute('ALTER TABLE drone_bridges ADD COLUMN parent_id INTEGER REFERENCES drone_bridges(id) ON DELETE CASCADE')
+        conn.execute('ALTER TABLE drone_bridges ADD COLUMN channel INTEGER')
     dd_cols = {r[1] for r in conn.execute('PRAGMA table_info(drone_drones)')}
     if dd_cols and 'sim_type' not in dd_cols:   # araç tipi (sanal dron bu tipte başlar; Canlı Uçuş ikon / fırlatma mantığı)
         conn.execute('ALTER TABLE drone_drones ADD COLUMN sim_type TEXT')

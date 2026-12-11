@@ -285,3 +285,23 @@ Köprü yükü dron bağlantısına (seri/UDP/TCP; `MavLink.write_raw`) olduğu 
 › UDP 14550 dinler; yalnız o IP'den gelen kabul edilir); önek de verilebilir (`dinle:` / `gonder:`). Komutlar: `sudo hepgo-kopru mp-ac <ip:port>`,
 `sudo hepgo-kopru mp-kapat`, `hepgo-kopru durum` (yerel MP satırı + sayaçlar). Windows uygulaması: "Yerel Mission Planner" alanı ya da
 `--mp-udp`. Yerel MP trafiği de aynı denetimlerden (boyut, sihirli bayt, hız) geçer; HEPGO aktarımıyla aynı anda çalışabilir.
+
+## v1.6 — Çok hatlı köprü (Hepgo Köprü Servisi; `bridge/dron_koprusu_servis`)
+
+Tek köprü koduyla birden çok MAVLink bağlantısı. Protokolün geri kalanı DEĞİŞMEZ: her hat kendi `/ws/drone/bridge` bağlantısını açar ve
+sunucu için ayrı bir köprüdür (kendi ayrıştırıcısı, `drones[sysid]`, oturumu, .tlog dosyası, `link_open` / komut / MP aktarımı). Böylece
+aynı sysid'yi kullanan iki dron ya da aynı dronun iki hattı (uçuşta `bridge_id` + `bridge2_id`) karışmaz.
+
+- `auth` çerçevesinde `channel: N` (2…8) → sunucu ana köprünün (anahtarın sahibi) **ek hat** kaydını bulur / oluşturur:
+  `drone_bridges(parent_id = ana, channel = N, key_enc = NULL)`, adı `<ana ad> · Hat N`. `channel` yok / 1 = ana hat (eski davranış).
+- `auth_ok` → `channel` (kabul edilen hat) ve `channels_max` (8). Köprü, `channel` alanı dönmeyen (eski) sunucuda ek hat açmaz:
+  aksi hâlde ek bağlantı ana hattın yerine geçerdi (4409). Servis ek hatları ana hat `auth_ok` aldıktan sonra açar.
+- Reddedilen ek hat: `{t:'auth_err', code:4403, error}` + kapanış 4403 (hat no aralık dışı, ek kayıt pasif, `pair` ile ek hat istenmesi —
+  bu durumda eşleştirme kodu harcanmaz, anahtar yenilenmez).
+- Ek kayıt: eşleştir / kod yenile yok (400); ana köprü adı değişince adı izler, ana köprü pasifleşince pasifleşir, silinince silinir,
+  kod yenilenince bağlantısı düşer. Görüntü bağlantısı (`/ws/drone/video`) ve kameralar ANA köprüye bağlıdır.
+
+Servis: penceresiz; Windows servisi (`HepgoKopru`, LocalSystem, otomatik başlar) ya da Linux systemd. Yönetim yerel web arayüzünden
+(`http://localhost:8765`; varsayılan yalnız 127.0.0.1 — ağdan erişim parola ile açılır). Ayar `%PROGRAMDATA%\HepgoKopru\ayarlar.json`
+(kod DPAPI makine kapsamıyla şifreli; dizin yalnız SYSTEM + Yöneticiler). CI: `.github/workflows/kopru-servis.yml` (derleme + servis
+kurulum / yeniden başlatma / kaldırma denemesi). İndirme kartı: dosya adında `servis` geçen `.exe` → işletim sistemi `windows-servis`.

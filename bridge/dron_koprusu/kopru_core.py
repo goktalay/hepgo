@@ -715,8 +715,13 @@ class Bridge:
     """Köprü yaşam döngüsü. ui(event, data) geri çağrısı arayüze olay verir:
     'server' (state, detail), 'link' (state, detail), 'log' (metin), 'stats' (dict)."""
 
-    def __init__(self, code, ui=None, link_spec=None, caps=None, version=None, mp_udp=None):
+    def __init__(self, code, ui=None, link_spec=None, caps=None, version=None, mp_udp=None, channel=None):
         self.domain, self.key = parse_code(code)
+        # Çok hatlı köprü (servis sürümü): aynı köprü koduyla 2..8 numaralı EK HATLAR ayrı bağlantı açar; sunucu her hattı ayrı köprü
+        # kaydı ('<ad> · Hat N') sayar. None / 1 = ana hat (eski davranış, auth çerçevesinde alan yok).
+        self.channel = int(channel) if channel and int(channel) > 1 else None
+        self.session_id = None
+        self.server_channels = None
         self.caps = list(caps) if caps is not None else list(CAPS)   # Linux/Jetson köprüsü görüntü açıksa 'video' ekler (v1.3)
         self.version = version or VERSION
         self.ui = ui or (lambda ev, *a: print(ev, *a))
@@ -877,12 +882,18 @@ class Bridge:
             try:
                 async with websockets.connect(url, max_size=None, ping_interval=None, open_timeout=15, close_timeout=3) as ws:
                     await ws.send(json.dumps({'v': 1, 't': 'auth', 'key': self.key, 'host': socket.gethostname()[:120],
-                                              'platform': platform.system().lower()[:40], 'bridge_ver': self.version, 'caps': self.caps}))
+                                              'platform': platform.system().lower()[:40], 'bridge_ver': self.version, 'caps': self.caps,
+                                              **({'channel': self.channel} if self.channel else {})}))
                     first = json.loads(await asyncio.wait_for(ws.recv(), 15))
                     if first.get('t') != 'auth_ok':
-                        raise FatalError(FATAL_CODES[4403])
+                        raise FatalError(first.get('error') or FATAL_CODES[4403])
+                    if self.channel and first.get('channel') != self.channel:
+                        # eski sunucu 'channel' alanını tanımaz: bu bağlantı ANA hattın yerine geçer (4409) — hemen bırak
+                        raise FatalError('Sunucu çok hatlı köprüyü desteklemiyor (ek hat açılamadı)')
                     self.ws = ws
                     self.bridge_name = first.get('name')
+                    self.session_id = first.get('session_id')
+                    self.server_channels = int(first.get('channels_max') or 1)   # sunucunun desteklediği hat sayısı (eski sunucu: 1)
                     self.ui('server', 'connected', f"{first.get('name')} · oturum #{first.get('session_id')}")
                     backoff = 2
                     if self.mav is not None:

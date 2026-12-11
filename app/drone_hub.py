@@ -374,6 +374,32 @@ def _resolve_key(key):
     return None
 
 
+MAX_CHANNELS = 8   # çok hatlı köprü: ana hat + en çok 7 ek hat (her hat ayrı MAVLink bağlantısı / ayrı köprü kaydı)
+
+
+def _channel_row(parent, ch):
+    """Çok hatlı köprünün EK HATTI (ch = 2..MAX_CHANNELS) → alt köprü satırı; yoksa oluşturulur ('<ana ad> · Hat N', sahibi ve
+    platformu ana köprüden). Alt kaydın kendi anahtarı yoktur: yalnız ana köprünün koduyla açılır. Pasifleştirilmişse None."""
+    with db.connect() as conn:
+        r = db.row(conn.execute('SELECT id, name, active FROM drone_bridges WHERE parent_id = ? AND channel = ?', (parent['id'], ch)))
+        if r:
+            return r if r['active'] else None
+        p = db.row(conn.execute('SELECT name, platform, owner_id, created_by FROM drone_bridges WHERE id = ?', (parent['id'],)))
+        if not p:
+            return None
+        name = base = f"{p['name'][:68]} · Hat {ch}"
+        n = 1
+        while conn.execute('SELECT 1 FROM drone_bridges WHERE name = ? COLLATE NOCASE', (name,)).fetchone():
+            n += 1
+            name = f'{base} ({n})'
+        cur = conn.execute('INSERT INTO drone_bridges (name, platform, owner_id, note, active, created_by, created_at, parent_id, channel) '
+                           'VALUES (?,?,?,?,1,?,?,?,?)',
+                           (name, p['platform'], p['owner_id'], f"{p['name']} köprüsünün {ch}. hattı (aynı köprü kodu)", p['created_by'], db.now(), parent['id'], ch))
+        db.audit(conn, None, 'Dron köprüsü ek hattı oluştu', 'drone_bridge', cur.lastrowid, name)
+        conn.commit()
+        return {'id': cur.lastrowid, 'name': name, 'active': 1}
+
+
 def make_pair_code(bridge_id):
     """Panelden 'Eşleştir': 6 karakterli tek kullanımlık kod (10 dk). Aynı köprünün eski kodu iptal olur."""
     for c, v in list(PAIR_CODES.items()):
@@ -484,9 +510,13 @@ async def ws_bridge(ws: WebSocket):
         await ws.close(code=4400)
         return
     row, issued = None, None
+    try:
+        channel = int(first.get('channel') or 1)   # çok hatlı köprü: 2..MAX_CHANNELS = ek hat
+    except (TypeError, ValueError, AttributeError):
+        channel = -1
     if first.get('t') == 'auth':
         row = await _db(_resolve_key, str(first.get('key') or ''))
-    elif first.get('t') == 'pair':
+    elif first.get('t') == 'pair' and channel == 1:   # ek hat eşleştirme koduyla açılmaz (kod harcanmaz, anahtar yenilenmez)
         code = str(first.get('code') or '').strip().upper()
         pc = PAIR_CODES.pop(code, None)
         if pc and pc['exp'] >= time.time():
@@ -510,6 +540,13 @@ async def ws_bridge(ws: WebSocket):
         await _safe_send(ws, {'t': 'auth_err', 'code': 4403})
         await ws.close(code=4403)
         return
+    if channel != 1:   # çok hatlı köprü: ek hat → alt köprü kaydı (aynı kod; eşleştirme koduyla açılmaz)
+        sub = await _db(_channel_row, row, channel) if 2 <= channel <= MAX_CHANNELS and not issued else None
+        if sub is None:
+            await _safe_send(ws, {'t': 'auth_err', 'code': 4403, 'error': f'Ek hat açılamadı (hat no 2–{MAX_CHANNELS}; hat pasif olabilir)'})
+            await ws.close(code=4403)
+            return
+        row = sub
     caps = [str(c)[:30] for c in (first.get('caps') or []) if isinstance(c, str)][:32] if isinstance(first.get('caps'), list) else []
     bridge = Bridge(ws, row, str(first.get('host') or '')[:120], str(first.get('platform') or '')[:40], str(first.get('bridge_ver') or '')[:40], caps)
     prev = BRIDGES.get(bridge.id)
@@ -521,7 +558,8 @@ async def ws_bridge(ws: WebSocket):
         except Exception:   # noqa: BLE001
             pass
     bridge.session_id, bridge.tlog_path = await _open_session(bridge)
-    hello = {'t': 'auth_ok', 'v': PROTO, 'bridge_id': bridge.id, 'name': bridge.name, 'server_time': db.now(), 'session_id': bridge.session_id}
+    hello = {'t': 'auth_ok', 'v': PROTO, 'bridge_id': bridge.id, 'name': bridge.name, 'server_time': db.now(), 'session_id': bridge.session_id,
+             'channel': channel, 'channels_max': MAX_CHANNELS}
     if issued:
         hello['key'] = issued   # yalnız eşleştirmede, bir kez
     await _safe_send(ws, hello)

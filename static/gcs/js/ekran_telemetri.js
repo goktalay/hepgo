@@ -1,6 +1,6 @@
 // Yer Kontrol · Ekran 3 — TELEMETRİ: yalnız seçilebilir telemetri değerleri (HUD / kamera yok). Kutular "+ Değer ekle" ile seçilir, sürüklenerek sıralanır,
 // seçim dron başına tarayıcıda saklanır. Sözleşme: ekran.js başındaki yorum.
-import { komutKur } from './ekran_komut.js';
+import { komutKur } from './ekran_komut.js?v=146';
 
 export const baslik = 'TELEMETRİ';
 // Kutuya tıklanınca açılan komut paneli (ekran_komut.js): mod kutusu → modlar, motor → ARM/DISARM, irtifa → uçuş komutları …

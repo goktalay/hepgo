@@ -37,6 +37,8 @@ const EKRAN = (P.get('e') || 'harita').replace(/[^a-z]/g, '');
 const DRON = Number(P.get('d')) || 0;
 const $ = id => document.getElementById(id);
 const dinleyici = {};
+// Sürüm: tarayıcı modülleri 4 saat önbellekte tutuyor; her yayında artırılır (ekran.html ve ekran_telemetri.js içindeki ?v= ile birlikte) ki eski ve yeni dosya karışmasın.
+const SURUM = '146';
 let ws = null, saatFarki = 0, uyariZ = 0, bekleyen = null, mpBekleyen = null, istekNo = 0;
 const istekler = new Map();   // rid → çözücü (cmd / ask)
 function istek(govde, sureMs) {
@@ -150,7 +152,7 @@ function bosEkran(b, m) { const k = $('yk-govde'); k.innerHTML = ''; const d = d
   tamEkranKur();
   saat(); setInterval(() => { saat(); baslikCiz(); }, 1000);
   let mod;
-  try { mod = await import('./ekran_' + EKRAN + '.js'); } catch (e) { console.error(e); bosEkran('Ekran yüklenemedi', 'Bilinmeyen ekran: ' + EKRAN); return; }
+  try { mod = await import('./ekran_' + EKRAN + '.js?v=' + SURUM); } catch (e) { console.error(e); bosEkran('Ekran yüklenemedi', 'Bilinmeyen ekran: ' + EKRAN); return; }
   $('yk-ekran').textContent = mod.baslik || '';
   try { mod.init($('yk-govde'), ctx); } catch (e) { console.error(e); bosEkran('Ekran başlatılamadı', String(e && e.message || e)); return; }
   if (mod.kanalsiz) { $('yk-durum').hidden = true; return; }   // kamera ekranı: dron kanalı kullanmaz, başlığı kendi yönetir

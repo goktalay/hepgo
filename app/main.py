@@ -240,8 +240,11 @@ app.include_router(live_share.ws_router)
 from . import live_rtmp  # noqa: E402 — Canlı Yayın (RTMP alımı → herkese açık izleme linki; /yayin/<token>)
 app.include_router(live_rtmp.router)
 from . import gcs  # noqa: E402 — Yer Kontrol (tek dron yer istasyonu; köprü programı + 5 ekran)
+from . import gcs_guest  # noqa: E402 — Yer Kontrol misafir erişimi (dış kişiler: e-posta + şifre, yalnız izleme)
 app.include_router(gcs.router)
 app.include_router(gcs.ws_router)
+app.include_router(gcs_guest.router)
+app.include_router(gcs_guest.ws_router)
 
 _OPS_REF_RE = re.compile(r'((?:src|href)=")((?:js|css)/[A-Za-z0-9_./-]+\.(?:js|css))(")')
 
@@ -521,6 +524,14 @@ def meeting_join_page(code: str, request: Request):
     except Exception:   # noqa: BLE001 — önizleme metni için; sayfa yine açılır
         pass
     return _spa(request, title, desc)
+
+
+# Yer Kontrol misafir girişi: sistem dışından kişiler e-posta + kendilerine verilen şifreyle girer (app/gcs_guest.py). Uygulama kabuğu yüklenmez.
+@app.get('/yer-kontrol')
+@app.get('/yer-kontrol/')
+def gcs_guest_page():
+    return FileResponse(config.STATIC_DIR / 'gcs' / 'giris.html', headers={'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
+                                                                           'X-Robots-Tag': 'noindex, nofollow', 'X-Frame-Options': 'DENY'})
 
 
 # Canlı izleme linki: dış izleyici sayfası. Uygulama kabuğu (index.html, app.js, menü) YÜKLENMEZ; sayfa yalnız static/izle/ ve Leaflet'i

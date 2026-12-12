@@ -103,6 +103,8 @@ def init(conn):
     cols = {r[1] for r in conn.execute('PRAGMA table_info(drone_bridges)')}
     if cols and 'scope' not in cols:   # 'gcs' = Yer Kontrol'ün gizli köprüsü (Dron Yönetimi listelerinde görünmez)
         conn.execute('ALTER TABLE drone_bridges ADD COLUMN scope TEXT')
+    from . import gcs_guest
+    gcs_guest.init(conn)
 
 
 # ---------------- yardımcılar ----------------
@@ -264,6 +266,7 @@ def meta(user=Depends(any_user)):
             'user': {'id': user['id'], 'name': user.get('full_name') or user['username'], 'username': user['username']},
             'drones': 'gcs.drones' in user['modules'], 'cameras': 'gcs.cameras' in user['modules'],
             'write': {'drones': _yazabilir(user, 'gcs.drones'), 'cameras': _yazabilir(user, 'gcs.cameras')},
+            'guests': _yazabilir(user, 'gcs.drones') or _yazabilir(user, 'gcs.cameras'),       # misafir erişimini yönetebilir mi
             'sysadmin': bool(user.get('master') or auth.ADMIN in user.get('roles', []))}
 
 
@@ -1128,11 +1131,17 @@ def _durum_paketi(g, o_at):
 
 @ws_router.websocket('/ws/gcs/drone/{gid}')
 async def ws_drone(ws: WebSocket, gid: int):
+    from . import gcs_guest
     user = await asyncio.to_thread(drone_hub._ws_user, ws.cookies.get(auth.COOKIE))
     await ws.accept()
+    misafir, m_token = None, ws.cookies.get(gcs_guest.COOKIE)
     if not user or 'gcs.drones' not in user['modules']:
-        await ws.close(code=4403)
-        return
+        # Misafir erişimi (app/gcs_guest.py): yalnız izinli dronlar, yalnız izleme
+        misafir = await asyncio.to_thread(gcs_guest.misafir_ws, m_token)
+        if not misafir or gid not in misafir['drone_ids']:
+            await ws.close(code=4403)
+            return
+        user = {'id': None, 'username': misafir['email'], 'full_name': misafir['name'], 'modules': [], 'write_modules': [], 'roles': []}
 
     def oku():
         with db.connect() as conn:
@@ -1145,14 +1154,14 @@ async def ws_drone(ws: WebSocket, gid: int):
     if not g:
         await ws.close(code=4404)
         return
-    yaz = _yazabilir(user, 'gcs.drones')
+    yaz = _yazabilir(user, 'gcs.drones') and not misafir
     # Gösterilecek sunucu adresi: LIVE_MP_PUBLIC_HOST → (yoksa) RTMP için tanımlı vekilsiz adres LIVE_RTMP_HOST → (yoksa) istek Host'u.
     # Alan adı Cloudflare vekilinin arkasındaysa TCP portu oradan geçmez; bu yüzden vekilsiz adres önceliklidir.
     host = _vekilsiz_host() or re.sub(r':\d+$', '', (ws.headers.get('host') or '').strip())[:120]
     link = drone_hub.parse_link(g['link'])
     await ws.send_text(json.dumps({'t': 'hello', 'drone': {'id': g['id'], 'name': g['name'], 'color': g['color'], 'vehicle': g['vehicle'],
-                                                             'vehicle_text': VEHICLES.get(g['vehicle']), 'link_text': link_ozet(link)},
-                                   'trail': IZ.get(gid, []), 'can_command': yaz}, ensure_ascii=False))
+                                                             'vehicle_text': VEHICLES.get(g['vehicle']), 'link_text': '' if misafir else link_ozet(link)},
+                                   'trail': IZ.get(gid, []), 'can_command': yaz, 'guest': bool(misafir)}, ensure_ascii=False))
 
     async def gonderici():
         son_gorev, son_kayit, cevrimici = -1, 0.0, None
@@ -1168,8 +1177,14 @@ async def ws_drone(ws: WebSocket, gid: int):
                     await ws.send_text(json.dumps({'t': 'drone', 'drone': {'id': y['id'], 'name': y['name'], 'color': y['color'], 'vehicle': y['vehicle'],
                                                                              'vehicle_text': VEHICLES.get(y['vehicle'])}}, ensure_ascii=False))
                 g.update(y)
+                if misafir:        # hesap kapatıldı / süresi doldu / bu dronun izni kaldırıldı: ekran kapanır
+                    ym = await asyncio.to_thread(gcs_guest.misafir_ws, m_token)
+                    if not ym or gid not in ym['drone_ids']:
+                        await ws.close(code=4403)
+                        return
+                    await asyncio.to_thread(gcs_guest.gorulme_isaretle, m_token, misafir['id'])
             p = _durum_paketi(g, g.get('open_at'))
-            p['mp'] = _mp_bilgi(g, host)
+            p['mp'] = {'active': False} if misafir else _mp_bilgi(g, host)
             if p['online'] != cevrimici:
                 cevrimici, son_kayit = p['online'], 0.0   # bağlandı / koptu: oturum başlangıcı hemen yenilensin
             await ws.send_text(json.dumps(p, ensure_ascii=False))
@@ -1187,6 +1202,12 @@ async def ws_drone(ws: WebSocket, gid: int):
             try:
                 m = json.loads(await ws.receive_text())
             except ValueError:
+                continue
+            if misafir:     # misafir yalnız izler: drona giden ya da drondan ayrıntı okuyan hiçbir istek işlenmez
+                t = m.get('t')
+                yanit = {'mission_read': 'mission_res', 'cmd': 'cmd_res', 'scr': 'scr_res', 'ask': 'ask_res', 'mp_start': 'mp_res', 'mp_stop': 'mp_res'}.get(t)
+                if yanit:
+                    await ws.send_text(json.dumps({'t': yanit, 'rid': m.get('rid'), 'ok': False, 'error': 'Misafir hesabı yalnız izleyebilir'}, ensure_ascii=False))
                 continue
             if m.get('t') == 'mission_read':
                 await ws.send_text(json.dumps(await gorev_oku(user, g, yaz), ensure_ascii=False))

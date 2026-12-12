@@ -38,7 +38,7 @@ const DRON = Number(P.get('d')) || 0;
 const $ = id => document.getElementById(id);
 const dinleyici = {};
 // Sürüm: tarayıcı modülleri 4 saat önbellekte tutuyor; her yayında artırılır (ekran.html ve ekran_telemetri.js içindeki ?v= ile birlikte) ki eski ve yeni dosya karışmasın.
-const SURUM = '147';
+const SURUM = '148';
 let ws = null, saatFarki = 0, uyariZ = 0, bekleyen = null, mpBekleyen = null, istekNo = 0;
 const istekler = new Map();   // rid → çözücü (cmd / ask)
 function istek(govde, sureMs) {
@@ -85,7 +85,9 @@ const ctx = {
 };
 function yay(olay, ...a) { for (const fn of dinleyici[olay] || []) { try { fn(...a); } catch (e) { console.error(e); } } }
 
+let kanalsiz = false;   // kamera ekranı: başlığı (ad, durum) ekran modülü yönetir
 function baslikCiz() {
+  if (kanalsiz) return;
   const d = ctx.drone, s = ctx.s, t = s && s.d;
   document.documentElement.style.setProperty('--dron', d.color || '#2f81f7');
   $('yk-ad').textContent = d.name || '—';
@@ -111,7 +113,7 @@ function baglan() {
   ws.onopen = () => { yay('conn', true); baslikCiz(); };
   ws.onmessage = ev => {
     let m; try { m = JSON.parse(ev.data); } catch { return; }
-    if (m.t === 'hello') { Object.assign(ctx.drone, m.drone); ctx.trail = m.trail || []; ctx.canCommand = !!m.can_command; yay('drone', ctx.drone); yay('trail', ctx.trail); }
+    if (m.t === 'hello') { Object.assign(ctx.drone, m.drone); ctx.trail = m.trail || []; ctx.canCommand = !!m.can_command; ctx.guest = !!m.guest; yay('drone', ctx.drone); yay('trail', ctx.trail); }
     else if (m.t === 'drone') { Object.assign(ctx.drone, m.drone); yay('drone', ctx.drone); }
     else if (m.t === 's') { saatFarki = m.now - Date.now() / 1000; ctx.s = m; ctx.d = m.d; yay('state', m); }
     else if (m.t === 'mission') { ctx.mission = m.items ? { items: m.items, at: m.at } : null; yay('mission', ctx.mission); }
@@ -122,7 +124,14 @@ function baglan() {
   };
   ws.onclose = ev => {
     yay('conn', false); baslikCiz();
-    if (ev.code === 4403) { bosEkran('Yetki yok', 'Bu ekran için oturum açmış olmanız ve Yer Kontrol › Dronlar yetkiniz olması gerekir.'); return; }
+    if (ev.code === 4403) {
+      let misafir = !!ctx.guest; try { misafir = misafir || localStorage.getItem('yk-misafir') === '1'; } catch { /* özel kip */ }
+      if (misafir) {   // misafir oturumu kapandı / süresi doldu / bu dronun izni kaldırıldı
+        bosEkran('Oturum kapalı', 'Erişiminiz sona ermiş ya da oturumunuz kapanmış olabilir.');
+        const a = document.createElement('a'); a.href = '/yer-kontrol'; a.className = 'yk-dugme'; a.style.textDecoration = 'none'; a.textContent = 'Giriş sayfası'; $('yk-govde').firstChild.appendChild(a);
+      } else bosEkran('Yetki yok', 'Bu ekran için oturum açmış olmanız ve Yer Kontrol › Dronlar yetkiniz olması gerekir.');
+      return;
+    }
     if (ev.code === 4404) { bosEkran('Dron kaydı bulunamadı', 'Kayıt silinmiş olabilir. Yer Kontrol modülünden ekranı yeniden açın.'); return; }
     setTimeout(baglan, 2000);
   };
@@ -155,7 +164,8 @@ function bosEkran(b, m) { const k = $('yk-govde'); k.innerHTML = ''; const d = d
   try { mod = await import('./ekran_' + EKRAN + '.js?v=' + SURUM); } catch (e) { console.error(e); bosEkran('Ekran yüklenemedi', 'Bilinmeyen ekran: ' + EKRAN); return; }
   $('yk-ekran').textContent = mod.baslik || '';
   try { mod.init($('yk-govde'), ctx); } catch (e) { console.error(e); bosEkran('Ekran başlatılamadı', String(e && e.message || e)); return; }
-  if (mod.kanalsiz) { $('yk-durum').hidden = true; return; }   // kamera ekranı: dron kanalı kullanmaz, başlığı kendi yönetir
+  kanalsiz = !!mod.kanalsiz;
+  if (mod.kanalsiz) return;   // kamera ekranı: dron kanalı kullanmaz, başlığı kendi yönetir
   if (!DRON) { bosEkran('Dron seçilmedi', 'Ekranı Yer Kontrol modülündeki dron satırından açın.'); return; }
   baglan();
 }());

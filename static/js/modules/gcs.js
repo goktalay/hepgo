@@ -328,15 +328,84 @@ function indirmeKarti(root, meta) {
   return yukle();
 }
 
+// ---- Misafir erişimi: sistem dışından kişiler /yer-kontrol sayfasından e-posta + şifreyle girip seçilen dron / kameraları izler (app/gcs_guest.py) ----
+const kopyala = async (metin, mesaj) => { try { await navigator.clipboard.writeText(metin); toast(mesaj || 'Kopyalandı'); } catch { toast('Kopyalanamadı — metni elle seçip kopyalayın', 'err'); } };
+const davetMetni = (adres, g, sifre) => `Sayın ${g.name},\n\nYer Kontrol canlı izleme ekranlarına aşağıdaki bilgilerle girebilirsiniz:\n\nAdres: ${adres}\nE-posta: ${g.email}\nŞifre: ${sifre}\n${g.expires_at ? `\nErişiminiz ${fmtDateTime(g.expires_at)} tarihine kadar geçerlidir.\n` : ''}`;
+function sifreGoster(adres, g, sifre, baslik) {
+  const metin = davetMetni(adres, g, sifre), alan = h('textarea', { class: 'input', rows: '9', readonly: true, style: { width: '100%', fontFamily: 'inherit' } }, metin);
+  modal({ title: baslik, body: h('div', null,
+    h('div', { class: 'badge yellow', style: { whiteSpace: 'normal', marginBottom: '10px', display: 'block' } }, 'Şifre yalnız şimdi görünür; sistemde açık hâli saklanmaz. Bu pencereyi kapatmadan önce kopyalayın. Kaybolursa “Şifre yenile” ile yenisini üretebilirsiniz.'),
+    alan), actions: [{ label: 'Yalnız şifreyi kopyala', onClick: () => { kopyala(sifre, 'Şifre kopyalandı'); return true; } }, { label: 'Davet metnini kopyala', class: 'primary', onClick: () => { kopyala(metin, 'Davet metni kopyalandı'); return true; } }, { label: 'Kapat' }] });
+}
+async function misafirSayfasi(kok, meta) {
+  const adres = `${location.origin}/yer-kontrol`, govde = h('div');
+  const [dronlar, kameralar] = await Promise.all([meta.drones ? api.get('/api/gcs/drones').catch(() => []) : [], meta.cameras ? api.get('/api/gcs/cameras').catch(() => []) : []]);
+  const adlar = (ids, liste) => ids.map(i => (liste.find(x => x.id === i) || {}).name).filter(Boolean).join(', ') || '—';
+  const form = (g, yukle) => {
+    const eposta = h('input', { class: 'input', type: 'email', value: g ? g.email : '', placeholder: 'ad.soyad@kurum.gov.tr' }), ad = h('input', { class: 'input', value: g ? g.name : '', placeholder: 'Ad Soyad' }),
+      kurum = h('input', { class: 'input', value: g ? g.org : '', placeholder: 'Kurum / unvan (isteğe bağlı)' }), sifre = h('input', { class: 'input', value: '', placeholder: g ? 'Boş bırakılırsa değişmez' : 'Boş bırakılırsa otomatik üretilir', autocomplete: 'off' }),
+      gun = h('select', { class: 'input' }, [...(g ? [['', g.expires_at ? `Değiştirme (${fmtDateTime(g.expires_at)})` : 'Değiştirme (süresiz)']] : []), ['1', '1 gün'], ['3', '3 gün'], ['7', '7 gün'], ['30', '30 gün'], ['90', '90 gün'], ['0', 'Süresiz']].map(([v, m]) => h('option', { value: v }, m))),
+      aktif = h('input', { type: 'checkbox', checked: g ? g.active : true });
+    if (!g) gun.value = '7';
+    const kutular = (liste, secili) => liste.map(x => { const c = h('input', { type: 'checkbox', checked: secili ? secili.includes(x.id) : false }); c.dataset.id = x.id; return h('label', { style: { display: 'flex', gap: '8px', alignItems: 'center', padding: '3px 0' } }, c, h('span', { style: { width: '10px', height: '10px', borderRadius: '50%', background: x.color || '#2f81f7', flex: '0 0 auto' } }), x.name); });
+    const dk = h('div', null, kutular(dronlar, g ? g.drone_ids : dronlar.length === 1 ? [dronlar[0].id] : [])), kk = h('div', null, kutular(kameralar, g ? g.camera_ids : kameralar.length === 1 ? [kameralar[0].id] : []));
+    const secili = kutu => [...kutu.querySelectorAll('input')].filter(c => c.checked).map(c => Number(c.dataset.id));
+    modal({ title: g ? `Misafir: ${g.name}` : 'Misafir ekle', body: h('div', null,
+      field('E-posta', eposta, 'Giriş adı olarak kullanılır. Sistem e-posta GÖNDERMEZ; bilgileri siz iletirsiniz.'), field('Ad soyad', ad), field('Kurum', kurum),
+      field('Şifre', sifre, 'En az 8 karakter. Sistemde yalnız özeti saklanır.'), field('Erişim süresi', gun, 'Süre dolunca giriş yapılamaz, açık ekranlar kapanır.'),
+      field('İzleyebileceği dronlar', dronlar.length ? dk : h('div', { class: 'small muted' }, 'Dron kaydı yok')), field('İzleyebileceği kameralar', kameralar.length ? kk : h('div', { class: 'small muted' }, 'Kamera kaydı yok')),
+      g ? field('Durum', h('label', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, aktif, 'Hesap açık (kapatılırsa açık ekranları da kapanır)')) : null),
+      actions: [{ label: 'Vazgeç' }, { label: g ? 'Kaydet' : 'Ekle', class: 'primary', onClick: async () => {
+        const govde2 = { email: eposta.value.trim(), name: ad.value.trim(), org: kurum.value.trim(), password: sifre.value || null, drone_ids: secili(dk), camera_ids: secili(kk), days: gun.value === '' ? null : Number(gun.value), active: aktif.checked };
+        let y; try { y = g ? await api.put(`/api/gcs/guests/${g.id}`, govde2) : await api.post('/api/gcs/guests', govde2); } catch (e) { toastError(e); return true; }
+        yukle();
+        if (!g) sifreGoster(adres, y, y.password, 'Misafir hesabı oluşturuldu'); else if (sifre.value) sifreGoster(adres, y, sifre.value, 'Şifre değiştirildi'); else toast('Kaydedildi');
+      } }] });
+  };
+  let imza = null;
+  const yukle = async () => {
+    const v = await api.get('/api/gcs/guests'), yeni = JSON.stringify(v.guests); if (yeni === imza) return; imza = yeni;
+    clear(govde, v.guests.length ? h('div', { class: 'card', style: { padding: '0', overflowX: 'auto' } }, h('table', { class: 'table' },
+      h('thead', null, h('tr', null, ['Kişi', 'Durum', 'İzleyebildiği', 'Erişim bitişi', 'Son giriş', ''].map(x => h('th', null, x)))),
+      h('tbody', null, v.guests.map(g => h('tr', null,
+        h('td', null, h('b', null, g.name), h('div', { class: 'small muted' }, [g.email, g.org].filter(Boolean).join(' · '))),
+        h('td', null, !g.active ? h('span', { class: 'badge gray' }, 'Kapalı') : g.expired ? h('span', { class: 'badge red' }, 'Süresi doldu') : g.online ? h('span', { class: 'badge green' }, 'Şu anda izliyor') : h('span', { class: 'badge blue' }, 'Açık')),
+        h('td', null, h('div', { class: 'small' }, `Dron: ${adlar(g.drone_ids, dronlar)}`), h('div', { class: 'small' }, `Kamera: ${adlar(g.camera_ids, kameralar)}`)),
+        h('td', null, g.expires_at ? zaman(g.expires_at) : 'Süresiz'),
+        h('td', null, g.last_login ? h('div', null, zaman(g.last_login), h('div', { class: 'small muted' }, `${g.logins} giriş`)) : h('span', { class: 'muted' }, 'Hiç girmedi')),
+        h('td', { style: { whiteSpace: 'nowrap', textAlign: 'right' } },
+          h('button', { class: 'btn', onclick: () => form(g, yukle) }, 'Düzenle'), ' ',
+          h('button', { class: 'btn', onclick: async () => {
+            if (!await confirmDialog('Şifre yenile', `${g.name} için yeni şifre üretilsin mi? Eski şifre geçersiz olur ve açık ekranları kapanır.`, { okLabel: 'Yeni şifre üret' })) return;
+            try { const y = await api.post(`/api/gcs/guests/${g.id}/password`, {}); sifreGoster(adres, g, y.password, 'Yeni şifre'); } catch (e) { toastError(e); }
+          } }, 'Şifre yenile'), ' ',
+          h('button', { class: 'btn danger', onclick: async () => {
+            if (!await confirmDialog('Misafiri sil', `${g.name} (${g.email}) silinsin mi? Hemen erişimi kesilir, açık ekranları kapanır.`, { okLabel: 'Sil', danger: true })) return;
+            try { await api.del(`/api/gcs/guests/${g.id}`); toast('Silindi'); yukle(); } catch (e) { toastError(e); }
+          } }, 'Sil')))))))
+      : h('div', { class: 'card empty' }, 'Henüz misafir hesabı yok. “Misafir ekle” ile sistem dışından bir kişiye yalnız izleme erişimi verebilirsiniz.'));
+  };
+  clear(kok, h('div', { class: 'card', style: { marginBottom: '14px' } },
+    h('div', { style: { display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' } },
+      h('div', { style: { flex: '1', minWidth: '260px' } }, h('b', null, 'Misafir giriş adresi'),
+        h('div', { style: { margin: '6px 0', fontSize: '16px', fontWeight: '600', userSelect: 'all', wordBreak: 'break-all' } }, adres),
+        h('div', { class: 'small muted' }, 'Sistem dışından kişiler bu adresten, burada tanımladığınız e-posta ve şifreyle girer. Yalnız seçtiğiniz dronların ekranlarını ve kameraları izleyebilir; komut veremez, ayar göremez, Hepgo’nun başka hiçbir bölümüne erişemez.')),
+      h('button', { class: 'btn', onclick: () => kopyala(adres, 'Adres kopyalandı') }, 'Adresi kopyala'),
+      h('button', { class: 'btn primary', onclick: () => form(null, yukle) }, '+ Misafir ekle'))), govde);
+  await yukle().catch(e => clear(govde, h('div', { class: 'card empty' }, `Liste alınamadı: ${e.message || e}`)));
+  every(5000, () => { yukle().catch(() => {}); });
+}
+
 export async function render(view, params) {
   const meta = await api.get('/api/gcs/meta');
-  const sekmeler = [meta.drones ? ['drones', 'Dronlar'] : null, meta.cameras ? ['cameras', 'Kameralar'] : null].filter(Boolean);
+  const sekmeler = [meta.drones ? ['drones', 'Dronlar'] : null, meta.cameras ? ['cameras', 'Kameralar'] : null, meta.guests ? ['guests', 'Misafir erişimi'] : null].filter(Boolean);
   let cur = String(params[0] || '').split('?')[0];
   if (!sekmeler.some(([k]) => k === cur)) cur = sekmeler[0] ? sekmeler[0][0] : '';
   const liste = h('div'), ust = h('div');
   clear(view, pageHead('Yer Kontrol', { back: '#/', sub: 'Tek dronun uçuşunu ve kamerasını çoklu ekranla izleme',
     tabs: sekmeler.length > 1 ? segmented(sekmeler, cur, k => { location.hash = `#/gcs/${k}`; }, { tabs: true }) : null }), ust, liste);
   if (!cur) { clear(liste, h('div', { class: 'card empty' }, 'Bu modülde yetkili olduğunuz bir bölüm yok.')); return; }
+  if (cur === 'guests') { await misafirSayfasi(liste, meta); return; }
   await indirmeKarti(ust, meta);
   const programlar = programKarti(ust); await programlar();
   if (!stilVar) { stilVar = true; document.head.appendChild(h('style', null, STIL)); }

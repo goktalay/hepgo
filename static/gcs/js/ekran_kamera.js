@@ -18,10 +18,22 @@ export function init(kok, ctx) {
   const bos = (b, m) => { sar.innerHTML = ''; const d = document.createElement('div'); d.className = 'yk-bos'; const x = document.createElement('b'), y = document.createElement('span'); x.textContent = b; y.textContent = m; d.append(x, y); sar.appendChild(d); };
   if (!kid) { bos('Kamera seçilmedi', 'Ekranı Yer Kontrol › Kameralar satırından açın.'); return; }
   const durum = $('yk-durum'); durum.hidden = false;
-  let oynatici = null, kameraNo = null;
+  let oynatici = null, kameraNo = null, misafir = false;
   async function yenile() {
     let liste;
-    try { const r = await fetch('/api/gcs/cameras', { credentials: 'same-origin' }); if (r.status === 401 || r.status === 403) { if (!oynatici) bos('Yetki yok', 'Oturum açmış olmanız ve Yer Kontrol › Kameralar yetkiniz olması gerekir.'); return; } liste = await r.json(); } catch { durum.textContent = 'SUNUCU YOK'; durum.className = 'yk-rozet kapali'; return; }
+    try {
+      let r = misafir ? null : await fetch('/api/gcs/cameras', { credentials: 'same-origin' });
+      if (!r || r.status === 401 || r.status === 403) {      // Hepgo oturumu yok: misafir erişimi (/yer-kontrol) denenir
+        const m = await fetch('/api/gcs/guest/cameras', { credentials: 'same-origin' });
+        if (m.ok) { r = m; misafir = true; }
+        else {
+          if (oynatici) { oynatici.stop(); oynatici = null; }
+          if (misafir) { bos('Oturum kapalı', 'Erişiminiz sona ermiş ya da oturumunuz kapanmış olabilir. Giriş sayfasından yeniden girin.'); return; }
+          bos('Yetki yok', 'Oturum açmış olmanız ve Yer Kontrol › Kameralar yetkiniz olması gerekir.'); return;
+        }
+      }
+      liste = await r.json();
+    } catch { durum.textContent = 'SUNUCU YOK'; durum.className = 'yk-rozet kapali'; return; }
     const k = (liste.cameras || liste || []).find(x => x.id === kid);
     if (!k) { if (oynatici) { oynatici.stop(); oynatici = null; } bos('Kamera kaydı bulunamadı', 'Kayıt silinmiş olabilir.'); return; }
     document.documentElement.style.setProperty('--dron', k.color || '#2f81f7');
@@ -32,7 +44,7 @@ export function init(kok, ctx) {
     if (k.camera_id && (!oynatici || kameraNo !== k.camera_id)) {
       if (oynatici) oynatici.stop();
       sar.innerHTML = ''; kameraNo = k.camera_id;
-      oynatici = createPlayer({ cameraId: k.camera_id, hud: false, autostart: true }); sar.appendChild(oynatici.el);
+      oynatici = createPlayer({ cameraId: k.camera_id, hud: false, autostart: true, ...(misafir ? { watchPath: `/ws/gcs/guest/video?k=${kid}`, snapshotUrl: `/api/gcs/guest/cameras/${kid}/snapshot.jpg` } : {}) }); sar.appendChild(oynatici.el);
     }
   }
   yenile(); setInterval(yenile, 5000);

@@ -1,6 +1,6 @@
 // Yer Kontrol · Ekran 3 — TELEMETRİ: yalnız seçilebilir telemetri değerleri (HUD / kamera yok). Kutular "+ Değer ekle" ile seçilir, sürüklenerek sıralanır,
 // seçim dron başına tarayıcıda saklanır. Sözleşme: ekran.js başındaki yorum.
-import { komutKur } from './ekran_komut.js?v=147';
+import { komutKur } from './ekran_komut.js?v=148';
 
 export const baslik = 'TELEMETRİ';
 // Kutuya tıklanınca açılan komut paneli (ekran_komut.js): mod kutusu → modlar, motor → ARM/DISARM, irtifa → uçuş komutları …
@@ -147,6 +147,8 @@ export function init(kok, ctx) {
   for (const [k, ad] of [['mod', 'MOD'], ['motor', 'ARM / DISARM'], ['ucus', 'UÇUŞ'], ['gorev', 'GÖREV'], ['parametreler', 'PARAMETRELER'], ['konsol', 'KONSOL'], ['script', 'SCRIPT'], ['sistem', 'SİSTEM']]) {
     const b = el('button', 'yk-dugme', ad); b.type = 'button'; b.onclick = () => kom[k](); komG.appendChild(b);
   }
+  // Misafir (/yer-kontrol) yalnız izler: komut panelleri ve Mission Planner aktarımı gizlenir
+  ctx.on('drone', () => { komG.hidden = not.hidden = mp.hidden = !!ctx.guest; });
   const not = el('span', '', 'Kutuları sürükleyin; “KOMUT ▸” yazan kutuya tıklayınca ilgili panel açılır.');
   const boyG = el('div', 'yk-tel-boy');
   for (const [k, ad] of [['K', 'Küçük'], ['O', 'Orta'], ['B', 'Büyük']]) { const b = el('button', k === boy ? 'secili' : '', ad); b.type = 'button'; b.onclick = () => { boy = k; kaydet(); boyUygula(); }; b.dataset.k = k; boyG.appendChild(b); }
@@ -171,7 +173,7 @@ export function init(kok, ctx) {
         e.preventDefault(); if (!suruklenen || suruklenen === k) return;
         const i = secili.indexOf(suruklenen), j = secili.indexOf(k); secili.splice(i, 1); secili.splice(j, 0, suruklenen); kaydet(); kur(); ciz();
       });
-      if (PANEL[k]) { g.classList.add('tikla'); g.title = 'Komut panelini aç'; g.addEventListener('click', e => { if (e.target !== sil) kom[PANEL[k]](); }); }
+      if (PANEL[k]) { g.classList.add('tikla'); g.title = 'Komut panelini aç'; g.addEventListener('click', e => { if (e.target !== sil && !ctx.guest) kom[PANEL[k]](); }); }
       izgara.appendChild(g); gozler[k] = { g, sayi, son: null };
     }
   }

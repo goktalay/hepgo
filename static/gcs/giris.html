@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#04070c">
+<title>Yer Kontrol · Giriş</title>
+<link rel="icon" type="image/png" href="/static/img/logo-mark.png">
+<link rel="stylesheet" href="/static/gcs/giris.css?v=148">
+</head>
+<body>
+<header class="g-bas">
+  <img src="/static/gcs/img/gokkubbe_beyaz.png" alt="Gökkubbe Tech">
+  <div class="g-baslik"><b>YER KONTROL</b><span>Canlı uçuş izleme</span></div>
+  <img class="sag" src="/static/gcs/img/mke_istiraki_beyaz.png" alt="MKE iştirakidir">
+</header>
+<main>
+  <section id="g-giris" class="g-kart" hidden>
+    <h1>Giriş</h1>
+    <p>Size iletilen e-posta adresi ve şifre ile giriş yapın.</p>
+    <form id="g-form" autocomplete="on">
+      <label>E-posta<input id="g-eposta" type="email" name="username" autocomplete="username" inputmode="email" required maxlength="256" autofocus></label>
+      <label>Şifre<span class="g-sifre"><input id="g-sifre" type="password" name="password" autocomplete="current-password" required maxlength="200"><button type="button" id="g-goz" aria-label="Şifreyi göster">Göster</button></span></label>
+      <div id="g-hata" class="g-hata" hidden></div>
+      <button id="g-gir" class="g-ana" type="submit">Giriş yap</button>
+    </form>
+    <small>Bu sayfa yalnızca davet edilen kişiler içindir. Erişiminiz yoksa sizi davet eden kişiyle görüşün.</small>
+  </section>
+  <section id="g-panel" hidden>
+    <div class="g-kim">
+      <div><b id="g-ad"></b><span id="g-alt"></span></div>
+      <button id="g-cik" type="button">Çıkış</button>
+    </div>
+    <p class="g-ipucu">Ekranlar ayrı pencerede açılır; her pencereyi farklı bir monitöre taşıyıp <b>F</b> tuşuyla tam ekran yapabilirsiniz. Bu hesap yalnız izleme içindir.</p>
+    <div id="g-liste" class="g-liste"></div>
+  </section>
+</main>
+<script type="module" src="/static/gcs/js/giris.js?v=148"></script>
+</body>
+</html>

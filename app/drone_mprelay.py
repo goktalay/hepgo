@@ -39,6 +39,9 @@ ile de bağlanayım." Simülatördeki mekanizmanın (app/flightsim.py _udp_ac/_U
   -(Yer Kontrol dron kimliği)'dir (uçuş kimlikleri pozitiftir, çakışmaz); görev durumu denetimi yapılmaz, satırlar genel konsola düşmez
   (gizli köprü Canlı Uçuş'ta görünmez), denetim kaydı 'gcs_drone' üzerine yazılır. Diğer kurallar (IP kilidi, hız sınırı, hareketsizlikte
   ve köprü 120 sn çevrimdışı kalınca kapanma) aynıdır.
+  KİLİTSİZ (kullanıcı kararı: "benden izin istemesin, direkt bağlansın"): Yer Kontrol aktarımında IP kilidi YOKTUR (open_mode). GCS kalp atışı
+  gönderen her adres doğrudan kabul edilir; aynı anda birden çok yer istasyonu (en çok TCP_MAX_CONNS TCP + UDP_MAX_PEERS UDP) bağlanabilir,
+  dron verisi hepsine yazılır, hepsinin gönderdiği drona iletilir. Port yalnız BAŞLAT'tan DURDUR'a (ya da hareketsizlik süresine) kadar açıktır.
 """
 import asyncio
 import os
@@ -54,6 +57,8 @@ BRIDGE_GRACE_S = 120          # köprü bu kadar çevrimdışı kalırsa aktarı
 CONNECTED_S = 10              # son MP paketi bu kadar yeniyse "bağlı"
 MAX_DGRAM = 2048
 TCP_MAX_CONNS = 4             # aktarım başına eşzamanlı TCP bağlantısı (tarayıcılar portu tüketmesin)
+UDP_MAX_PEERS = 4             # kilitsiz kipte eşzamanlı UDP yer istasyonu
+UDP_PEER_S = 30               # kilitsiz kipte bu kadar süre paket göndermeyen UDP adresi listeden düşer
 TCP_AUTH_S = 20               # kilit kurulmadan (GCS kalp atışı gelmeden) açık kalabilecek süre
 TCP_GARBAGE = 16 * 1024       # çerçeve dışı bu kadar bayt gönderen bağlantı kapatılır
 TCP_WBUF = 1024 * 1024        # MP yavaşsa yazma tamponu bu boyutu aşınca dron verisi atılır
@@ -161,6 +166,8 @@ class Relay:
         self.prefer = preferred_port(flight)
         self.loop = None
         self.locked_ip = None
+        self.open_mode = bool(self.gcs_id)   # Yer Kontrol: IP kilidi yok, birden çok yer istasyonu
+        self.clients = {}            # kilitsiz kip: anahtar (TCP yazıcısı | UDP adresi) → {'addr', 'writer', 'last'}
         self.peer = None             # (ip, port) son MP adresi
         self.connected_at = None
         self.last_rx = None          # MP → sunucu
@@ -194,6 +201,7 @@ class Relay:
                 'opened_at': self.opened_iso, 'opened_by': self.opened_by_name, 'pair_sysid': self.pair_sysid,
                 'locked_ip': self.locked_ip, 'peer': f'{self.peer[0]}:{self.peer[1]}' if self.peer else None,
                 'transport': None if self.peer is None else 'tcp' if self.tcp_writer is not None else 'udp', 'tcp_clients': len(self.tcp_conns),
+                'open_mode': self.open_mode, 'clients': [f"{c['addr'][0]}:{c['addr'][1]}" for c in self.clients.values()],
                 'connected': bool(self.last_rx and now - self.last_rx < CONNECTED_S),
                 'last_rx': self.last_rx, 'last_tx': self.last_tx, 'last_rx_ago': round(now - self.last_rx, 1) if self.last_rx else None,
                 'rx_packets': self.rx_pk, 'rx_bytes': self.rx_bytes, 'tx_packets': self.tx_pk, 'tx_bytes': self.tx_bytes,
@@ -255,12 +263,13 @@ class Relay:
             except Exception:   # noqa: BLE001
                 pass
         self.tcp_conns.clear()
+        self.clients.clear()
         if self.tcp_writer is not None:
             self.tcp_writer, self.peer = None, None
 
     async def _tcp_client(self, reader, writer):
         addr = (writer.get_extra_info('peername') or ('', 0))[:2]
-        if self.closed or len(self.tcp_conns) >= TCP_MAX_CONNS or (self.locked_ip is not None and addr[0] != self.locked_ip):
+        if self.closed or len(self.tcp_conns) >= TCP_MAX_CONNS or (not self.open_mode and self.locked_ip is not None and addr[0] != self.locked_ip):
             if self.locked_ip is not None and addr[0] != self.locked_ip:
                 self._reject(addr)
             writer.close()
@@ -269,11 +278,11 @@ class Relay:
         buf, garbage, t0 = b'', 0, time.time()
         try:
             while not self.closed:
-                mine = writer is self.tcp_writer
+                mine = writer is self.tcp_writer or writer in self.clients
                 try:
                     data = await asyncio.wait_for(reader.read(4096), None if mine else TCP_AUTH_S)
                 except asyncio.TimeoutError:
-                    if writer is not self.tcp_writer and time.time() - t0 >= TCP_AUTH_S:
+                    if writer is not self.tcp_writer and writer not in self.clients and time.time() - t0 >= TCP_AUTH_S:
                         break   # kalp atışı göndermeyen bağlantı (tarayıcı / yanlış istemci)
                     continue
                 if not data:
@@ -293,8 +302,11 @@ class Relay:
             pass
         finally:
             self.tcp_conns.discard(writer)
-            if writer is self.tcp_writer:
+            vardi = self.clients.pop(writer, None) is not None
+            etkin = writer is self.tcp_writer
+            if etkin:
                 self.tcp_writer, self.peer = None, None
+            if etkin or vardi:
                 self._event(f'Mission Planner TCP bağlantısı kapandı: {addr[0]}:{addr[1]}', 'bilgi')
             try:
                 writer.close()
@@ -338,7 +350,28 @@ class Relay:
             self.dropped_invalid += 1
             return
         ip = addr[0]
-        if self.locked_ip is None:
+        if self.open_mode:      # Yer Kontrol: kilit yok — GCS kalp atışı gönderen her adres doğrudan yer istasyonu olur
+            msgs, now = None, time.time()
+            anahtar = writer if writer is not None else addr
+            c = self.clients.get(anahtar)
+            if c is None:
+                msgs = self._parse(data)
+                if not any(m.get_type() == 'HEARTBEAT' and getattr(m, 'type', None) == 6 for m in msgs):
+                    self.dropped_invalid += 1   # tarayıcı / rastgele paket: yer istasyonu sayılmaz
+                    return
+                if writer is None:
+                    for k in [k for k, v in self.clients.items() if v['writer'] is None and now - v['last'] > UDP_PEER_S]:
+                        del self.clients[k]
+                    if sum(1 for v in self.clients.values() if v['writer'] is None) >= UDP_MAX_PEERS:
+                        self.dropped_ip += 1
+                        return
+                c = self.clients[anahtar] = {'addr': addr, 'writer': writer, 'last': now}
+                self.connected_at = self.connected_at or now
+                self._event(f'Mission Planner bağlandı ({yol}): {ip}:{addr[1]}', 'basari')
+                self._audit('Mission Planner aktarımı: MP bağlandı', f'{yol} {ip}:{addr[1]} · kilitsiz · {len(self.clients)} bağlantı')
+            c['last'] = now
+            self.peer, self.tcp_writer = addr, writer
+        elif self.locked_ip is None:
             msgs = self._parse(data)
             hb = [m for m in msgs if m.get_type() == 'HEARTBEAT' and getattr(m, 'type', None) == 6]
             if not hb or (self.pair_sysid and not any(m.get_srcSystem() == self.pair_sysid for m in hb)):
@@ -398,7 +431,32 @@ class Relay:
 
     # ---- köprü → MP ----
     def to_mp(self, data):
-        if self.closed or self.peer is None or self.transport is None:
+        if self.closed or self.transport is None:
+            return
+        if self.open_mode:      # kilitsiz: dron verisi bağlı her yer istasyonuna
+            now, gitti = time.time(), False
+            for k, c in list(self.clients.items()):
+                try:
+                    w = c['writer']
+                    if w is None:
+                        if now - c['last'] > UDP_PEER_S:
+                            del self.clients[k]
+                            continue
+                        self.transport.sendto(data, c['addr'])
+                    elif w.transport.get_write_buffer_size() > TCP_WBUF:
+                        self.dropped_rate += 1
+                        continue
+                    else:
+                        w.write(data)
+                    gitti = True
+                except Exception:   # noqa: BLE001
+                    continue
+            if gitti:
+                self.tx_pk += 1
+                self.tx_bytes += len(data)
+                self.last_tx = now
+            return
+        if self.peer is None:
             return
         try:
             w = self.tcp_writer

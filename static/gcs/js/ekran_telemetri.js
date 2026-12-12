@@ -1,6 +1,6 @@
 // Yer Kontrol · Ekran 3 — TELEMETRİ: yalnız seçilebilir telemetri değerleri (HUD / kamera yok). Kutular "+ Değer ekle" ile seçilir, sürüklenerek sıralanır,
 // seçim dron başına tarayıcıda saklanır. Sözleşme: ekran.js başındaki yorum.
-import { komutKur } from './ekran_komut.js?v=149';
+import { komutKur } from './ekran_komut.js?v=150';
 
 export const baslik = 'TELEMETRİ';
 // Kutuya tıklanınca açılan komut paneli (ekran_komut.js): mod kutusu → modlar, motor → ARM/DISARM, irtifa → uçuş komutları …
@@ -158,10 +158,10 @@ export function init(kok, ctx) {
     if (!mpAcik) { mpDurumB.textContent = 'KAPALI'; mpDurumS.textContent = 'Başlat’a basınca port açılır; dron bağlıyken çalışır.'; return; }
     if (m.connected) {
       mpDurumB.textContent = 'YER İSTASYONU BAĞLI';
-      mpDurumS.textContent = (m.peer || '') + ' · gelen ' + ctx.fmt.sayi(m.rx_packets) + ' / giden ' + ctx.fmt.sayi(m.tx_packets) + ' paket';
+      mpDurumS.textContent = (m.clients && m.clients.length > 1 ? m.clients.length + ' bağlantı: ' + m.clients.join(', ') : (m.peer || '')) + ' · gelen ' + ctx.fmt.sayi(m.rx_packets) + ' / giden ' + ctx.fmt.sayi(m.tx_packets) + ' paket';
     } else {
       mpDurumB.textContent = 'AÇIK · BAĞLANTI BEKLENİYOR';
-      mpDurumS.textContent = (m.locked_ip ? 'Yalnız ' + m.locked_ip + ' adresinden bağlanılabilir (değiştirmek için “Kilidi kaldır”) · ' : 'İlk bağlanan adrese kilitlenir · ')
+      mpDurumS.textContent = (m.locked_ip ? 'Yalnız ' + m.locked_ip + ' adresinden bağlanılabilir (değiştirmek için “Kilidi kaldır”) · ' : m.open ? 'Her adresten doğrudan bağlanılabilir · ' : 'İlk bağlanan adrese kilitlenir · ')
         + 'bağlantı olmazsa ' + ctx.fmt.sure(m.closes_in_s) + ' sonra kapanır';
     }
   }

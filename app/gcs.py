@@ -934,7 +934,7 @@ def _mp_bilgi(g, host=None):
     i = r.info()
     return {'active': True, 'host': i['host'], 'port': i['port'], 'connected': i['connected'], 'peer': i['peer'], 'locked_ip': i['locked_ip'], 'transport': i['transport'],
             'rx_packets': i['rx_packets'], 'tx_packets': i['tx_packets'], 'closes_in_s': i['closes_in_s'], 'opened_by': i['opened_by'], 'opened_at': r.opened_at,
-            'rejected': sorted(r.rejected_ips)[:5], 'rejected_count': r.dropped_ip}   # kilit dışı kalan (bağlanamayan) yer istasyonu adresleri
+            'rejected': sorted(r.rejected_ips)[:5], 'rejected_count': r.dropped_ip, 'open': i['open_mode'], 'clients': i['clients']}   # kilit dışı kalan (bağlanamayan) yer istasyonu adresleri
 
 
 async def mp_komut(user, g, yaz, ac, host):

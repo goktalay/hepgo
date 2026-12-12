@@ -38,7 +38,7 @@ const DRON = Number(P.get('d')) || 0;
 const $ = id => document.getElementById(id);
 const dinleyici = {};
 // Sürüm: tarayıcı modülleri 4 saat önbellekte tutuyor; her yayında artırılır (ekran.html ve ekran_telemetri.js içindeki ?v= ile birlikte) ki eski ve yeni dosya karışmasın.
-const SURUM = '149';
+const SURUM = '150';
 let ws = null, saatFarki = 0, uyariZ = 0, bekleyen = null, mpBekleyen = null, istekNo = 0;
 const istekler = new Map();   // rid → çözücü (cmd / ask)
 function istek(govde, sureMs) {

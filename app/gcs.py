@@ -933,7 +933,8 @@ def _mp_bilgi(g, host=None):
         return {'active': False, 'host': drone_mprelay.PUBLIC_HOST or host or None, 'port': drone_mprelay.preferred_port({'id': -g['id']})}
     i = r.info()
     return {'active': True, 'host': i['host'], 'port': i['port'], 'connected': i['connected'], 'peer': i['peer'], 'locked_ip': i['locked_ip'], 'transport': i['transport'],
-            'rx_packets': i['rx_packets'], 'tx_packets': i['tx_packets'], 'closes_in_s': i['closes_in_s'], 'opened_by': i['opened_by'], 'opened_at': r.opened_at}
+            'rx_packets': i['rx_packets'], 'tx_packets': i['tx_packets'], 'closes_in_s': i['closes_in_s'], 'opened_by': i['opened_by'], 'opened_at': r.opened_at,
+            'rejected': sorted(r.rejected_ips)[:5], 'rejected_count': r.dropped_ip}   # kilit dışı kalan (bağlanamayan) yer istasyonu adresleri
 
 
 async def mp_komut(user, g, yaz, ac, host):
@@ -950,6 +951,19 @@ async def mp_komut(user, g, yaz, ac, host):
         return {'t': 'mp_res', 'ok': True, 'mp': _mp_bilgi(g, host)}
     except Exception as e:   # noqa: BLE001 — köprü bağlı değil / eski sürüm / boş port yok
         return {'t': 'mp_res', 'ok': False, 'error': str(e)[:240] or 'Bağlantı başlatılamadı'}
+
+
+def mp_kilit(user, g, yaz, m, host):
+    """Aktarımın IP kilidi: 'mp_reset' kilidi kaldırır (sıradaki yer istasyonu kilitler), 'mp_allow' {ip} kilidi reddedilmiş bir adrese devreder."""
+    if not yaz:
+        return {'t': 'mp_res', 'ok': False, 'error': 'Bunun için Yer Kontrol › Dronlar yazma yetkisi gerekir'}
+    try:
+        r = drone_mprelay.reset_ip(-g['id'], user) if m.get('t') == 'mp_reset' else drone_mprelay.switch_ip(-g['id'], str(m.get('ip') or ''), user)
+    except ValueError as e:
+        return {'t': 'mp_res', 'ok': False, 'error': str(e)}
+    if r is None:
+        return {'t': 'mp_res', 'ok': False, 'error': 'Aktarım açık değil'}
+    return {'t': 'mp_res', 'ok': True, 'mp': _mp_bilgi(g, host)}
 
 
 # Telemetri ekranındaki komut panelleri (static/gcs/js/ekran_komut.js). Komutlar Canlı Uçuş'un kurallarıyla (drone_hub: ön adımlar, konsol
@@ -1205,7 +1219,7 @@ async def ws_drone(ws: WebSocket, gid: int):
                 continue
             if misafir:     # misafir yalnız izler: drona giden ya da drondan ayrıntı okuyan hiçbir istek işlenmez
                 t = m.get('t')
-                yanit = {'mission_read': 'mission_res', 'cmd': 'cmd_res', 'scr': 'scr_res', 'ask': 'ask_res', 'mp_start': 'mp_res', 'mp_stop': 'mp_res'}.get(t)
+                yanit = {'mission_read': 'mission_res', 'cmd': 'cmd_res', 'scr': 'scr_res', 'ask': 'ask_res', 'mp_start': 'mp_res', 'mp_stop': 'mp_res', 'mp_reset': 'mp_res', 'mp_allow': 'mp_res'}.get(t)
                 if yanit:
                     await ws.send_text(json.dumps({'t': yanit, 'rid': m.get('rid'), 'ok': False, 'error': 'Misafir hesabı yalnız izleyebilir'}, ensure_ascii=False))
                 continue
@@ -1229,6 +1243,8 @@ async def ws_drone(ws: WebSocket, gid: int):
                 t.add_done_callback(isler.discard)
             elif m.get('t') == 'ask':
                 await ws.send_text(json.dumps(bilgi_istegi(g, m), ensure_ascii=False, default=str))
+            elif m.get('t') in ('mp_reset', 'mp_allow'):
+                await ws.send_text(json.dumps(mp_kilit(user, g, yaz, m, host), ensure_ascii=False))
             elif m.get('t') in ('mp_start', 'mp_stop'):
                 await ws.send_text(json.dumps(await mp_komut(user, g, yaz, m['t'] == 'mp_start', host), ensure_ascii=False))
     except (WebSocketDisconnect, RuntimeError):

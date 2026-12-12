@@ -122,6 +122,28 @@ def main():
     assert a.get(ap['files'][0]['url']).content[:2] == b'MZ'
 
     # --- silme: gizli köprü ve kamera satırı da gider ---
+    # --- Mission Planner aktarımı: IP kilidini reddedilmiş adrese devretme / kaldırma (Telemetri ekranı) ---
+    from types import SimpleNamespace
+    from app import drone_mprelay
+    olay = []
+    sahte = SimpleNamespace(locked_ip='1.1.1.1', peer=('1.1.1.1', 5), connected_at=1.0, rejected_ips={'2.2.2.2'}, dropped_ip=3, closed=False,
+                            _tcp_drop_all=lambda: olay.append('kopar'), _event=lambda *x, **k: olay.append('olay'), _audit=lambda *x: olay.append(x[0]))
+    drone_mprelay.RELAYS[-d['id']] = sahte
+    kul, g0 = {'id': 1}, {'id': d['id']}
+    assert gcs.mp_kilit(kul, g0, False, {'t': 'mp_reset'}, None)['ok'] is False and sahte.locked_ip == '1.1.1.1'        # yazma yetkisi yok
+    y = gcs.mp_kilit(kul, g0, True, {'t': 'mp_allow', 'ip': '9.9.9.9'}, None)
+    assert y['ok'] is False and 'reddedilenler' in y['error'] and sahte.locked_ip == '1.1.1.1', y                       # denememiş adres seçilemez
+    sahte.info = lambda: {'host': 'h', 'port': 1, 'connected': False, 'peer': None, 'locked_ip': sahte.locked_ip, 'transport': None, 'rx_packets': 0,
+                          'tx_packets': 0, 'closes_in_s': 9, 'opened_by': 'x'}
+    sahte.opened_at = 1.0
+    y = gcs.mp_kilit(kul, g0, True, {'t': 'mp_allow', 'ip': '2.2.2.2'}, None)
+    assert y['ok'] and y['mp']['locked_ip'] == '2.2.2.2' and y['mp']['rejected'] == [] and sahte.peer is None and 'kopar' in olay, (y, olay)
+    assert 'Mission Planner aktarımı: IP kilidi devredildi' in olay
+    y = gcs.mp_kilit(kul, g0, True, {'t': 'mp_reset'}, None)
+    assert y['ok'] and y['mp']['locked_ip'] is None, y
+    del drone_mprelay.RELAYS[-d['id']]
+    assert gcs.mp_kilit(kul, g0, True, {'t': 'mp_reset'}, None)['error'] == 'Aktarım açık değil'
+
     # --- uzaktan yönetim: köprü programı yoklaması + komut kuyruğu ---
     inst = 'x' * 24
     ok(a.post('/api/gcs/program/poll', json={'inst': 'kisa'}), 400)

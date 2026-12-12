@@ -38,7 +38,7 @@ const DRON = Number(P.get('d')) || 0;
 const $ = id => document.getElementById(id);
 const dinleyici = {};
 // Sürüm: tarayıcı modülleri 4 saat önbellekte tutuyor; her yayında artırılır (ekran.html ve ekran_telemetri.js içindeki ?v= ile birlikte) ki eski ve yeni dosya karışmasın.
-const SURUM = '148';
+const SURUM = '149';
 let ws = null, saatFarki = 0, uyariZ = 0, bekleyen = null, mpBekleyen = null, istekNo = 0;
 const istekler = new Map();   // rid → çözücü (cmd / ask)
 function istek(govde, sureMs) {
@@ -79,6 +79,15 @@ const ctx = {
       if (!ws || ws.readyState !== 1) return coz({ ok: false, error: 'Sunucu bağlantısı yok' });
       if (mpBekleyen) return coz({ ok: false, error: 'Önceki istek sürüyor' });
       mpBekleyen = coz; ws.send(JSON.stringify({ t: ac ? 'mp_start' : 'mp_stop' }));
+      setTimeout(() => { if (mpBekleyen === coz) { mpBekleyen = null; coz({ ok: false, error: 'Sunucu yanıt vermedi' }); } }, 15000);
+    });
+  },
+  // Aktarımın IP kilidi: ip verilirse kilit o (reddedilmiş) adrese devredilir, verilmezse kilit kaldırılır → {ok, error?}
+  mpKilit(ip) {
+    return new Promise(coz => {
+      if (!ws || ws.readyState !== 1) return coz({ ok: false, error: 'Sunucu bağlantısı yok' });
+      if (mpBekleyen) return coz({ ok: false, error: 'Önceki istek sürüyor' });
+      mpBekleyen = coz; ws.send(JSON.stringify(ip ? { t: 'mp_allow', ip } : { t: 'mp_reset' }));
       setTimeout(() => { if (mpBekleyen === coz) { mpBekleyen = null; coz({ ok: false, error: 'Sunucu yanıt vermedi' }); } }, 15000);
     });
   },

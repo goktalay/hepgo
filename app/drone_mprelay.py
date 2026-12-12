@@ -608,6 +608,23 @@ def reset_ip(flight_id, user):
     return r
 
 
+def switch_ip(flight_id, ip, user):
+    """Kilidi, reddedilmiş bir adrese devreder (kullanıcı "bu adrese izin ver" dedi): eski adresin bağlantıları kapanır, yeni adres
+    yeniden bağlanınca kabul edilir. Yalnız bu aktarımda reddedilmiş (yani gerçekten bağlanmayı denemiş) adres seçilebilir."""
+    r = get(flight_id)
+    if r is None:
+        return None
+    if ip not in r.rejected_ips:
+        raise ValueError('Bu adres reddedilenler arasında değil')
+    old = r.locked_ip
+    r.locked_ip, r.peer, r.connected_at = ip, None, None
+    r._tcp_drop_all()
+    r.rejected_ips = set()
+    r._event(f"Mission Planner IP kilidi {old or '—'} adresinden {ip} adresine devredildi", 'uyari', genel=True)
+    r._audit('Mission Planner aktarımı: IP kilidi devredildi', f"eski {old or '—'} · yeni {ip}", user['id'])
+    return r
+
+
 def from_drone(bridge, data, msgs):
     """drone_hub.ws_bridge: köprüden gelen ham çerçeve(ler). Uçuşun sysid'i belirliyse ve köprüde başka dron da varsa yalnız o dronun
     (ve bileşenlerinin) çerçeveleri gider; tek dronlu köprüde ham bayt olduğu gibi (ayrıştırıcının tanımadığı mesajlar da) iletilir."""

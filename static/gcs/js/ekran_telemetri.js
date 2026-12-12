@@ -1,6 +1,6 @@
 // Yer Kontrol · Ekran 3 — TELEMETRİ: yalnız seçilebilir telemetri değerleri (HUD / kamera yok). Kutular "+ Değer ekle" ile seçilir, sürüklenerek sıralanır,
 // seçim dron başına tarayıcıda saklanır. Sözleşme: ekran.js başındaki yorum.
-import { komutKur } from './ekran_komut.js?v=148';
+import { komutKur } from './ekran_komut.js?v=149';
 
 export const baslik = 'TELEMETRİ';
 // Kutuya tıklanınca açılan komut paneli (ekran_komut.js): mod kutusu → modlar, motor → ARM/DISARM, irtifa → uçuş komutları …
@@ -57,6 +57,9 @@ const STIL = `
 .yk-tel-mp-durum{flex:1;min-width:160px;font-size:13px;color:var(--soluk2)}
 .yk-tel-mp-durum b{display:block;font-size:clamp(13px,1.7vh,16px);color:var(--metin);letter-spacing:.06em}
 .yk-tel-mp.bagli .yk-tel-mp-durum b{color:var(--iyi)} .yk-tel-mp.acik:not(.bagli) .yk-tel-mp-durum b{color:var(--siyan)}
+.yk-tel-mp .yk-dugme.kucuk{min-width:0;font-size:12px;letter-spacing:.06em;padding:7px 12px}
+.yk-tel-mp-red{flex:1 1 100%;display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid rgba(242,178,74,.35);padding-top:9px;font-size:13px;color:var(--kehribar)}
+.yk-tel-mp-red .yk-dugme{border-color:rgba(242,178,74,.6);color:var(--kehribar)}
 .yk-tel-mp .yk-dugme{min-width:132px;font-size:clamp(14px,1.8vh,17px);letter-spacing:.1em;padding:11px 22px}
 .yk-tel-mp .yk-dugme.baslat{background:rgba(87,208,138,.16);border-color:rgba(87,208,138,.7);color:var(--iyi)}
 .yk-tel-mp .yk-dugme.durdur{background:rgba(255,91,91,.16);border-color:rgba(255,91,91,.7);color:var(--kotu)}
@@ -113,7 +116,13 @@ export function init(kok, ctx) {
   for (const [k, ad] of [['tur', 'TÜR'], ['host', 'SUNUCU'], ['port', 'PORT']]) { const a = el('div', 'yk-tel-mp-alan'); a.append(el('small', '', ad), mpAlan[k] = el('b', '', '—')); mp.appendChild(a); }
   mpAlan.tur.textContent = 'TCP';
   const mpDurumB = el('b', '', 'KAPALI'), mpDurumS = el('span', '', ''); mpDurum.append(mpDurumB, mpDurumS);
-  mpDugme.type = 'button'; mp.append(mpDurum, mpDugme); sar.appendChild(mp);
+  // kilit dışı kalan yer istasyonu: aktarım ilk bağlanan adrese kilitlenir; başka adresten gelen bağlantı reddedilir → buradan izin verilir
+  const mpRed = el('div', 'yk-tel-mp-red'); mpRed.hidden = true;
+  const mpSifirla = el('button', 'yk-dugme kucuk', 'KİLİDİ KALDIR'); mpSifirla.type = 'button'; mpSifirla.hidden = true;
+  mpSifirla.title = 'Adres kilidini kaldırır: bağlı yer istasyonu kopar, sıradaki bağlanan adres kilitlenir';
+  mpSifirla.onclick = async () => { const r = await ctx.mpKilit(null); ctx.toast(r.ok ? 'Adres kilidi kaldırıldı — yer istasyonundan yeniden bağlanın' : (r.error || 'Yapılamadı'), !r.ok); mpCiz(); };
+  mpDugme.type = 'button'; mp.append(mpDurum, mpSifirla, mpDugme, mpRed); sar.appendChild(mp);
+  let redImza = '';
   let mpAcik = false, mpIs = false;
   mpDugme.onclick = async () => {
     if (mpIs) return;
@@ -132,13 +141,27 @@ export function init(kok, ctx) {
     mp.classList.toggle('acik', mpAcik); mp.classList.toggle('bagli', mpAcik && !!m.connected);
     mpAlan.host.textContent = m.host || location.hostname; mpAlan.port.textContent = m.port ? String(m.port) : '—';
     mpDugme.textContent = mpAcik ? 'DURDUR' : 'BAŞLAT'; mpDugme.className = 'yk-dugme ' + (mpAcik ? 'durdur' : 'baslat');
+    const red = (mpAcik && ctx.canCommand && m.rejected) || [], imza = red.join(',') + '|' + (m.locked_ip || '');
+    mpSifirla.hidden = !(mpAcik && ctx.canCommand && m.locked_ip);
+    mpRed.hidden = !red.length;
+    if (imza !== redImza) {
+      redImza = imza; mpRed.textContent = '';
+      if (red.length) {
+        mpRed.appendChild(el('span', '', 'Bağlanmak isteyen başka adres reddedildi (aktarım ' + (m.locked_ip || '—') + ' adresine kilitli). İzin verirseniz o adres bağlanır, şu anki bağlantı kopar:'));
+        for (const ip of red) {
+          const b = el('button', 'yk-dugme kucuk', ip + ' ADRESİNE İZİN VER'); b.type = 'button';
+          b.onclick = async () => { const r = await ctx.mpKilit(ip); ctx.toast(r.ok ? ip + ' adresine izin verildi — o bilgisayarda yeniden “Bağlan”a basın' : (r.error || 'Yapılamadı'), !r.ok); mpCiz(); };
+          mpRed.appendChild(b);
+        }
+      }
+    }
     if (!mpAcik) { mpDurumB.textContent = 'KAPALI'; mpDurumS.textContent = 'Başlat’a basınca port açılır; dron bağlıyken çalışır.'; return; }
     if (m.connected) {
       mpDurumB.textContent = 'YER İSTASYONU BAĞLI';
       mpDurumS.textContent = (m.peer || '') + ' · gelen ' + ctx.fmt.sayi(m.rx_packets) + ' / giden ' + ctx.fmt.sayi(m.tx_packets) + ' paket';
     } else {
       mpDurumB.textContent = 'AÇIK · BAĞLANTI BEKLENİYOR';
-      mpDurumS.textContent = (m.locked_ip ? 'Yalnız ' + m.locked_ip + ' adresinden bağlanılabilir (değiştirmek için durdurup yeniden başlatın) · ' : 'İlk bağlanan adrese kilitlenir · ')
+      mpDurumS.textContent = (m.locked_ip ? 'Yalnız ' + m.locked_ip + ' adresinden bağlanılabilir (değiştirmek için “Kilidi kaldır”) · ' : 'İlk bağlanan adrese kilitlenir · ')
         + 'bağlantı olmazsa ' + ctx.fmt.sure(m.closes_in_s) + ' sonra kapanır';
     }
   }

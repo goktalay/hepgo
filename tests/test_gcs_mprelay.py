@@ -5,7 +5,6 @@ yer istasyonu aynı anda (UDP iki ayrı IP + TCP) — dron verisi hepsine gider,
 import json
 import os
 import socket
-import time
 
 from tests.test_drone_mprelay import app, drone_hb, gcs_hb, ok, recv_raw_up, recv_udp, wait, udp_sock  # noqa: E402 — ortamı da kurar
 from fastapi.testclient import TestClient  # noqa: E402

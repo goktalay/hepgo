@@ -4,6 +4,7 @@
 import { initAuth } from './auth.js';
 import { LANGS, RTL, detectLang } from './lang.js';
 import { initAnalytics } from './analytics.js';
+import { initDownload } from './download.js';
 import { THEME_KEY, resolveTheme, nextTheme, sectionFromHash, specLine, FLEET } from './fleet.js';
 import { mountHolidayFx } from '/sim/holiday_fx.js';   // bayram temaları (oyunla ortak modül; ülke: saat dilimi → tarayıcı dili; önizleme ?bayram=)
 
@@ -220,6 +221,7 @@ async function main() {
   initTheme();
   initReveal(); initScenes(); initParallax(); initSections(); initEo(); initHangarLazy(); initTop10Lazy();
   const auth = initAuth({ t, onEvent: (name, params) => analytics?.track(name, params) });
+  window.__smDownload = initDownload({ t, lang: () => document.documentElement.lang, track, base });   // masaüstü kurulumu (üst bant İndir / #indir)
   initHero();
   initHoliday();
   analytics = await initAnalytics({ t, i18nAttr: true, privacyHref: `${base}legal/gizlilik.html` });

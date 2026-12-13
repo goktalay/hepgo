@@ -34,6 +34,7 @@
   <link rel="stylesheet" href="css/site.css">
   <link rel="stylesheet" href="css/consent.css">
   <link rel="stylesheet" href="css/top10.css">
+  <link rel="stylesheet" href="css/download.css">
   <script type="module" src="js/site.js"></script>
 </head>
 <body data-scene="hero">
@@ -59,6 +60,10 @@
           <option value="fr">Français</option><option value="es">Español</option><option value="ru">Русский</option><option value="ar">العربية</option>
         </select>
       </label>
+      <button class="btn dl-btn" type="button" id="dl-open" aria-haspopup="dialog" aria-controls="dl" data-i18n-attr="title:dl.open" title="SIMUMAV masaüstü sürümünü indir">
+        <svg class="dl-ico" viewBox="0 0 24 24" aria-hidden="true"><g class="arr"><path d="M12 3.5v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/></g><path d="M4.5 16.5v2.5a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-2.5"/></svg>
+        <span class="dl-lbl" data-i18n="nav.download">İndir</span><span class="dl-os" aria-hidden="true">Win</span>
+      </button>
       <button class="btn ghost" type="button" data-auth="login" data-i18n="nav.login">Giriş yap</button>
       <button class="btn primary" type="button" data-auth="register" data-i18n="nav.register">Kayıt ol</button>
     </div>
@@ -321,6 +326,54 @@
         </div>
       </div>
       <button class="x fv-close" type="button" data-fv-close aria-label="Kapat" data-i18n-attr="aria-label:auth.close">×</button>
+    </div>
+  </div>
+
+  <!-- MASAÜSTÜ KURULUM: sinematik tanıtım + indirme (js/download.js; sürüm download.json; dosyalar GitHub Release) -->
+  <div class="dl" id="dl" hidden role="dialog" aria-modal="true" aria-labelledby="dl-title">
+    <div class="dl-back" data-dl-close></div>
+    <div class="dl-panel">
+      <button class="dl-x" type="button" data-dl-close aria-label="Kapat" data-i18n-attr="aria-label:auth.close">×</button>
+      <div class="dl-stage" aria-hidden="true">
+        <div class="dl-stars"></div><div class="dl-horizon"></div><div class="dl-floor"></div><div class="dl-trail"></div>
+        <div class="dl-drone">
+          <svg viewBox="-160 -160 320 320">
+            <line class="arm" x1="-92" y1="-92" x2="92" y2="92"/><line class="arm" x1="92" y1="-92" x2="-92" y2="92"/>
+            <line class="arm-hi" x1="-88" y1="-88" x2="88" y2="88"/><line class="arm-hi" x1="88" y1="-88" x2="-88" y2="88"/>
+            <g transform="translate(-100 -100)"><circle class="disc" r="58"/><circle class="motor" r="15"/><path class="blade" d="M-54-5h108v10h-108z"/></g>
+            <g transform="translate(100 -100)"><circle class="disc" r="58"/><circle class="motor" r="15"/><path class="blade ccw" d="M-54-5h108v10h-108z"/></g>
+            <g transform="translate(-100 100)"><circle class="disc" r="58"/><circle class="motor" r="15"/><path class="blade ccw" d="M-54-5h108v10h-108z"/></g>
+            <g transform="translate(100 100)"><circle class="disc" r="58"/><circle class="motor" r="15"/><path class="blade" d="M-54-5h108v10h-108z"/></g>
+            <rect class="body" x="-38" y="-52" width="76" height="104" rx="22"/>
+            <rect class="cam" x="-16" y="-66" width="32" height="24" rx="8"/><circle class="lens" cx="0" cy="-58" r="6"/>
+            <circle class="led-f" cx="-24" cy="-40" r="4"/><circle class="led-f" cx="24" cy="-40" r="4"/>
+            <circle class="led-r" cx="-24" cy="42" r="4"/><circle class="led-r" cx="24" cy="42" r="4"/>
+          </svg>
+        </div>
+        <img class="dl-word" src="/brand/wordmark.svg" alt="" width="260" height="52">
+        <div class="dl-hud"><i></i><i></i><i></i><i></i><b>UE5 · WIN64 · DX12</b></div>
+        <div class="dl-scan"></div>
+      </div>
+      <div class="dl-info">
+        <p class="kicker" data-i18n="dl.kicker">Windows için masaüstü sürüm</p>
+        <h2 class="dl-title" id="dl-title" data-i18n="dl.title">Gökyüzü artık masaüstünde.</h2>
+        <p class="dl-sub" data-i18n="dl.sub">Unreal Engine 5 ile gerçek dünya.</p>
+        <ul class="dl-feats"><li data-i18n="dl.f1">Gerçek dünya</li><li data-i18n="dl.f2">ArduPilot fiziği</li><li data-i18n="dl.f3">FPV parkurları</li><li data-i18n="dl.f4">Çok oyunculu karşılaşma</li></ul>
+        <div class="dl-main">
+          <button class="dl-go" type="button" id="dl-go">
+            <svg class="ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17"/><circle class="run" cx="20" cy="20" r="17" pathLength="100"/><path d="M20 12v13M14.5 20l5.5 5.5 5.5-5.5"/></svg>
+            <span><span data-i18n="dl.cta">Kurulumu indir</span><small id="dl-size">31 GB</small></span>
+          </button>
+          <div class="dl-meta"><b id="dl-ver">Sürüm 0.1.0</b><span>Windows 10 / 11 · 64 bit</span></div>
+        </div>
+        <div class="dl-progress" aria-hidden="true"><i></i></div>
+        <p class="dl-note" id="dl-status" role="status" aria-live="polite"></p>
+        <ol class="dl-steps"><li data-i18n="dl.step1">Tüm dosyaları aynı klasöre indir</li><li data-i18n="dl.step2">Simumav-Kurulum.exe'yi çalıştır</li><li data-i18n="dl.step3">Kur ve uç</li></ol>
+        <details class="dl-files"><summary><span><span data-i18n="dl.files">Dosyalar</span> (<span id="dl-count">17</span>)</span></summary><ul class="dl-list"></ul></details>
+        <div class="dl-row"><a class="btn ghost" id="dl-gh" href="https://github.com/goktalay/simumav-indir/releases" target="_blank" rel="noopener" data-i18n="dl.github">GitHub'da aç</a></div>
+        <p class="dl-note" id="dl-req">Windows 10/11 64 bit · DirectX 12</p>
+        <p class="dl-note warn" data-i18n="dl.smart">SmartScreen uyarısında "Ek bilgi" › "Yine de çalıştır".</p>
+      </div>
     </div>
   </div>
 

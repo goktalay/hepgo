@@ -36,6 +36,7 @@ export function initDownload({ t, lang, track = () => {}, base = '' }) {
     q('#dl-req').textContent = fill(t('dl.req'), { size: fmtGB((man.bytes || 0) * (man.web ? 2.05 : 1.05), lang()) });
     q('#dl-count').textContent = String(n);
     q('#dl-gh').href = releaseUrl(man);
+    go.href = assetUrl(man, man.web || man.exe);   // ana düğme gerçek bağlantı: sağ tık › bağlantıyı kopyala ile paylaşılabilir
     list.replaceChildren(...names.map((name, i) => {
       const li = document.createElement('li'), a = document.createElement('a');
       a.href = assetUrl(man, name); a.rel = 'noopener'; a.dataset.i = String(i);
@@ -79,19 +80,16 @@ export function initDownload({ t, lang, track = () => {}, base = '' }) {
   const fromHash = () => { if (location.hash === '#indir') show(); };
   addEventListener('hashchange', fromHash); fromHash();
 
-  go.addEventListener('click', async () => {
-    if (busy) return;
-    busy = true; go.disabled = true;
-    if (man.web) {
+  go.addEventListener('click', async e => {
+    if (man.web) {   // bağlantı kendisi indirir (varsayılan davranış)
       track('download_start', { files: 1, web: true, version: man.version });
-      const a = document.createElement('a');
-      a.href = assetUrl(man, man.web); a.rel = 'noopener'; a.hidden = true;
-      document.body.append(a); a.click(); a.remove();
       prog.style.width = '100%';
       status.textContent = t('dl.webDone');
-      busy = false; go.disabled = false;
       return;
     }
+    e.preventDefault();
+    if (busy) return;
+    busy = true; go.setAttribute('aria-disabled', 'true');
     const names = fileNames(man), n = names.length;
     track('download_start', { files: n, version: man.version });
     for (let i = 0; i < n; i++) {
@@ -104,7 +102,7 @@ export function initDownload({ t, lang, track = () => {}, base = '' }) {
       if (i < n - 1) await new Promise(r => setTimeout(r, GAP_MS));
     }
     status.textContent = t('dl.done');
-    busy = false; go.disabled = false;
+    busy = false; go.removeAttribute('aria-disabled');
   });
   return { show, hide, manifest: () => man };
 }

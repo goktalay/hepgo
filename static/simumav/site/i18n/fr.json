@@ -250,11 +250,13 @@
   "dl.version": "Version {v}",
   "dl.starting": "Démarrage du téléchargement… {i}/{n}",
   "dl.done": "Tous les fichiers sont demandés. Si le navigateur le demande, autorisez le téléchargement de plusieurs fichiers.",
-  "dl.step1": "Téléchargez tous les fichiers dans un même dossier",
-  "dl.step2": "Lancez Simumav-Kurulum.exe",
-  "dl.step3": "Installez, lancez et décollez",
-  "dl.files": "Fichiers",
+  "dl.step1": "Téléchargez l'installateur web (quelques Mo)",
+  "dl.step2": "Lancez-le et choisissez le dossier d'installation",
+  "dl.step3": "Le jeu se télécharge et s'installe tout seul — décollage",
+  "dl.files": "Téléchargement manuel",
   "dl.github": "Ouvrir sur GitHub",
   "dl.req": "Windows 10/11 64 bits · carte graphique DirectX 12 · {size} d'espace libre · connexion Internet",
-  "dl.smart": "Signature de code bientôt : à l'alerte SmartScreen, choisissez « Informations complémentaires » › « Exécuter quand même »."
+  "dl.smart": "Signature de code bientôt : à l'alerte SmartScreen, choisissez « Informations complémentaires » › « Exécuter quand même ».",
+  "dl.sizeWeb": "{mb} Mo · télécharge le jeu ({size}) pour vous",
+  "dl.webDone": "Téléchargement lancé. Exécutez Simumav-Web-Kurulum.exe ; il télécharge et installe lui-même les fichiers du jeu."
 }

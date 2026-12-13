@@ -5,5 +5,7 @@
   "exe": "Simumav-Kurulum.exe",
   "parts": 16,
   "bytes": 32609010881,
-  "date": "2026-12-13"
+  "date": "2026-12-13",
+  "web": "Simumav-Web-Kurulum.exe",
+  "webBytes": 2105092
 }

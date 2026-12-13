@@ -250,11 +250,13 @@
   "dl.version": "Sürüm {v}",
   "dl.starting": "İndirme başlatılıyor… {i}/{n}",
   "dl.done": "Tüm dosyalar istendi. Tarayıcı izin isterse “birden çok dosya indir”e izin ver.",
-  "dl.step1": "Tüm dosyaları aynı klasöre indir",
-  "dl.step2": "Simumav-Kurulum.exe dosyasını çalıştır",
-  "dl.step3": "Kur, aç ve kalkışa geç",
-  "dl.files": "Dosyalar",
+  "dl.step1": "Web kurulumunu indir (birkaç MB)",
+  "dl.step2": "Çalıştır, kurulacak klasörü seç",
+  "dl.step3": "Oyun kendiliğinden iner ve kurulur — kalkışa geç",
+  "dl.files": "Elle indirme",
   "dl.github": "GitHub'da aç",
   "dl.req": "Windows 10/11 64 bit · DirectX 12 ekran kartı · {size} boş alan · internet bağlantısı",
-  "dl.smart": "Kod imzası yakında: SmartScreen uyarısında “Ek bilgi” › “Yine de çalıştır”."
+  "dl.smart": "Kod imzası yakında: SmartScreen uyarısında “Ek bilgi” › “Yine de çalıştır”.",
+  "dl.sizeWeb": "{mb} MB · oyunu ({size}) kendisi indirir",
+  "dl.webDone": "İndirme başladı. Simumav-Web-Kurulum.exe dosyasını çalıştır; oyun dosyalarını kendisi indirip kuracak."
 }

@@ -1,7 +1,8 @@
 // SIMUMAV masaüstü (Windows, Unreal) kurulumu: üst bant "İndir" düğmesi / #indir → sinematik tanıtım diyaloğu (css/download.css).
 // Sürüm bilgisi download.json (aynı köken; CSP connect-src 'self'). Kurulum Inno Setup disk dilimli: Simumav-Kurulum.exe + N adet .bin,
-// hepsi aynı klasörde olmalı → ana düğme tüm dosyaları sırayla indirir (GitHub Release; tarayıcı bir kez "birden çok dosya" izni sorar).
-export const FALLBACK = { version: '0.1.0', tag: 'v0.1.0-cb08835', repo: 'goktalay/simumav-indir', exe: 'Simumav-Kurulum.exe', parts: 16, bytes: 32609010881, date: '2026-12-13' };
+// hepsi aynı klasörde olmalı. Manifestte `web` varsa ana düğme yalnız küçük web kurulumunu indirir; o, dilimleri GitHub'dan kendisi
+// indirip asıl kurulumu çalıştırır. Yoksa (eski manifest) tüm dosyalar sırayla indirilir. 17 dosya her durumda "elle indirme"de durur.
+export const FALLBACK = { version: '0.1.0', tag: 'v0.1.0-cb08835', repo: 'goktalay/simumav-indir', exe: 'Simumav-Kurulum.exe', parts: 16, bytes: 32609010881, date: '2026-12-13', web: 'Simumav-Web-Kurulum.exe', webBytes: 2105092 };
 const GAP_MS = 2500;   // ardışık indirmeler arası: önceki yönlendirme indirmeye dönüşmeden yeni gezinme onu iptal etmesin
 
 export const fileNames = m => {
@@ -14,7 +15,8 @@ export const fmtGB = (bytes, lang) => `${(bytes / 1e9).toLocaleString(lang || 't
 export const fill = (s, vars) => String(s).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
 export function validManifest(m) {
   return !!m && typeof m.repo === 'string' && /^[\w.-]+\/[\w.-]+$/.test(m.repo) && typeof m.tag === 'string' && m.tag.length < 80
-    && typeof m.exe === 'string' && /^[\w.-]+\.exe$/i.test(m.exe) && Number.isInteger(m.parts) && m.parts >= 0 && m.parts < 100;
+    && typeof m.exe === 'string' && /^[\w.-]+\.exe$/i.test(m.exe) && Number.isInteger(m.parts) && m.parts >= 0 && m.parts < 100
+    && (m.web === undefined || (typeof m.web === 'string' && /^[\w.-]+\.exe$/i.test(m.web)));
 }
 
 export function initDownload({ t, lang, track = () => {}, base = '' }) {
@@ -27,8 +29,11 @@ export function initDownload({ t, lang, track = () => {}, base = '' }) {
   const render = () => {
     const names = fileNames(man), n = names.length, size = fmtGB(man.bytes || 0, lang());
     q('#dl-ver').textContent = fill(t('dl.version'), { v: man.version });
-    q('#dl-size').textContent = fill(t('dl.size'), { size, n });
-    q('#dl-req').textContent = fill(t('dl.req'), { size: fmtGB((man.bytes || 0) * 1.05, lang()) });
+    q('#dl-size').textContent = man.web
+      ? fill(t('dl.sizeWeb'), { mb: Math.max(1, Math.round((man.webBytes || 0) / 1e6)), size })
+      : fill(t('dl.size'), { size, n });
+    // web kurulum: indirilen dilimler + kurulu oyun aynı anda diskte durur (kurulum bitince dilimler silinir)
+    q('#dl-req').textContent = fill(t('dl.req'), { size: fmtGB((man.bytes || 0) * (man.web ? 2.05 : 1.05), lang()) });
     q('#dl-count').textContent = String(n);
     q('#dl-gh').href = releaseUrl(man);
     list.replaceChildren(...names.map((name, i) => {
@@ -77,6 +82,16 @@ export function initDownload({ t, lang, track = () => {}, base = '' }) {
   go.addEventListener('click', async () => {
     if (busy) return;
     busy = true; go.disabled = true;
+    if (man.web) {
+      track('download_start', { files: 1, web: true, version: man.version });
+      const a = document.createElement('a');
+      a.href = assetUrl(man, man.web); a.rel = 'noopener'; a.hidden = true;
+      document.body.append(a); a.click(); a.remove();
+      prog.style.width = '100%';
+      status.textContent = t('dl.webDone');
+      busy = false; go.disabled = false;
+      return;
+    }
     const names = fileNames(man), n = names.length;
     track('download_start', { files: n, version: man.version });
     for (let i = 0; i < n; i++) {

@@ -6,6 +6,7 @@ import { idCard } from '../idcard.js';
 import { api, fileUrl, upload } from '../api.js';
 import { personPane } from './finmoves.js';
 import { candidateAvatar, candidateView } from './hr_profile.js';
+import { INTERVIEW_STAGES, cancelInterview, interviewCalendar, interviewPlanModal, interviewStageModal, whenText } from './hr_interviews.js';
 import { qrSvg, qrSvgEl } from '../qr.js';
 import { emailsInput,
   clear, confirmDialog, field, fmtDate, fmtDateTime, h, matches, modal, multiSelect, moduleToolbar, pageHead, pref, segmented, selectInput, setPref, statStrip, t, toast, toastError, periodFilter
@@ -181,6 +182,8 @@ function applicationForm(m) {
 // ---------- İş başvuruları
 function renderApplications(view, head, list, m) {
   let show = pref('hr.apps', 'BASVURU');
+  let mode = pref('hr.apps.mode', 'pool');   // Aday Havuzu | Görüşme Takvimi
+  const staff = list.filter(e => e.status === 'AKTIF').map(e => ({ id: e.id, name: e.name, title: e.title || '' })).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
   const apps = list.filter(e => e.status === 'BASVURU' || e.status === 'REDDEDILDI')
     .sort((a, b) => (b.applied_at || b.created_at).localeCompare(a.applied_at || a.created_at) || b.id - a.id);   // aynı gün: son eklenen üstte
   const q = h('input', { class: 'input', type: 'search', placeholder: 'Ad, başlık, pozisyon ara…', style: { width: '220px' } });
@@ -196,7 +199,7 @@ function renderApplications(view, head, list, m) {
     if (e.status !== 'BASVURU') return [h('button', { class: 'btn sm', type: 'button', onclick: () => reopen(e) }, 'Yeniden Değerlendir')];
     const next = STAGES[stageIx(e) + 1];
     return [next
-      ? h('button', { class: 'btn sm primary', type: 'button', title: 'Adayı bir sonraki aşamaya geçir', onclick: () => stageModal(e, next, STAGES) }, `→ ${next[1]}`)
+      ? h('button', { class: 'btn sm primary', type: 'button', title: 'Adayı bir sonraki aşamaya geçir', onclick: () => stageModal(e, next, STAGES, staff) }, `→ ${next[1]}`)
       : h('button', { class: 'btn sm primary', type: 'button', onclick: () => acceptModal(e) }, 'Kabul Et'),
     h('button', { class: 'btn sm', type: 'button', onclick: () => rejectModal(e) }, 'Reddet')];
   };
@@ -206,8 +209,22 @@ function renderApplications(view, head, list, m) {
       const can = live && i !== cur && i <= cur + 1;
       return h('button', { type: 'button', class: `cand-stage st-${k} ${i < cur ? 'done' : i === cur ? 'cur' : ''}`, disabled: !can,
         title: !live ? 'Reddedilen başvuruda aşama değişmez' : i === cur ? 'Şu anki aşama' : i > cur + 1 ? 'Aşama atlanamaz' : i < cur ? 'Bu aşamaya geri al' : 'Bu aşamaya geçir',
-        onclick: () => stageModal(e, [k, label], STAGES) }, h('i', null, i < cur ? '✓' : String(i + 1)), h('span', null, label));
+        onclick: () => stageModal(e, [k, label], STAGES, staff) }, h('i', null, i < cur ? '✓' : String(i + 1)), h('span', null, label));
     }));
+  };
+  // Adayın planlı mülakatları (bulunduğu mülakat aşamasında plan yoksa "Planla" çağrısı)
+  const interviewBox = (e, again) => {
+    const ivs = e.interviews || [], stage = STAGES[stageIx(e)], live = e.status === 'BASVURU';
+    const need = live && INTERVIEW_STAGES.includes(stage[0]) && !ivs.some(iv => iv.stage === stage[0]);
+    if (!ivs.length && !need) return null;
+    return h('div', { class: 'cand-ivs' }, ivs.map(iv => h('div', { class: `cand-iv st-${iv.stage}` },
+      h('em', { class: `cand-stagetag st-${iv.stage}` }, iv.stage_label), h('b', null, whenText(iv)),
+      h('span', null, [iv.attendees.map(a => a.name).join(', '), iv.location].filter(Boolean).join(' · ')),
+      live ? h('span', { class: 'cand-iv-act' },
+        h('button', { class: 'btn sm', type: 'button', onclick: () => interviewPlanModal({ candidate: e, stageLabel: iv.stage_label, staff, iv, done: again }) }, 'Yeniden Planla'),
+        h('button', { class: 'btn sm', type: 'button', onclick: () => cancelInterview(iv, again) }, 'İptal')) : null)),
+    need ? h('div', { class: `cand-iv need st-${stage[0]}` }, h('em', { class: `cand-stagetag st-${stage[0]}` }, stage[1]), h('b', null, 'Mülakat planlanmamış'),
+      h('span', { class: 'cand-iv-act' }, h('button', { class: 'btn sm primary', type: 'button', onclick: () => interviewPlanModal({ candidate: e, stageLabel: stage[1], staff, done: again }) }, 'Planla'))) : null);
   };
   const open = async id => {
     sel = id; setPref('hr.app.sel', id);
@@ -217,7 +234,7 @@ function renderApplications(view, head, list, m) {
     try {
       const e = await api.get(`/api/hr/employees/${id}`);
       if (my !== token) return;
-      clear(panel, stageBar(e), e.status === 'REDDEDILDI' && e.reject_reason ? h('div', { class: 'cand-reject' }, h('b', null, 'Ret sebebi: '), e.reject_reason) : null,
+      clear(panel, stageBar(e), interviewBox(e, reload), e.status === 'REDDEDILDI' && e.reject_reason ? h('div', { class: 'cand-reject' }, h('b', null, 'Ret sebebi: '), e.reject_reason) : null,
         candidateView(e, { reload: () => open(id), actions: actionsOf(e), full: true }));
     } catch (err) { if (my === token) clear(panel, h('div', { class: 'cand-empty' }, err.message)); }
   };
@@ -263,13 +280,18 @@ function renderApplications(view, head, list, m) {
     clear(side, rows.map(e => h('button', { type: 'button', class: `cand-item st-${e.app_stage} ${e.id === sel ? 'on' : ''}`, 'data-id': e.id, onclick: () => { open(e.id); if (window.innerWidth < 1000) panel.scrollIntoView({ behavior: 'smooth' }); } },
       candidateAvatar(e),
       h('span', { class: 'cand-item-t' }, h('b', null, e.name), h('small', null, e.profile_headline || e.position || e.email || '—'),
-        h('span', { class: 'cand-item-m' }, h('em', { class: `cand-stagetag st-${e.app_stage}` }, (m.app_stages || {})[e.app_stage] || 'Başvuru'), fmtDate(e.applied_at), e.cv_file ? h('i', null, 'CV') : null, e.source && e.source !== 'Doğrudan başvuru' ? h('i', null, e.source) : null)))));
+        h('span', { class: 'cand-item-m' }, h('em', { class: `cand-stagetag st-${e.app_stage}` }, (m.app_stages || {})[e.app_stage] || 'Başvuru'), e.interview_at && e.status === 'BASVURU' ? h('u', { title: 'Planlı mülakat' }, `${fmtDate(e.interview_at).slice(0, 5)} ${e.interview_at.slice(11, 16)}`) : fmtDate(e.applied_at), e.cv_file ? h('i', null, 'CV') : null, e.source && e.source !== 'Doğrudan başvuru' ? h('i', null, e.source) : null)))));
     if (!rows.length) { token++; clear(side, h('div', { class: 'cand-empty' }, show === 'BASVURU' ? 'Bekleyen iş başvurusu yok' : 'Reddedilen başvuru yok')); return clear(panel); }
     if (!rows.some(e => e.id === sel)) sel = rows[0].id;
     open(sel);
   };
-  const seg = segmented([['BASVURU', t('Bekleyenler ({n})', { n: apps.filter(e => e.status === 'BASVURU').length })], ['REDDEDILDI', 'Reddedilenler']], show,
-    v => { show = v; setPref('hr.apps', v); rebuild(); draw(); });
+  // Bölümler: Aday Havuzu (liste + özet) ve Görüşme Takvimi. Reddedilenler havuzda "Durum" süzgecinden görülür.
+  const statusSel = h('select', { class: 'input' }, h('option', { value: 'BASVURU' }, t('Durum: Bekleyenler ({n})', { n: apps.filter(e => e.status === 'BASVURU').length })),
+    h('option', { value: 'REDDEDILDI' }, t('Durum: Reddedilenler ({n})', { n: apps.filter(e => e.status === 'REDDEDILDI').length })));
+  statusSel.value = show;
+  statusSel.addEventListener('change', () => { show = statusSel.value; setPref('hr.apps', show); rebuild(); draw(); });
+  const seg = segmented([['pool', 'Aday Havuzu'], ['cal', 'Görüşme Takvimi']], mode, v => { mode = v; setPref('hr.apps.mode', v); paint(); });
+  const calBox = h('div');
   const count = h('span', { class: 'muted', style: { fontSize: '12.5px' } });
   const rebuild = () => { gJob.build(); gArea.build(); gPos.build(); };
   q.addEventListener('input', draw);
@@ -279,10 +301,18 @@ function renderApplications(view, head, list, m) {
   rebuild();
   const add = h('button', { class: 'btn primary', onclick: () => applicationForm(m) }, '＋ Personel Ekle');
   const cvBtn = h('button', { class: 'btn', type: 'button', title: 'CV dosyasından aday kaydı ve Aday Özeti kendiliğinden oluşturulur', onclick: () => cvUploadModal(m) }, '↑ CV Yükle');
+  const poolEls = [h('div', { class: 'filters cand-filters' }, statusSel, stageSel, gJob.el, gArea.el, gPos.el, extra, h('span', { class: 'spacer' }), count), stageCounts, body];
+  const poolOnly = [q, src];
+  const paint = () => {
+    for (const el of [...poolEls, ...poolOnly]) el.style.display = mode === 'pool' ? '' : 'none';
+    calBox.style.display = mode === 'cal' ? '' : 'none';
+    if (mode === 'cal') clear(calBox, interviewCalendar({ stages: STAGES.filter(([k]) => INTERVIEW_STAGES.includes(k)), staff,
+      openCandidate: id => { setPref('hr.app.sel', id); setPref('hr.apps', 'BASVURU'); setPref('hr.app.stage', ''); setPref('hr.apps.mode', 'pool'); reload(); } }));
+    else { clear(calBox); draw(); }
+  };
   clear(view, head('İş başvuruları: kabul edilince personel olur', [cvBtn, add]),
-    h('div', { class: 'filters' }, seg, h('span', { class: 'spacer' }), q, src),
-    h('div', { class: 'filters cand-filters' }, stageSel, gJob.el, gArea.el, gPos.el, extra, h('span', { class: 'spacer' }), count), stageCounts, body);
-  draw();
+    h('div', { class: 'filters' }, seg, h('span', { class: 'spacer' }), q, src), ...poolEls, calBox);
+  paint();
 }
 
 const reload = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
@@ -333,8 +363,17 @@ function cvUploadModal(m) {
 }
 
 // Aşama değişikliği: mülakat notu isteğe bağlıdır ve adayın geçmişine yazılır.
-function stageModal(e, [key, label], stages) {
+function stageModal(e, [key, label], stages, staff = []) {
   const cur = Math.max(0, stages.findIndex(([k]) => k === e.app_stage)), to = stages.findIndex(([k]) => k === key);
+  if (to > cur && INTERVIEW_STAGES.includes(key)) {   // mülakat aşamasına geçiş: gün, saat ve katılımcılar seçilir
+    return interviewStageModal({ candidate: e, stageLabel: label, staff,
+      intro: t('Aday “{a}” aşamasından “{b}” aşamasına geçirilecek. Mülakatın gününü, saatini ve katılacak personeli seçin.', { a: stages[cur][1], b: label }),
+      onSave: async plan => {
+        await api.post(`/api/hr/employees/${e.id}/stage`, { stage: key, interview: plan });
+        toast(t('{name}: {stage} planlandı', { name: e.name, stage: label }));
+        reload();
+      } });
+  }
   const note = h('textarea', { class: 'input', rows: 3, placeholder: 'ör. Teknik mülakat olumlu; tasarım bilgisi güçlü…' });
   modal({
     title: t('{name} · {stage}', { name: e.name, stage: label }),

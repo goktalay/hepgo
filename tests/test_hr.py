@@ -79,12 +79,16 @@ def main():
         assert 'Onay' in ik.post(f'/api/hr/employees/{aid}/accept', json={'title': 'Montaj Teknisyeni', 'start_date': d(3)}).json()['detail']
         assert ik.post(f'/api/hr/employees/{aid}/stage', json={'stage': 'IDARI'}).status_code == 400
         assert ik.post(f'/api/hr/employees/{aid}/stage', json={'stage': 'YOK'}).status_code == 400
-        for st in ('TEKNIK', 'IDARI', 'YONETIM'):
-            ok(ik.post(f'/api/hr/employees/{aid}/stage', json={'stage': st, 'note': 'olumlu'}))
-        ok(ik.post(f'/api/hr/employees/{aid}/stage', json={'stage': 'TEKNIK'}))   # geri dönüş serbest
+        # mülakat aşamasına geçiş plan ister (ayrıntılı kurallar: tests/test_hr_stage.py)
+        assert ik.post(f'/api/hr/employees/{aid}/stage', json={'stage': 'TEKNIK'}).status_code == 400
+        iv = lambda n: {'start_at': f'{d(n)}T10:00', 'duration_min': 60, 'attendee_ids': [ali['id']]}   # noqa: E731
+        for n, st in enumerate(('TEKNIK', 'IDARI', 'YONETIM'), 1):
+            ok(ik.post(f'/api/hr/employees/{aid}/stage', json={'stage': st, 'note': 'olumlu', 'interview': iv(n)}))
+        ok(ik.post(f'/api/hr/employees/{aid}/stage', json={'stage': 'TEKNIK'}))   # geri dönüş serbest, plan istemez
         assert ok(ik.get(f'/api/hr/employees/{aid}'))['app_stage'] == 'TEKNIK'
-        for st in ('IDARI', 'YONETIM', 'ONAY'):
-            ok(ik.post(f'/api/hr/employees/{aid}/stage', json={'stage': st}))
+        for n, st in enumerate(('IDARI', 'YONETIM'), 5):
+            ok(ik.post(f'/api/hr/employees/{aid}/stage', json={'stage': st, 'interview': iv(n)}))
+        ok(ik.post(f'/api/hr/employees/{aid}/stage', json={'stage': 'ONAY'}))
         ok(ik.post(f'/api/hr/employees/{aid}/accept', json={'title': 'Montaj Teknisyeni', 'salary': 30000, 'start_date': d(3)}))
         e = ok(ik.get(f'/api/hr/employees/{aid}'))
         assert (e['status'], e['title'], e['salary'], e['start_date']) == ('AKTIF', 'Montaj Teknisyeni', 30000, d(3))

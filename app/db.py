@@ -3424,6 +3424,15 @@ def _migrate(conn):
         conn.execute('ALTER TABLE employees ADD COLUMN deceased_at TEXT')
     if 'cv_profile' not in emp_cols:   # Aday Özeti: CV'den çıkarılmış tek biçimli yapılandırılmış bilgi (JSON; app/hr_profile.py)
         conn.execute('ALTER TABLE employees ADD COLUMN cv_profile TEXT')
+    # Mülakatlar (İK › Görüşme Takvimi): aday mülakat aşamasına geçerken gün/saat ve katılımcılarla planlanır
+    conn.execute('''CREATE TABLE IF NOT EXISTS hr_interviews (
+        id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, stage TEXT NOT NULL,
+        start_at TEXT NOT NULL, end_at TEXT NOT NULL, location TEXT, note TEXT, status TEXT NOT NULL DEFAULT 'PLANLANDI',
+        created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL)''')
+    conn.execute('CREATE INDEX IF NOT EXISTS ix_hr_interviews_start ON hr_interviews(start_at)')
+    conn.execute('''CREATE TABLE IF NOT EXISTS hr_interview_attendees (
+        interview_id INTEGER NOT NULL REFERENCES hr_interviews(id) ON DELETE CASCADE,
+        employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, PRIMARY KEY (interview_id, employee_id))''')
     if 'app_stage' not in emp_cols:   # Aday aşaması (İK › İş Başvuruları): BASVURU → TEKNIK → IDARI → YONETIM → ONAY; boş = BASVURU
         conn.execute('ALTER TABLE employees ADD COLUMN app_stage TEXT')
     conn.execute('''CREATE TABLE IF NOT EXISTS employee_app_files (

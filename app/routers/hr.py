@@ -275,9 +275,6 @@ class RejectIn(BaseModel):
     reason: str
 
 
-class StageIn(BaseModel):
-    stage: str
-    note: Optional[str] = None
 
 
 class AcceptIn(BaseModel):
@@ -358,12 +355,14 @@ def list_employees(user=Depends(hr_user), conn=db.DB):
     on_report = {r[0] for r in conn.execute(
         'SELECT employee_id FROM employee_health_reports WHERE start_date <= ? AND end_date >= ?', (today, today))}
     app_photos = dict(conn.execute("SELECT employee_id, path FROM employee_app_files WHERE kind = 'photo' ORDER BY id").fetchall())
+    next_iv = {(r[0], r[1]): r[2] for r in conn.execute("SELECT employee_id, stage, start_at FROM hr_interviews WHERE status = 'PLANLANDI' ORDER BY start_at DESC")}
     app_extras = dict(conn.execute("SELECT employee_id, COUNT(*) FROM employee_app_files WHERE kind != 'photo' GROUP BY employee_id").fetchall())
     out = []
     for e in rows:
         _enrich(conn, e, files.get(e['id'], {}))
         e['photo_app'] = app_photos.get(e['id'])   # adayın fotoğrafı (CV'den / elle yüklenen)
         e['app_extra_count'] = app_extras.get(e['id'], 0)   # CV ve fotoğraf dışındaki başvuru ekleri
+        e['interview_at'] = next_iv.get((e['id'], e.get('app_stage')))   # bulunduğu aşamanın planlı mülakatı
         prof = e.pop('cv_profile', None)   # ham JSON listeye taşınmaz; yalnız kısa başlık
         e['has_profile'] = bool(prof)
         try:
@@ -450,6 +449,7 @@ def get_employee(eid: int, user=Depends(hr_user), conn=db.DB):
     files = current_files(conn, eid)
     _enrich(conn, e, files)
     e['files'] = files
+    e['interviews'] = _interviews(conn, "i.employee_id = ? AND i.status = 'PLANLANDI'", (eid,)) if e['status'] in ('BASVURU', 'REDDEDILDI') else []
     e['file_history'] = db.rows(conn.execute(
         '''SELECT f.id, f.kind, f.file_name, f.path, f.created_at, f.approved, f.note, u.full_name AS uploaded_by_name FROM employee_files f
            LEFT JOIN users u ON u.id = f.uploaded_by WHERE f.employee_id = ? ORDER BY f.id DESC''', (eid,)))
@@ -554,8 +554,141 @@ def reject(eid: int, body: RejectIn, user=Depends(hr_user), conn=db.DB):
         raise HTTPException(400, 'Reddetme sebebini yazın')
     conn.execute("UPDATE employees SET status = 'REDDEDILDI', reject_reason = ?, decided_at = ?, decided_by = ? WHERE id = ?",
                  (reason[:1000], db.now(), user['id'], eid))
+    conn.execute("UPDATE hr_interviews SET status = 'IPTAL' WHERE employee_id = ? AND status = 'PLANLANDI' AND start_at > ?", (eid, db.now()[:16].replace(' ', 'T')))
     event(conn, eid, user['id'], 'Başvuru reddedildi', reason[:1000])
     db.audit(conn, user['id'], 'İş başvurusunu reddetti', 'employee', eid, reason[:200])
+    return {'ok': True}
+
+
+# ---------- Mülakatlar (Görüşme Takvimi): aday mülakat aşamasına geçerken gün/saat ve katılımcılarla planlanır
+
+INTERVIEW_STAGES = ('TEKNIK', 'IDARI', 'YONETIM')
+
+
+class InterviewIn(BaseModel):
+    start_at: str                      # 'YYYY-AA-GGTSS:DD' (yerel saat)
+    duration_min: int = 60
+    attendee_ids: List[int] = []       # katılacak personel (employees.id, AKTIF)
+    location: Optional[str] = None
+    note: Optional[str] = None
+
+
+class StageIn(BaseModel):
+    stage: str
+    note: Optional[str] = None
+    interview: Optional[InterviewIn] = None   # mülakat aşamasına ileri geçişte zorunlu
+
+
+def _iv_times(body):
+    from datetime import datetime, timedelta
+    try:
+        start = datetime.strptime((body.start_at or '').strip()[:16], '%Y-%m-%dT%H:%M')
+    except ValueError:
+        raise HTTPException(400, 'Mülakat tarihi ve saati geçersiz')
+    if not 10 <= body.duration_min <= 480:
+        raise HTTPException(400, 'Mülakat süresi 10 dakika ile 8 saat arasında olmalı')
+    end = start + timedelta(minutes=body.duration_min)
+    if end.date() != start.date():
+        raise HTTPException(400, 'Mülakat aynı gün içinde bitmeli')
+    return start.strftime('%Y-%m-%dT%H:%M'), end.strftime('%Y-%m-%dT%H:%M')
+
+
+def _iv_check(conn, eid, body, skip_id=None):
+    """Zaman ve katılımcı doğrulaması + çakışma denetimi. (start, end, katılımcı id listesi) döner."""
+    start, end = _iv_times(body)
+    ids = list(dict.fromkeys(body.attendee_ids or []))
+    if not ids:
+        raise HTTPException(400, 'Mülakata katılacak en az bir personel seçin')
+    if len(ids) > 20:
+        raise HTTPException(400, 'En çok 20 katılımcı seçilebilir')
+    marks = ','.join('?' * len(ids))
+    found = {r['id']: r for r in db.rows(conn.execute(
+        f"SELECT id, first_name, last_name FROM employees WHERE status = 'AKTIF' AND id IN ({marks})", ids))}
+    if len(found) != len(ids):
+        raise HTTPException(400, 'Katılımcılar aktif personel olmalı')
+    # çakışma: aynı aday ya da aynı katılımcı, kesişen saat aralığı
+    busy = db.rows(conn.execute(
+        f'''SELECT i.id, i.start_at, i.end_at, i.employee_id, a.employee_id AS att
+            FROM hr_interviews i LEFT JOIN hr_interview_attendees a ON a.interview_id = i.id
+            WHERE i.status = 'PLANLANDI' AND i.id IS NOT ? AND i.start_at < ? AND i.end_at > ?
+              AND (i.employee_id = ? OR a.employee_id IN ({marks}))''', (skip_id, end, start, eid, *ids)))
+    if busy:
+        b = busy[0]
+        who = 'Adayın' if b['employee_id'] == eid else f'{found[b["att"]]["first_name"]} {found[b["att"]]["last_name"]} adlı katılımcının'
+        raise HTTPException(409, f'{who} bu saatte başka mülakatı var ({b["start_at"][11:]}–{b["end_at"][11:]})')
+    return start, end, ids
+
+
+def _iv_create(conn, eid, stage, body, user):
+    start, end, ids = _iv_check(conn, eid, body)
+    # adayın aynı aşamadaki önceki planı varsa yerini yenisi alır
+    conn.execute("UPDATE hr_interviews SET status = 'IPTAL' WHERE employee_id = ? AND stage = ? AND status = 'PLANLANDI'", (eid, stage))
+    iid = conn.execute('''INSERT INTO hr_interviews (employee_id, stage, start_at, end_at, location, note, status, created_by, created_at)
+                          VALUES (?,?,?,?,?,?,'PLANLANDI',?,?)''',
+                       (eid, stage, start, end, (body.location or '').strip()[:200] or None, (body.note or '').strip()[:1000] or None,
+                        user['id'], db.now())).lastrowid
+    conn.executemany('INSERT INTO hr_interview_attendees (interview_id, employee_id) VALUES (?,?)', [(iid, x) for x in ids])
+    event(conn, eid, user['id'], f'{APP_STAGES[stage]} planlandı', f'{_fmt("start_date", start[:10])} {start[11:]}–{end[11:]}')
+    return iid
+
+
+def _interviews(conn, where='1=1', args=()):
+    rows = db.rows(conn.execute(
+        f'''SELECT i.id, i.employee_id, i.stage, i.start_at, i.end_at, i.location, i.note, i.status,
+                   e.first_name || ' ' || e.last_name AS candidate, e.position, e.status AS candidate_status
+            FROM hr_interviews i JOIN employees e ON e.id = i.employee_id WHERE {where} ORDER BY i.start_at, i.id''', args))
+    if rows:
+        marks = ','.join('?' * len(rows))
+        att = {}
+        for a in db.rows(conn.execute(
+                f'''SELECT a.interview_id, e.id, e.first_name || ' ' || e.last_name AS name FROM hr_interview_attendees a
+                    JOIN employees e ON e.id = a.employee_id WHERE a.interview_id IN ({marks}) ORDER BY e.first_name, e.last_name''',
+                [r['id'] for r in rows])):
+            att.setdefault(a['interview_id'], []).append({'id': a['id'], 'name': a['name']})
+        for r in rows:
+            r['attendees'] = att.get(r['id'], [])
+            r['stage_label'] = APP_STAGES.get(r['stage'], r['stage'])
+    return rows
+
+
+@router.get('/interviews')
+def list_interviews(start: str, end: str, user=Depends(hr_user), conn=db.DB):
+    """Görüşme Takvimi: [start, end) gün aralığındaki planlı mülakatlar (tarihler YYYY-AA-GG)."""
+    a, b = _date(start, 'Başlangıç', required=True), _date(end, 'Bitiş', required=True)
+    return _interviews(conn, "i.status = 'PLANLANDI' AND i.start_at >= ? AND i.start_at < ?", (a, b))
+
+
+@router.post('/employees/{eid}/interviews')
+def plan_interview(eid: int, body: InterviewIn, user=Depends(hr_user), conn=db.DB):
+    """Adayın bulunduğu mülakat aşaması için mülakat planlar (önceki planın yerini alır)."""
+    e = _get(conn, eid)
+    if e['status'] != 'BASVURU' or e.get('app_stage') not in INTERVIEW_STAGES:
+        raise HTTPException(400, 'Mülakat yalnızca mülakat aşamasındaki bekleyen aday için planlanır')
+    return {'id': _iv_create(conn, eid, e['app_stage'], body, user)}
+
+
+@router.put('/interviews/{iid}')
+def update_interview(iid: int, body: InterviewIn, user=Depends(hr_user), conn=db.DB):
+    r = db.row(conn.execute("SELECT * FROM hr_interviews WHERE id = ? AND status = 'PLANLANDI'", (iid,)))
+    if not r:
+        raise HTTPException(404, 'Mülakat bulunamadı')
+    start, end, ids = _iv_check(conn, r['employee_id'], body, skip_id=iid)
+    conn.execute('UPDATE hr_interviews SET start_at = ?, end_at = ?, location = ?, note = ? WHERE id = ?',
+                 (start, end, (body.location or '').strip()[:200] or None, (body.note or '').strip()[:1000] or None, iid))
+    conn.execute('DELETE FROM hr_interview_attendees WHERE interview_id = ?', (iid,))
+    conn.executemany('INSERT INTO hr_interview_attendees (interview_id, employee_id) VALUES (?,?)', [(iid, x) for x in ids])
+    event(conn, r['employee_id'], user['id'], f'{APP_STAGES.get(r["stage"], "Mülakat")} yeniden planlandı',
+          f'{_fmt("start_date", start[:10])} {start[11:]}–{end[11:]}')
+    return {'ok': True}
+
+
+@router.delete('/interviews/{iid}')
+def cancel_interview(iid: int, user=Depends(hr_user), conn=db.DB):
+    r = db.row(conn.execute("SELECT * FROM hr_interviews WHERE id = ? AND status = 'PLANLANDI'", (iid,)))
+    if not r:
+        raise HTTPException(404, 'Mülakat bulunamadı')
+    conn.execute("UPDATE hr_interviews SET status = 'IPTAL' WHERE id = ?", (iid,))
+    event(conn, r['employee_id'], user['id'], f'{APP_STAGES.get(r["stage"], "Mülakat")} iptal edildi', f'{r["start_at"][:10]} {r["start_at"][11:]}')
     return {'ok': True}
 
 
@@ -574,6 +707,13 @@ def set_stage(eid: int, body: StageIn, user=Depends(hr_user), conn=db.DB):
     if b > a + 1:
         raise HTTPException(400, f'Aşama atlanamaz: sıradaki aşama {APP_STAGES[STAGE_ORDER[a + 1]]}')
     note = (body.note or '').strip()[:1000]
+    if b > a and body.stage in INTERVIEW_STAGES:   # mülakat aşamasına ileri geçiş: gün/saat ve katılımcılarla planlanır
+        if not body.interview:
+            raise HTTPException(400, f'{APP_STAGES[body.stage]} için tarih, saat ve katılımcıları seçin')
+        _iv_create(conn, eid, body.stage, body.interview, user)
+    if b < a:   # geri alınan aşamaların ileri tarihli planları düşer
+        later = STAGE_ORDER[b + 1:]
+        conn.execute(f"UPDATE hr_interviews SET status = 'IPTAL' WHERE employee_id = ? AND status = 'PLANLANDI' AND stage IN ({','.join('?' * len(later))})", (eid, *later))
     conn.execute('UPDATE employees SET app_stage = ? WHERE id = ?', (body.stage, eid))
     event(conn, eid, user['id'], f'Aday aşaması: {APP_STAGES[cur]} → {APP_STAGES[body.stage]}', note or None)
     db.audit(conn, user['id'], 'Aday aşamasını değiştirdi', 'employee', eid, f'{APP_STAGES[cur]} → {APP_STAGES[body.stage]}')

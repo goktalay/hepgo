@@ -434,7 +434,7 @@ def building_add_note(cid: int, body: BCNoteIn, user=Depends(security_user), con
 
 
 @router.get('/building/config')
-def building_config(user=Depends(security_user), conn=db.DB):
+def building_config(user=Depends(auth.require_sysconfig('modules', module='security')), conn=db.DB):
     return {'times': _bc_times(conn)}
 
 
@@ -443,7 +443,7 @@ class BCConfigIn(BaseModel):
 
 
 @router.put('/building/config')
-def building_config_set(body: BCConfigIn, user=Depends(admin_user), conn=db.DB):
+def building_config_set(body: BCConfigIn, user=Depends(auth.require_sysconfig('modules', module='admin')), conn=db.DB):
     """Günlük bina kontrol saatlerini ayarla (yalnızca Sistem Yöneticisi)."""
     clean = []
     for t in body.times:

@@ -1,4 +1,4 @@
-// Program Ayarları (yalnızca Sistem Yöneticisi / MASTER): sistem geneli ayarlar. Kişisel Ayarlar tarzında iki panel.
+// Program Ayarları (Rol Yönetimi › Program Ayarları yetkisi / MASTER): sistem geneli ayarlar. Kişisel Ayarlar tarzında iki panel.
 // Bölümler: Sunucu Durumu (CPU/GPU/RAM/disk grafikleri + servisler ve yeniden başlat), Entegrasyonlar (API anahtarları…).
 import { api } from '../api.js';
 import { stockPicker } from '../stockpick.js';
@@ -1811,17 +1811,17 @@ function moduleMgmtBody(view, ctx) {
 }
 
 const GROUPS = [
-  { key: 'security', title: 'Güvenlik', desc: 'Şifre kuralları, giriş, PIN ve yüz', icon: 'lock', body: securityBody },
+  { key: 'security', node: 'security', title: 'Güvenlik', desc: 'Şifre kuralları, giriş, PIN ve yüz', icon: 'lock', body: securityBody },
   { key: 'support', title: 'Merkez Destek', desc: 'Veilox destek girişleri: onay ve aktif oturumlar', icon: 'lock', body: supportBody, master: true },
-  { key: 'ai', title: 'Yapay Zeka', desc: 'Maskot asistanı: token kullanımı ve kotalar', icon: 'bolt', body: aiBody, needs: 'ai' },
-  { key: 'ai-changes', title: 'YZ Onayları', desc: 'Yapay zekanın önerdiği kayıt değişiklikleri', icon: 'bolt', body: aiChangesBody, needs: 'ai' },
-  { key: 'modules', title: 'Modül Ayarları', desc: 'Modüllere özel ayarlar (Saha Yönetimi…)', icon: 'layers', body: modulesBody },
-  { key: 'integrations', title: 'Entegrasyonlar', desc: 'API anahtarları: Claude, Mikro ERP, Google', icon: 'grid', body: integrationsBody },
+  { key: 'ai', node: 'ai', title: 'Yapay Zeka', desc: 'Maskot asistanı: token kullanımı ve kotalar', icon: 'bolt', body: aiBody, needs: 'ai' },
+  { key: 'ai-changes', node: 'ai_changes', title: 'YZ Onayları', desc: 'Yapay zekanın önerdiği kayıt değişiklikleri', icon: 'bolt', body: aiChangesBody, needs: 'ai' },
+  { key: 'modules', node: 'modules', title: 'Modül Ayarları', desc: 'Modüllere özel ayarlar (Saha Yönetimi…)', icon: 'layers', body: modulesBody },
+  { key: 'integrations', node: 'integrations', title: 'Entegrasyonlar', desc: 'API anahtarları: Claude, Mikro ERP, Google', icon: 'grid', body: integrationsBody },
   { key: 'identity', title: 'Firma Kimliği', desc: 'Ünvan ve logo', icon: 'building', body: identityBody, master: true },
-  { key: 'kvkk', title: 'KVKK / Veri Koruma', desc: 'Açık rıza durumu, veri başvuruları ve saklama süreleri', icon: 'lock', body: kvkkBody },
+  { key: 'kvkk', node: 'kvkk', title: 'KVKK / Veri Koruma', desc: 'Açık rıza durumu, veri başvuruları ve saklama süreleri', icon: 'lock', body: kvkkBody },
   // Modül olarak var; Program Ayarları altından açılır (link). Veri & Yedek yalnızca sistem sahibi (MASTER).
-  { key: 'users', title: 'Kullanıcı Yönetimi', desc: 'Kullanıcılar ve rol atamaları', icon: 'users', link: '#/users' },
-  { key: 'roles', title: 'Rol Yönetimi', desc: 'Roller, modül yetkileri (aç / oku / yaz), miras ve çakışmalar', icon: 'lock', body: rolesBody },
+  { key: 'users', mod: 'users', title: 'Kullanıcı Yönetimi', desc: 'Kullanıcılar ve rol atamaları', icon: 'users', link: '#/users' },
+  { key: 'roles', node: 'roles', title: 'Rol Yönetimi', desc: 'Roller, modül yetkileri (aç / oku / yaz), miras ve çakışmalar', icon: 'lock', body: rolesBody },
   { key: 'master', title: 'Veri & Yedek', desc: 'KVKK veri indirme ve yedekleme', icon: 'server', link: '#/master', master: true },
   { key: 'tasks-admin', title: 'Görev Yönetimi', desc: 'Kullanıcılara günlük görev atama (tek seferlik / tekrarlı, zorunlu)', icon: 'list', link: '#/tasks-admin', master: true },
   { key: 'surveys-admin', title: 'Anket Yönetimi', desc: 'Anket oluştur (soru-cevap), tüm personel zorunlu cevaplar, sonuçları gör', icon: 'report', link: '#/surveys-admin', master: true },
@@ -1832,13 +1832,20 @@ const SC_COLORS = { roles: '#ff2d55', security: '#ff3b30', support: '#34c759', a
 const SC_SECTIONS = [['security', 'support', 'ai'], ['ai-changes'], ['modules', 'integrations', 'identity', 'kvkk'], ['users', 'roles', 'master']];
 
 export async function render(view, params, ctx) {
-  if (!(ctx.user.master || (ctx.user.roles || []).includes('Sistem Yöneticisi'))) {
-    clear(view, pageHead('Program Ayarları', { back: '#/' }), h('div', { class: 'card empty' }, 'Bu bölüm yalnızca sistem yöneticisine açıktır.'));
+  // Yetki: Rol Yönetimi'ndeki 'sysconfig.<bölüm>' düğümleri (aç/oku → bölüm görünür, yaz → değiştirilebilir).
+  // Sistem sahibine özel bölümler (master: true) rol ile verilmez; Kullanıcı Yönetimi kendi modül yetkisine bakar.
+  const u = ctx.user, mods = u.modules || [], wmods = u.write_modules || mods;
+  const canSee = x => u.master || (x.master ? false : x.node ? mods.includes(`sysconfig.${x.node}`) : x.mod ? mods.includes(x.mod) : false);
+  const canWrite = x => u.master || (x.node ? wmods.includes(`sysconfig.${x.node}`) : true);
+  // Claude API anahtarı girilmemişse yapay zeka bölümleri gizli (anahtar Entegrasyonlar'dan girilir)
+  const groups = GROUPS.filter(x => (!x.needs || u[x.needs]) && canSee(x));
+  if (!groups.length) {
+    clear(view, pageHead('Program Ayarları', { back: '#/' }), h('div', { class: 'card empty' }, 'Program Ayarları için yetkiniz yok. Yetki, Rol Yönetimi › Program Ayarları bölümünden verilir.'));
     return;
   }
-  // Claude API anahtarı girilmemişse yapay zeka bölümleri gizli (anahtar Entegrasyonlar'dan girilir)
-  const groups = GROUPS.filter(x => (!x.needs || ctx.user[x.needs]) && (!x.master || ctx.user.master));
-  const SUBTITLE = 'Sistem geneli ayarlar · yalnızca sistem yöneticisi';
+  const SUBTITLE = 'Sistem geneli ayarlar · erişim Rol Yönetimi’ndeki yetkilere göre';
+  const bodyOf = g => canWrite(g) ? g.body(view, ctx)
+    : [h('div', { class: 'card small', style: { marginBottom: '10px' } }, 'Bu bölümde yalnızca görüntüleme yetkiniz var; değişiklikler kaydedilmez.'), g.body(view, ctx)];
   // Mobilde iOS Ayarlar gibi gruplanmış ana liste; masaüstünde iki sütun.
   const used = new Set(SC_SECTIONS.flat());
   const rest = groups.filter(gr => !used.has(gr.key)).map(gr => gr.key);
@@ -1855,14 +1862,14 @@ export async function render(view, params, ctx) {
     const g = groups.find(x => x.key === params[0]) || groups[0];
     if (g.link) { location.replace(g.link); return; }   // Kullanıcı Yönetimi / Veri & Yedek ayrı modül sayfasına gider
     if (SC_MQ.matches) {
-      if (params[0]) clear(view, pageHead(g.title, { back: '#/sysconfig', sub: g.desc }), h('div', { class: 'set-detail set-detail-solo' }, g.body(view, ctx)));
+      if (params[0]) clear(view, pageHead(g.title, { back: '#/sysconfig', sub: g.desc }), h('div', { class: 'set-detail set-detail-solo' }, bodyOf(g)));
       else clear(view, masterList());   // mobil ana liste: başlık / geri / açıklama gösterilmez (iOS tarzı)
     } else {
       clear(view, pageHead('Program Ayarları', { back: '#/', sub: SUBTITLE }),
         h('div', { class: 'set-layout' },
           h('nav', { class: 'card set-nav' }, groups.map(x => h('a', { href: x.link || `#/sysconfig/${x.key}`, class: x === g ? 'on' : '' },
             h('span', { class: 'set-ico' }, segIconByKey(x.icon)), h('span', null, h('b', null, x.title), h('small', null, x.desc))))),
-          h('div', { class: 'set-detail' }, g.body(view, ctx))));
+          h('div', { class: 'set-detail' }, bodyOf(g))));
     }
   };
   _scRedraw = draw;

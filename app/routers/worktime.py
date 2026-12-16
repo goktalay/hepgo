@@ -10,7 +10,7 @@ router = APIRouter(prefix='/api/worktime')
 
 
 def _can_edit(user):
-    return bool(user.get('master')) or auth.ADMIN in (user.get('roles') or [])
+    return auth.sys_ok(user, 'modules', True)   # Program Ayarları › Modül Ayarları (yaz)
 
 
 def _can_hr(user):

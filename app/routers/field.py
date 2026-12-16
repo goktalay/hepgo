@@ -1537,8 +1537,8 @@ DUTY_DEFAULTS = {
 DUTY_TITLES = {'lead': 'Saha Sorumlusu', 'pilot': 'Pilot', 'driver': 'Şoför', 'staff': 'Saha Personeli'}
 
 
-def _sysadmin(user):
-    if not (user.get('master') or auth.ADMIN in user['roles']):
+def _sysadmin(user, write=False):
+    if not auth.sys_ok(user, 'modules', write):
         raise HTTPException(403, 'Modül ayarları yalnızca sistem yöneticisine açıktır')
 
 
@@ -1639,7 +1639,7 @@ def get_settings(user=Depends(auth.current_user), conn=db.DB):
 @router.put('/settings')
 def put_settings(body: FieldSettingsIn, user=Depends(auth.current_user), conn=db.DB):
     import json
-    _sysadmin(user)
+    _sysadmin(user, True)
     now = db.now()
     keep = []
     for i, e in enumerate(body.equipment):

@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from .. import auth, db, kvkk
 
 router = APIRouter(prefix='/api/kvkk')
-admin_only = auth.require_module('users')   # Kullanıcı Yönetimi yetkisi = yönetici
+admin_only = auth.require_sysconfig('kvkk', module='users')   # Program Ayarları › KVKK ya da Kullanıcı Yönetimi yetkisi
 
 
 class RequestIn(BaseModel):

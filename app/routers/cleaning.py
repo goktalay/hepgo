@@ -11,7 +11,7 @@ from .. import auth, db
 
 router = APIRouter(prefix='/api/cleaning')
 cleaning_user = auth.require_module('cleaning')
-admin_user = auth.require_module('admin')
+admin_user = auth.require_sysconfig('modules', module='admin')   # Program Ayarları › Modül Ayarları ya da Yönetim paneli
 
 
 def _valid_day(s):

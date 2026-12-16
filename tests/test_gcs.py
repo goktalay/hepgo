@@ -134,7 +134,7 @@ def main():
     y = gcs.mp_kilit(kul, g0, True, {'t': 'mp_allow', 'ip': '9.9.9.9'}, None)
     assert y['ok'] is False and 'reddedilenler' in y['error'] and sahte.locked_ip == '1.1.1.1', y                       # denememiş adres seçilemez
     sahte.info = lambda: {'host': 'h', 'port': 1, 'connected': False, 'peer': None, 'locked_ip': sahte.locked_ip, 'transport': None, 'rx_packets': 0,
-                          'tx_packets': 0, 'closes_in_s': 9, 'opened_by': 'x'}
+                          'tx_packets': 0, 'closes_in_s': 9, 'opened_by': 'x', 'open_mode': False, 'clients': []}
     sahte.opened_at = 1.0
     y = gcs.mp_kilit(kul, g0, True, {'t': 'mp_allow', 'ip': '2.2.2.2'}, None)
     assert y['ok'] and y['mp']['locked_ip'] == '2.2.2.2' and y['mp']['rejected'] == [] and sahte.peer is None and 'kopar' in olay, (y, olay)

@@ -28,7 +28,7 @@ CENTRAL = {
 PACKAGE = {'drone', 'gcs'}   # Dron paketi
 
 # Her zaman açık (modül yönetiminde görünmez / kapatılamaz)
-ALWAYS = {'master', 'uyelik'}
+ALWAYS = {'master', 'uyelik', 'sysconfig'}   # sysconfig: Program Ayarları (Rol Yönetimi düğümü; kapatılamaz)
 
 
 def tier(key):

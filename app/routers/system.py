@@ -41,7 +41,7 @@ def _is_sysadmin(user):
 @router.get('/agent')
 def agent_status(user=Depends(auth.current_user)):
     """Dağıtık mod durumu: fabrika ajanı bağlı mı + ping gidiş-dönüş. Yalnızca Sistem Yöneticisi / MASTER."""
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user):
         raise HTTPException(403, 'Bu bilgi yalnızca sistem yöneticisine açıktır')
     import time
     from .. import config, agent_hub, devices
@@ -65,7 +65,7 @@ def agent_status(user=Depends(auth.current_user)):
 @router.get('/services')
 def services(user=Depends(auth.current_user)):
     """Sistem servisleri (systemd --user) ve durumları. Yalnızca Sistem Yöneticisi / MASTER."""
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user):
         raise HTTPException(403, 'Bu bilgi yalnızca sistem yöneticisine açıktır')
     try:
         out = _sp.run(['systemctl', 'list-units', '--type=service', '--all', '--plain', '--no-legend', 'hepgo-*', 'cloudflared.service'],
@@ -88,14 +88,14 @@ def services(user=Depends(auth.current_user)):
 @router.get('/security')
 def get_security(user=Depends(auth.current_user), conn=db.DB):
     """Güvenlik / şifre kuralları (Program Ayarları → Güvenlik). Yalnızca Sistem Yöneticisi / MASTER."""
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'security'):
         raise HTTPException(403, 'Bu ayarlar yalnızca sistem yöneticisine açıktır')
     return {'policy': policy.get(conn), 'defaults': policy.DEFAULTS}
 
 
 @router.put('/security')
 def put_security(body: dict = None, user=Depends(auth.current_user), conn=db.DB):
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'security', True):
         raise HTTPException(403, 'Yetkiniz yok')
     saved = policy.save(conn, body or {})
     db.audit(conn, user['id'], 'Güvenlik / şifre kurallarını güncelledi', 'settings', None)
@@ -105,7 +105,7 @@ def put_security(body: dict = None, user=Depends(auth.current_user), conn=db.DB)
 @router.get('/ai-usage')
 def ai_usage(user=Depends(auth.current_user), conn=db.DB):
     """Yapay zeka (maskot) token kullanımı ve kişiye özel aylık kotalar. Yalnızca Sistem Yöneticisi / MASTER."""
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'ai'):
         raise HTTPException(403, 'Bu bilgi yalnızca sistem yöneticisine açıktır')
     from . import assistant
     cfg = assistant._quota_cfg(conn)
@@ -126,7 +126,7 @@ def ai_usage(user=Depends(auth.current_user), conn=db.DB):
 @router.get('/ai-usage/{uid}')
 def ai_usage_user(uid: int, user=Depends(auth.current_user), conn=db.DB):
     """Bir kullanıcının token geçmişi: bu ay / toplam, son 30 gün (günlük) ve son 12 ay (aylık)."""
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'ai'):
         raise HTTPException(403, 'Bu bilgi yalnızca sistem yöneticisine açıktır')
     from . import assistant
     u = db.row(conn.execute('SELECT id, full_name, username, photo FROM users WHERE id = ?', (uid,)))
@@ -154,7 +154,7 @@ def ai_usage_user(uid: int, user=Depends(auth.current_user), conn=db.DB):
 @router.get('/integrations')
 def get_integrations(user=Depends(auth.current_user), conn=db.DB):
     """Entegrasyon ayarları (Claude API, Mikro ERP, Google, genel). Gizli değerler asla dönmez."""
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'integrations'):
         raise HTTPException(403, 'Bu ayarlar yalnızca sistem yöneticisine açıktır')
     from .. import integrations
     return {'groups': integrations.view(conn)}
@@ -164,7 +164,7 @@ def get_integrations(user=Depends(auth.current_user), conn=db.DB):
 def get_integrations_catalog(user=Depends(auth.current_user), conn=db.DB):
     """Birleşik entegrasyon kataloğu: konu-bazlı tüm entegrasyonlar + her biri için eklendi/bağlı/indirilebilir/
     lisans durumu. "Entegrasyon Ekle" akışı ve eklenmiş entegrasyon listesi bunu kullanır. Ortak domain de döner."""
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'integrations'):
         raise HTTPException(403, 'Bu ayarlar yalnızca sistem yöneticisine açıktır')
     from .. import agent_hub, agentkeys, integrations
     dom = agentkeys.domain(conn)
@@ -218,7 +218,7 @@ class IntegAddIn(BaseModel):
 @router.post('/integrations/add')
 def add_integration(body: IntegAddIn, user=Depends(auth.current_user), conn=db.DB):
     """Bir entegrasyonu firmanın listesine ekler (gri / bağlı değil olarak başlar)."""
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'integrations', True):
         raise HTTPException(403, 'Yetkiniz yok')
     from .. import integrations
     try:
@@ -233,7 +233,7 @@ def add_integration(body: IntegAddIn, user=Depends(auth.current_user), conn=db.D
 @router.post('/integrations/remove')
 def remove_integration(body: IntegAddIn, user=Depends(auth.current_user), conn=db.DB):
     """Bir entegrasyonu firmanın listesinden çıkarır (ayarlar/anahtar silinmez; yalnız listeden kaldırılır)."""
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'integrations', True):
         raise HTTPException(403, 'Yetkiniz yok')
     from .. import integrations
     lst = integrations.remove_integration(conn, body.integ)
@@ -245,7 +245,7 @@ def remove_integration(body: IntegAddIn, user=Depends(auth.current_user), conn=d
 @router.get('/speech')
 def get_speech(user=Depends(auth.current_user), conn=db.DB):
     """Modül Ayarları: konuşma tanımanın modül bazında açık/kapalı durumu (+ entegrasyon çalışıyor mu)."""
-    if not _is_sysadmin(user):
+    if not (auth.sys_ok(user, 'modules') or auth.sys_ok(user, 'integrations')):
         raise HTTPException(403, 'Bu ayarlar yalnızca sistem yöneticisine açıktır')
     from .. import speech
     return speech.view(conn)
@@ -257,7 +257,7 @@ class SpeechIn(BaseModel):
 
 @router.put('/speech/{feature}')
 def put_speech(feature: str, body: SpeechIn, user=Depends(auth.current_user), conn=db.DB):
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'modules', True):
         raise HTTPException(403, 'Yetkiniz yok')
     from .. import speech
     try:
@@ -278,7 +278,7 @@ class IntegrationIn(BaseModel):
 
 @router.put('/integrations/{group}')
 def put_integrations(group: str, body: IntegrationIn, user=Depends(auth.current_user), conn=db.DB):
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'integrations', True):
         raise HTTPException(403, 'Yetkiniz yok')
     from .. import integrations
     try:
@@ -439,7 +439,7 @@ def delete_brand_logo(user=Depends(auth.current_user), conn=db.DB):
 
 @router.get('/sync')
 def sync_status(user=Depends(auth.current_user), conn=db.DB):
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'integrations'):
         raise HTTPException(403, 'Yetkiniz yok')
     from .. import sync
     return {'sync': sync.status(conn)}
@@ -452,7 +452,7 @@ class SyncCfgIn(BaseModel):
 
 @router.put('/sync/{group}')
 def set_sync(group: str, body: SyncCfgIn, user=Depends(auth.current_user), conn=db.DB):
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'integrations', True):
         raise HTTPException(403, 'Yetkiniz yok')
     from .. import sync
     try:
@@ -468,7 +468,7 @@ def set_sync(group: str, body: SyncCfgIn, user=Depends(auth.current_user), conn=
 async def run_sync(group: str, user=Depends(auth.current_user)):
     from fastapi.concurrency import run_in_threadpool
     from .. import sync
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'integrations', True):
         raise HTTPException(403, 'Yetkiniz yok')
     if group not in sync.JOBS:
         raise HTTPException(404, 'Bilinmeyen entegrasyon')
@@ -487,7 +487,7 @@ def _push_face_config(conn):
 
 @router.post('/integrations/{group}/test')
 def test_integration(group: str, user=Depends(auth.current_user), conn=db.DB):
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'integrations', True):
         raise HTTPException(403, 'Yetkiniz yok')
     import time as _t
     from .. import integration_health, integrations
@@ -506,7 +506,7 @@ def test_integration(group: str, user=Depends(auth.current_user), conn=db.DB):
 def integration_load(user=Depends(auth.current_user)):
     """Firmaya ÖZEL kaynak kullanımı: entegrasyon süreçlerinin (camera_service/agent/…) CPU/GPU/RAM payı.
     Paylaşımlı makinede makinenin tamamı DEĞİL, yalnız firmanın kendi yükü. Uzak modda fabrika ajanından gelir."""
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'integrations'):
         raise HTTPException(403, 'Yetkiniz yok')
     from .. import config, sysstat
     if config.AGENT_MODE == 'remote':
@@ -526,7 +526,7 @@ class EnabledIn(BaseModel):
 def put_integration_enabled(group: str, body: EnabledIn, user=Depends(auth.current_user), conn=db.DB):
     """Entegrasyonu AÇ/KAPAT. Kapalıyken denetlenmez (çevrimdışı uyarısı vermez), uygulama kullanmaz ve
     ajan-bağımlı olanlarda (ör. kameralar) ilgili worker işi bırakır."""
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'integrations', True):
         raise HTTPException(403, 'Yetkiniz yok')
     from .. import integrations, integration_health
     if group not in {g[0] if isinstance(g, tuple) else g for g in integrations.CATALOG_KEYS}:
@@ -546,7 +546,7 @@ class IntervalIn(BaseModel):
 @router.put('/integrations/{group}/interval')
 def put_integration_interval(group: str, body: IntervalIn, user=Depends(auth.current_user), conn=db.DB):
     """Entegrasyonun ne sıklıkla denetleneceği (varsayılan 5 dk, en az 30 sn)."""
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'integrations', True):
         raise HTTPException(403, 'Yetkiniz yok')
     from .. import integration_health
     try:
@@ -675,7 +675,7 @@ def agent_download(integ: str, platform: str, user=Depends(auth.current_user), c
 @router.get('/nvr/channels')
 def nvr_channels(user=Depends(auth.current_user), conn=db.DB):
     """NVR kanalları (yüz-tanıma ayarıyla) + GPU kapasitesi + vardiya. Yalnızca sistem yöneticisine."""
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'integrations'):
         raise HTTPException(403, 'Yetkiniz yok')
     from .. import nvr, shifts
     cfg = nvr.channel_config(conn)
@@ -689,7 +689,7 @@ class NvrChannelsIn(BaseModel):
 
 @router.put('/nvr/channels')
 def put_nvr_channels(body: NvrChannelsIn, user=Depends(auth.current_user), conn=db.DB):
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'integrations', True):
         raise HTTPException(403, 'Yetkiniz yok')
     from .. import nvr
     try:
@@ -710,7 +710,7 @@ class NvrCapacityIn(BaseModel):
 
 @router.put('/nvr/capacity')
 def put_nvr_capacity(body: NvrCapacityIn, user=Depends(auth.current_user), conn=db.DB):
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'integrations', True):
         raise HTTPException(403, 'Yetkiniz yok')
     from .. import nvr
     cap = nvr.save_capacity(conn, body.manual_max)
@@ -721,7 +721,7 @@ def put_nvr_capacity(body: NvrCapacityIn, user=Depends(auth.current_user), conn=
 @router.get('/nvr/facerec')
 def get_facerec(user=Depends(auth.current_user), conn=db.DB):
     """Yüz tanıma hassasiyeti (eşik + en küçük yüz). Düşük eşik = daha çok yüz yakalar (daha çok yanlış olabilir)."""
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'integrations'):
         raise HTTPException(403, 'Yetkiniz yok')
     row = conn.execute("SELECT v FROM app_kv WHERE k = 'facerec_config'").fetchone()
     cfg = json.loads(row[0]) if row else {}
@@ -735,7 +735,7 @@ class FacerecIn(BaseModel):
 
 @router.put('/nvr/facerec')
 def put_facerec(body: FacerecIn, user=Depends(auth.current_user), conn=db.DB):
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'integrations', True):
         raise HTTPException(403, 'Yetkiniz yok')
     score = round(max(0.1, min(0.99, body.score)), 2)
     min_face = max(16, min(240, body.min_face))
@@ -755,7 +755,7 @@ _live_factory_cache = {'t': 0.0, 'snap': None}
 def live_system(since: int = 0, factory_since: int = 0, user=Depends(auth.current_user)):
     """Yalnız Sistem Yöneticisi. central: bu sunucu (sysstat); factory: ajanın sysstat'ı (uzak modda; 2 sn önbellek,
     ajan yoksa 'unavailable'). since/factory_since: bu zamandan (epoch sn) sonraki tarih noktaları."""
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user):
         raise HTTPException(403, 'Yetkiniz yok')
     import time as _t
     central = sysstat.snapshot()
@@ -778,7 +778,7 @@ def live_system(since: int = 0, factory_since: int = 0, user=Depends(auth.curren
 @router.get('/nvr/stat')
 def nvr_stat(user=Depends(auth.current_user)):
     """NVR'ın çalıştığı fabrika makinesinin canlı CPU/GPU/RAM grafiği (yüz-tanıma yükü)."""
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'integrations'):
         raise HTTPException(403, 'Yetkiniz yok')
     from .. import devices
     if config.AGENT_MODE == 'remote':
@@ -795,7 +795,7 @@ def nvr_stat(user=Depends(auth.current_user)):
 @router.get('/nvr/snapshot/{channel}')
 def nvr_snapshot(channel: int, sub: int = 1, user=Depends(auth.current_user)):
     """Bir NVR kanalından anlık canlı kare (JPEG). Tarayıcı bunu kısa aralıklarla yenileyerek canlı izler."""
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'integrations'):
         raise HTTPException(403, 'Yetkiniz yok')
     from fastapi import Response
     from .. import nvr
@@ -824,7 +824,7 @@ class ShiftIn(BaseModel):
 
 @router.put('/shift')
 def put_shift(body: ShiftIn, user=Depends(auth.current_user), conn=db.DB):
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'integrations', True):
         raise HTTPException(403, 'Yetkiniz yok')
     from .. import shifts
     try:
@@ -845,7 +845,7 @@ class AiQuotaIn(BaseModel):
 
 @router.put('/ai-quota')
 def set_ai_quota(body: AiQuotaIn, user=Depends(auth.current_user), conn=db.DB):
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'ai', True):
         raise HTTPException(403, 'Yetkiniz yok')
     from . import assistant
     users = {}
@@ -865,7 +865,7 @@ def set_ai_quota(body: AiQuotaIn, user=Depends(auth.current_user), conn=db.DB):
 @router.get('/ai-changes')
 def ai_changes(user=Depends(auth.current_user), conn=db.DB):
     """Yapay zekanın önerdiği kayıt değişiklikleri (onay bekleyen + son kararlar). Yalnızca Sistem Yöneticisi / MASTER."""
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'ai_changes'):
         raise HTTPException(403, 'Bu bilgi yalnızca sistem yöneticisine açıktır')
     rows = db.rows(conn.execute(
         '''SELECT r.id, r.user_id, u.full_name AS user_name, r.summary, r.sql, r.status, r.created_at,
@@ -894,7 +894,7 @@ class DecideIn(BaseModel):
 
 @router.post('/ai-changes/{cid}/approve')
 def approve_change(cid: int, user=Depends(auth.current_user), conn=db.DB):
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'ai_changes', True):
         raise HTTPException(403, 'Yetkiniz yok')
     from .. import ai_query
     r = db.row(conn.execute("SELECT * FROM ai_change_requests WHERE id = ? AND status = 'BEKLIYOR'", (cid,)))
@@ -922,7 +922,7 @@ def approve_change(cid: int, user=Depends(auth.current_user), conn=db.DB):
 @router.post('/ai-changes/{cid}/preview')
 def preview_change(cid: int, user=Depends(auth.current_user), conn=db.DB):
     """Onaydan önce ön deneme: SQL çalıştırılıp geri alınır; kaç satır etkileneceği ya da hata döner."""
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'ai_changes', True):
         raise HTTPException(403, 'Yetkiniz yok')
     from .. import ai_query
     r = db.row(conn.execute('SELECT * FROM ai_change_requests WHERE id = ?', (cid,)))
@@ -944,7 +944,7 @@ class EditSqlIn(BaseModel):
 @router.put('/ai-changes/{cid}')
 def edit_change(cid: int, body: EditSqlIn, user=Depends(auth.current_user), conn=db.DB):
     """Yönetici bekleyen ya da hata almış talebin SQL'ini düzeltir; ön denemeden geçerse yeniden onay bekler."""
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'ai_changes', True):
         raise HTTPException(403, 'Yetkiniz yok')
     from .. import ai_query
     r = db.row(conn.execute("SELECT * FROM ai_change_requests WHERE id = ? AND status IN ('BEKLIYOR', 'HATA')", (cid,)))
@@ -963,7 +963,7 @@ def edit_change(cid: int, body: EditSqlIn, user=Depends(auth.current_user), conn
 
 @router.post('/ai-changes/{cid}/reject')
 def reject_change(cid: int, body: DecideIn = None, user=Depends(auth.current_user), conn=db.DB):
-    if not _is_sysadmin(user):
+    if not auth.sys_ok(user, 'ai_changes', True):
         raise HTTPException(403, 'Yetkiniz yok')
     r = conn.execute("SELECT user_id, summary FROM ai_change_requests WHERE id = ? AND status = 'BEKLIYOR'", (cid,)).fetchone()
     if not r:
@@ -1043,7 +1043,7 @@ def status(since: int = 0, user=Depends(auth.current_user), conn=db.DB):
     out = {'active_users': active, 'online_ids': online_ids, 'build': app_version(), 'version': changelog.VERSION}
     # Sunucu grafikleri (CPU/GPU/RAM/disk) YALNIZCA sistem yöneticisine. Merkez sunucu bilgisi sıradan kullanıcıya gösterilmez.
     # Uzak modda (merkez bulutta) merkez sunucu DEĞİL, entegrasyonun çalıştığı FABRİKA makinesinin grafikleri gösterilir.
-    if _is_sysadmin(user):
+    if auth.sys_ok(user):
         if config.AGENT_MODE == 'remote':
             from .. import devices
             try:

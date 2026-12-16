@@ -64,7 +64,19 @@ CATALOG = [
     ('factory', 'Fabrika', 'Sistem'),
     ('members', 'Üyelik Yönetimi', 'Merkez'), ('tickets', 'Destek Merkezi', 'Merkez'), ('sms', 'Toplu SMS', 'Merkez'), ('sshmaster', 'Mastertool', 'Merkez'),
     ('uyelik', 'Üyeliğim & Destek', 'Sistem'),
+    # Program Ayarları: menüdeki giriş + alt bölümler. Yalnız sistem sahibine (MASTER) açık bölümler (Firma Kimliği,
+    # Merkez Destek, Veri & Yedek, Görev / Anket / Modül Yönetimi) rol ile verilmez; Kullanıcı Yönetimi ayrı modüldür.
+    ('sysconfig', 'Program Ayarları', 'Program Ayarları'),
+    ('sysconfig.security', 'Güvenlik (şifre, giriş, PIN, yüz)', 'Program Ayarları'),
+    ('sysconfig.ai', 'Yapay Zeka (kullanım ve kotalar)', 'Program Ayarları'),
+    ('sysconfig.ai_changes', 'YZ Onayları', 'Program Ayarları'),
+    ('sysconfig.modules', 'Modül Ayarları', 'Program Ayarları'),
+    ('sysconfig.integrations', 'Entegrasyonlar', 'Program Ayarları'),
+    ('sysconfig.kvkk', 'KVKK / Veri Koruma', 'Program Ayarları'),
+    ('sysconfig.roles', 'Rol Yönetimi', 'Program Ayarları'),
 ]
+# auth.MODULE_ROLES'ta olmayan (menü modülü sayılmayan) sistem düğümleri ve varsayılan rolleri
+SYSTEM_NODES = {'sysconfig': ['Sistem Yöneticisi']}
 HIDDEN = {'mikro'}   # yalnızca MASTER (Mikro ERP); rol ile verilmez
 
 _lock = threading.Lock()
@@ -86,6 +98,10 @@ def catalog():
         if m in HIDDEN:
             continue
         t, g = info.get(m, (m, 'Diğer'))
+        out.append({'key': m, 'title': t, 'group': g, 'parent': None})
+        out += [{'key': k, 'title': tt, 'group': gg, 'parent': m} for k, tt, gg in CATALOG if k.startswith(m + '.')]
+    for m in SYSTEM_NODES:
+        t, g = info[m]
         out.append({'key': m, 'title': t, 'group': g, 'parent': None})
         out += [{'key': k, 'title': tt, 'group': gg, 'parent': m} for k, tt, gg in CATALOG if k.startswith(m + '.')]
     return out
@@ -113,14 +129,15 @@ def sync(conn):
                          (r, auth.ROLE_DESC.get(r), None, 1, i, now))
         else:
             conn.execute('UPDATE roles SET system = 1 WHERE name = ?', (r,))
-    for m, rs in auth.MODULE_ROLES.items():
+    defaults = {**auth.MODULE_ROLES, **SYSTEM_NODES}
+    for m, rs in defaults.items():
         if m in HIDDEN:
             continue
         for r in rs:
             if m not in seen_mods or r not in seen_roles:
                 for cap in CAPS:
                     conn.execute('INSERT OR IGNORE INTO role_perms (role, node, cap, allow) VALUES (?,?,?,1)', (r, m, cap))
-    seeded = {'modules': sorted(seen_mods | set(auth.MODULE_ROLES)), 'roles': sorted(seen_roles | set(auth.ROLES))}
+    seeded = {'modules': sorted(seen_mods | set(defaults)), 'roles': sorted(seen_roles | set(auth.ROLES))}
     conn.execute('INSERT INTO app_kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', (SEED_KEY, json.dumps(seeded)))
     conn.commit()
     bump()
@@ -210,7 +227,7 @@ def effective(roles, nodes=None):
 def _effective(roles, nodes, st):
     if not st['parents'] and not st['perms']:   # tablo yok (ilk kurulum anı): koddaki eşleme
         from . import auth
-        return {m: {'open': True, 'read': True, 'write': True} for m, rs in auth.MODULE_ROLES.items() if set(rs) & set(roles)}
+        return {m: {'open': True, 'read': True, 'write': True} for m, rs in {**auth.MODULE_ROLES, **SYSTEM_NODES}.items() if set(rs) & set(roles)}
     out = {}
     for n in nodes or node_keys():
         o = _combine(roles, n, 'open', st) is True

@@ -6,7 +6,7 @@ yasağı tanımlanır (kayıt yoksa miras). Kişi birden çok role atanabilir; i
 uyarı gösterilir. Görev ayrılığı için "çakışan roller" tanımlanabilir (aynı kişiye atanınca uyarı)."""
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from .. import auth, db, rbac
@@ -14,10 +14,11 @@ from .. import auth, db, rbac
 router = APIRouter(prefix='/api/roles')
 
 
-def role_admin(user=Depends(auth.current_user)):
-    if user.get('master') or auth.ADMIN in user['roles']:
+def role_admin(request: Request, user=Depends(auth.current_user)):
+    """Program Ayarları › Rol Yönetimi yetkisi (GET → oku, diğerleri → yaz)."""
+    if auth.sys_ok(user, 'roles', request.method not in auth.READ_METHODS):
         return user
-    raise HTTPException(403, 'Rol Yönetimi yalnızca sistem yöneticisine açıktır')
+    raise HTTPException(403, 'Rol Yönetimi için yetkiniz yok')
 
 
 def _role(conn, name):

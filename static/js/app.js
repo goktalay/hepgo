@@ -1045,7 +1045,7 @@ function renderShell() {
       onclick: () => { menu.hidden = true; } }, svgIcon(icons[m.key]), m.title)),
     menuModules.length ? h('div', { class: 'menu-sep' }) : null,
     installButton(),
-    (u.master || u.roles.includes('Sistem Yöneticisi')) ? h('a', { class: 'menu-link', href: '#/sysconfig', onclick: () => { menu.hidden = true; } }, svgIcon(icons.settings), 'Program Ayarları') : null,
+    (u.master || (u.modules || []).some(m => m === 'sysconfig' || m.startsWith('sysconfig.'))) ? h('a', { class: 'menu-link', href: '#/sysconfig', onclick: () => { menu.hidden = true; } }, svgIcon(icons.settings), 'Program Ayarları') : null,
     h('button', { onclick: () => { menu.hidden = true; aboutModal(); } }, 'Program Hakkında'),
     h('button', { onclick: logout }, 'Çıkış Yap'));
   const userBtn = h('button', { class: 'user-btn', 'aria-haspopup': 'menu' },

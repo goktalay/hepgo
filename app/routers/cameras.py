@@ -78,7 +78,7 @@ def wall_config(conn):
 
 
 @router.get('/wall-config')
-def get_wall_config(user=Depends(cam_user), conn=db.DB):
+def get_wall_config(user=Depends(auth.require_sysconfig('modules', module='cameras')), conn=db.DB):
     return wall_config(conn)
 
 
@@ -88,8 +88,8 @@ class WallConfigIn(BaseModel):
 
 @router.put('/wall-config')
 def put_wall_config(body: WallConfigIn, user=Depends(auth.current_user), conn=db.DB):
-    if not (user.get('master') or auth.ADMIN in user.get('roles', [])):
-        raise HTTPException(403, 'Yalnız Sistem Yöneticisi')
+    if not auth.sys_ok(user, 'modules', True):
+        raise HTTPException(403, 'Program Ayarları › Modül Ayarları yazma yetkisi gerekir')
     if body.fps is not None and body.fps not in WALL_FPS:
         raise HTTPException(400, f"FPS şunlardan biri olmalı: {', '.join(map(str, WALL_FPS))} (boş = otomatik)")
     import json

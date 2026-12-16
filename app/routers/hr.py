@@ -1099,12 +1099,12 @@ def isg_general(conn):
 
 
 @router.get('/isg-general')
-def get_isg_general(user=Depends(hr_user), conn=db.DB):
+def get_isg_general(user=Depends(auth.require_sysconfig('modules', module='hr')), conn=db.DB):
     return isg_general(conn)
 
 
 @router.put('/isg-general')
-def put_isg_general(body: dict, user=Depends(hr_user), conn=db.DB):
+def put_isg_general(body: dict, user=Depends(auth.require_sysconfig('modules', module='hr')), conn=db.DB):
     import json
     data = {k: body.get(k, v) for k, v in ISG_DEFAULT.items()}
     conn.execute('INSERT OR REPLACE INTO app_kv (k, v) VALUES (?, ?)', (ISG_KEY, json.dumps(data, ensure_ascii=False)))

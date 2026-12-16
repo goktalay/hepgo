@@ -410,7 +410,7 @@ def current_user(request: Request, conn=db.DB):
     # Merkez (Veilox) bu firmaya belirli modülleri verdiyse, herkes (master dâhil) yalnızca o modülleri görür.
     # 'master' modülü (sistem sahibi aracı) her zaman kalır; CAYMAZ_MODULES tanımsızsa kısıtlama yoktur.
     if config.MODULES is not None:
-        allow = set(config.MODULES) | {'master', 'uyelik'}   # Üyeliğim & Destek: paketten bağımsız, her firmada destek kanalı
+        allow = set(config.MODULES) | {'master', 'uyelik', 'sysconfig'}   # Üyeliğim & Destek: paketten bağımsız, her firmada destek kanalı
         user['modules'] = [m for m in user['modules'] if m.split('.')[0] in allow]
     # Master, Program Ayarları › Modül Yönetimi'nden SEÇMELİ (optional) modülleri kapatabilir (app_kv['modules.disabled']).
     # Zorunlu (required) ve her-zaman (master/uyelik) modüller kapatılamaz.
@@ -468,6 +468,33 @@ def require_module(module):
         if request.method not in READ_METHODS and module not in user.get('write_modules', user['modules']):
             raise HTTPException(403, 'Bu modülde yalnızca görüntüleme yetkiniz var (veri yazma yetkisi yok)')
         return user
+    return dep
+
+
+SYSCONFIG = 'sysconfig'   # Program Ayarları: Rol Yönetimi düğümü (alt bölümler 'sysconfig.security' …; app/rbac.py SYSTEM_NODES)
+
+
+def sys_ok(user, section=None, write=False):
+    """Program Ayarları (ya da bir alt bölümü) yetkisi: Rol Yönetimi'ndeki 'sysconfig[.bölüm]' düğümü. Sistem sahibi her
+    zaman geçer; Sistem Yöneticisi rolü kilitli olduğundan tüm bölümlerde yetkilidir. section=None → herhangi bir bölüm."""
+    if user.get('master'):
+        return True
+    mods = user.get('write_modules' if write else 'modules') or []
+    if section is None:
+        return any(m == SYSCONFIG or m.startswith(SYSCONFIG + '.') for m in mods)
+    return f'{SYSCONFIG}.{section}' in mods
+
+
+def require_sysconfig(section=None, module=None):
+    """Program Ayarları bölümü yetkisi (GET → oku, diğer yöntemler → yaz). module verilirse o modülün yetkisi de
+    yeterlidir (ör. Temizlik çeklisti: Yönetim paneli ya da Program Ayarları › Modül Ayarları)."""
+    def dep(request: Request, user=Depends(current_user)):
+        write = request.method not in READ_METHODS
+        if sys_ok(user, section, write):
+            return user
+        if module and module in user['modules'] and (not write or module in user.get('write_modules', user['modules'])):
+            return user
+        raise HTTPException(403, 'Program Ayarları’nın bu bölümü için yetkiniz yok')
     return dep
 
 

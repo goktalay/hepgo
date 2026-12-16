@@ -3422,6 +3422,12 @@ def _migrate(conn):
         conn.execute('ALTER TABLE employees ADD COLUMN is_foreign INTEGER NOT NULL DEFAULT 0')
     if 'deceased_at' not in emp_cols:   # Vefat işlemi (İK): kayıt AYRILDI olur, bu alan vefat tarihini taşır; bildirim / haber üretilmez
         conn.execute('ALTER TABLE employees ADD COLUMN deceased_at TEXT')
+    if 'cv_profile' not in emp_cols:   # Aday Özeti: CV'den çıkarılmış tek biçimli yapılandırılmış bilgi (JSON; app/hr_profile.py)
+        conn.execute('ALTER TABLE employees ADD COLUMN cv_profile TEXT')
+    conn.execute('''CREATE TABLE IF NOT EXISTS employee_app_files (
+        id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL DEFAULT 'other', title TEXT, path TEXT NOT NULL, file_name TEXT, created_by INTEGER REFERENCES users(id),
+        created_at TEXT NOT NULL)''')   # başvuru ekleri: örnek çalışma / portfolyo, ön yazı, sertifika, transkript…
     if 'security_code' not in emp_cols:   # Kişi Güvenlik Kodu (MSB Tesis Güvenlik Belgesi kapsamında alınır)
         conn.execute('ALTER TABLE employees ADD COLUMN security_code TEXT')
     if 'application_info' not in emp_cols:   # İş başvuru formundan çıkarılan ek bilgiler (JSON; İK onaylı)

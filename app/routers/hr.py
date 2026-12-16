@@ -241,7 +241,7 @@ def _date(v, label, required=False):
 
 
 class PersonIn(BaseModel):
-    tc_no: str
+    tc_no: Optional[str] = None       # iş başvurusunda isteğe bağlı; personel kaydında zorunlu
     first_name: str
     last_name: str
     gender: Optional[str] = None
@@ -296,11 +296,11 @@ def _set_emails(conn, eid, body):
         raise HTTPException(400, str(e)) from e
 
 
-def _person_fields(conn, body, eid=None):
-    tc = re.sub(r'\D', '', body.tc_no or '')
-    if not valid_tc(tc):
+def _person_fields(conn, body, eid=None, tc_optional=False):
+    tc = re.sub(r'\D', '', body.tc_no or '') or None
+    if not (tc_optional and tc is None) and not valid_tc(tc or ''):
         raise HTTPException(400, 'Geçerli bir TC Kimlik Numarası girin (11 hane)')
-    other = db.row(conn.execute('SELECT id, first_name, last_name, status FROM employees WHERE tc_no = ? AND id IS NOT ?', (tc, eid)))
+    other = tc and db.row(conn.execute('SELECT id, first_name, last_name, status FROM employees WHERE tc_no = ? AND id IS NOT ?', (tc, eid)))
     if other:
         raise HTTPException(409, f'Bu TC Kimlik Numarasıyla kayıt var: {other["first_name"]} {other["last_name"]} '
                                  f'({STATUSES.get(other["status"], other["status"])}) #{other["id"]}')
@@ -350,6 +350,12 @@ def list_employees(user=Depends(hr_user), conn=db.DB):
     out = []
     for e in rows:
         _enrich(conn, e, files.get(e['id'], {}))
+        prof = e.pop('cv_profile', None)   # ham JSON listeye taşınmaz; yalnız kısa başlık
+        e['has_profile'] = bool(prof)
+        try:
+            e['profile_headline'] = (json.loads(prof).get('headline') or '') if prof else ''
+        except ValueError:
+            e['profile_headline'] = ''
         e['on_report'] = e['id'] in on_report   # sağlık raporlu (bugün)
         e['on_leave'] = e['id'] in on_leave
         e['unsigned_leaves'] = unsigned.get(e['id'], 0)   # ıslak imzalı formu yüklenmemiş onaylı izin
@@ -360,7 +366,7 @@ def list_employees(user=Depends(hr_user), conn=db.DB):
 @router.post('/applications')
 def create_application(body: PersonIn, user=Depends(hr_user), conn=db.DB):
     """İş başvurusu: personel kaydı BASVURU durumunda açılır (henüz personel ve kullanıcı değildir)."""
-    f = _person_fields(conn, body)
+    f = _person_fields(conn, body, tc_optional=True)   # başvuruda TC zorunlu değil
     f['applied_at'] = f['applied_at'] or date.today().isoformat()
     if not f['source']:
         raise HTTPException(400, 'Başvuru kaynağını seçin')
@@ -410,6 +416,11 @@ def get_employee(eid: int, user=Depends(hr_user), conn=db.DB):
     except (ValueError, TypeError):
         e['application_info'] = {}
     e['has_application_form'] = bool([1 for f in e['file_history'] if f['kind'] == 'BASVURU'])
+    try:
+        e['profile'] = json.loads(e.pop('cv_profile', None) or '{}')
+    except ValueError:
+        e['profile'] = {}
+    e['app_files'] = _app_files(conn, eid)
     e['card_no'] = conn.execute('SELECT kart_id FROM pdks_links WHERE employee_id = ? LIMIT 1', (eid,)).fetchone()   # PDKS kart no (kart barkodu)
     e['card_no'] = e['card_no'][0] if e['card_no'] else None
     e['org_path'] = _org_path(conn, eid)
@@ -452,7 +463,7 @@ def _fmt(k, v):
 @router.put('/employees/{eid}')
 def update_employee(eid: int, body: PersonIn, user=Depends(hr_user), conn=db.DB):
     e = _get(conn, eid)
-    f = _person_fields(conn, body, eid)
+    f = _person_fields(conn, body, eid, tc_optional=e['status'] in ('BASVURU', 'REDDEDILDI'))
     if e['status'] in ('AKTIF', 'AYRILDI'):
         f['title'] = (body.title or '').strip()[:120] or None
         f['department'] = (body.department or '').strip()[:120] or None
@@ -1198,6 +1209,70 @@ def put_isg_general(body: dict, user=Depends(auth.require_sysconfig('modules', m
     conn.execute('INSERT OR REPLACE INTO app_kv (k, v) VALUES (?, ?)', (ISG_KEY, json.dumps(data, ensure_ascii=False)))
     db.audit(conn, user['id'], 'İSG genel hükümlerini güncelledi', 'settings', None)
     return data
+
+
+# ---------- Aday Özeti (tek biçimli başvuru ekranı) ve başvuru ekleri
+def _app_files(conn, eid):
+    return db.rows(conn.execute('SELECT id, kind, title, path, file_name, created_at FROM employee_app_files WHERE employee_id = ? ORDER BY id', (eid,)))
+
+
+class ProfileIn(BaseModel):
+    profile: dict = {}
+
+
+@router.get('/profile-schema')
+def profile_schema(user=Depends(hr_user)):
+    from .. import hr_profile
+    return hr_profile.schema()
+
+
+@router.put('/employees/{eid}/profile')
+def save_profile(eid: int, body: ProfileIn, user=Depends(hr_user), conn=db.DB):
+    from .. import hr_profile
+    _get(conn, eid)
+    clean = hr_profile.clean(body.profile)
+    conn.execute('UPDATE employees SET cv_profile = ? WHERE id = ?', (json.dumps(clean, ensure_ascii=False), eid))
+    event(conn, eid, user['id'], 'Aday özeti güncellendi')
+    return {'ok': True, 'profile': clean}
+
+
+@router.post('/employees/{eid}/app-files')
+async def add_app_file(eid: int, file: UploadFile = File(...), kind: str = Form('other'), title: str = Form(''),
+                       user=Depends(hr_user), conn=db.DB):
+    from .. import hr_profile
+    _get(conn, eid)
+    if kind not in hr_profile.FILE_KINDS:
+        raise HTTPException(400, 'Dosya türü geçersiz')
+    path = await save_upload('hr', file)
+    fid = conn.execute('INSERT INTO employee_app_files (employee_id, kind, title, path, file_name, created_by, created_at) VALUES (?,?,?,?,?,?,?)',
+                       (eid, kind, title.strip()[:200] or None, path, (file.filename or 'dosya')[:200], user['id'], db.now())).lastrowid
+    event(conn, eid, user['id'], 'Başvuru eki yüklendi', file.filename)
+    return {'id': fid, 'path': path, 'files': _app_files(conn, eid)}
+
+
+@router.delete('/employees/{eid}/app-files/{fid}')
+def delete_app_file(eid: int, fid: int, user=Depends(hr_user), conn=db.DB):
+    r = db.row(conn.execute('SELECT * FROM employee_app_files WHERE id = ? AND employee_id = ?', (fid, eid)))
+    if not r:
+        raise HTTPException(404, 'Dosya bulunamadı')
+    conn.execute('DELETE FROM employee_app_files WHERE id = ?', (fid,))
+    event(conn, eid, user['id'], 'Başvuru eki silindi', r['file_name'])
+    return {'ok': True, 'files': _app_files(conn, eid)}
+
+
+@router.get('/employees/{eid}/preview')
+def preview_file(eid: int, path: str, user=Depends(hr_user), conn=db.DB):
+    """CV ya da başvuru ekinin tarayıcıda gösterilebilir (PDF) hali. Yalnız bu kayda ait dosyalar."""
+    from fastapi.responses import FileResponse
+    from .. import hr_profile
+    e = _get(conn, eid)
+    mine = {e.get('cv_file')} | {f['path'] for f in _app_files(conn, eid)}
+    if not path or path not in mine:
+        raise HTTPException(404, 'Dosya bu kayda ait değil')
+    pdf = hr_profile.preview_pdf(path)
+    if not pdf:
+        raise HTTPException(415, 'Bu dosya türü önizlenemiyor; indirip açabilirsiniz')
+    return FileResponse(pdf, media_type='application/pdf', headers={'Content-Disposition': 'inline', 'Cache-Control': 'private, max-age=3600'})
 
 
 # ---------- Dosyalar: CV, özlük dosyaları, sözleşmeler

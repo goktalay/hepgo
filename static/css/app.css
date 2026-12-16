@@ -10495,3 +10495,27 @@ html[dir="rtl"] .module-toolbar.filters:has(> .input, > select, > input, > label
   .fs-runs-pill { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .fs-runs-pill > .btn.sm { flex: none; padding: 0 9px; }
 }
+
+/* İK › Aday Özeti: solda tek biçimli özet, sağda dosya önizlemesi */
+.ap-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.ap-head, .ap-side-head, .ap-preview-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ap-head h3 { margin: 0; }
+.ap-sec { margin-top: 16px; }
+.ap-sec h4 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+.ap-count { margin-left: 6px; font-weight: 400; }
+.ap-list { list-style: none; margin: 0; padding: 0; }
+.ap-list li { padding: 7px 0; border-bottom: 1px dashed var(--border); font-size: 14px; }
+.ap-list li:last-child { border-bottom: 0; }
+.ap-list .badge { margin-left: 6px; }
+.ap-desc, .ap-text { white-space: pre-wrap; font-size: 13.5px; margin: 3px 0 0; }
+.ap-work.has-file { cursor: pointer; }
+.ap-work.has-file:hover { background: var(--hover, rgba(127,127,127,.08)); }
+.ap-mail { margin: 16px 0 0; }
+.ap-side { position: sticky; top: 8px; }
+.ap-files { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+.ap-files .btn { max-width: 260px; display: inline-block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-preview-head { margin-bottom: 8px; }
+.ap-fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 50%; }
+.ap-frame { width: 100%; height: calc(100dvh - 240px); min-height: 480px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.ap-img { width: 100%; max-height: calc(100dvh - 240px); object-fit: contain; border-radius: 8px; background: #0b1220; }
+@media (max-width: 1100px) { .ap-wrap { grid-template-columns: 1fr; } .ap-side { position: static; } .ap-frame { height: 75vh; } }

@@ -5,6 +5,7 @@ import { setListExport } from '../listexport.js';
 import { idCard } from '../idcard.js';
 import { api, fileUrl, upload } from '../api.js';
 import { personPane } from './finmoves.js';
+import { profileTab } from './hr_profile.js';
 import { qrSvg, qrSvgEl } from '../qr.js';
 import { emailsInput,
   clear, confirmDialog, field, fmtDate, fmtDateTime, h, matches, modal, moduleToolbar, pageHead, pref, segmented, selectInput, setPref, statStrip, t, toast, toastError, periodFilter
@@ -152,7 +153,7 @@ function applicationForm(m) {
     body: h('div', null,
       h('p', { class: 'small muted', style: { marginTop: 0 } }, 'Kayıt iş başvurusu olarak açılır; kabul edilene kadar personel ve kullanıcı listelerinde görünmez.'),
       h('div', { class: 'form-grid' },
-        field('TC Kimlik Numarası *', f.tc), field('Ad *', f.first), field('Soyad *', f.last),
+        field('TC Kimlik Numarası', f.tc, 'İsteğe bağlı; işe kabulde girilebilir'), field('Ad *', f.first), field('Soyad *', f.last),
         field('Cinsiyet', f.gender, 'Askerlik belgesi yalnızca erkek personelden istenir'), field('Doğum tarihi', f.birth), field('Telefon', f.phone),
         field('E-posta', f.email), field('Başvurduğu pozisyon', f.position), field('Başvuru tarihi', f.applied),
         field('Başvuru kaynağı *', f.source), noteField, field('CV', f.cv)),
@@ -186,16 +187,16 @@ function renderApplications(view, head, list, m) {
   const src = selectInput(m.sources.map(s => [s, s]), { all: 'Tüm kaynaklar' });
   const body = h('div');
   const draw = () => {
-    const rows = apps.filter(e => e.status === show && (!src.value || e.source === src.value) && matches(q.value, e.name, e.tc_no, e.position, e.source_note));
+    const rows = apps.filter(e => e.status === show && (!src.value || e.source === src.value) && matches(q.value, e.name, e.tc_no, e.position, e.source_note, e.profile_headline, e.email));
     clear(body, rows.length ? h('div', { class: 'card table-wrap' }, h('table', { class: 'table' },
       h('thead', null, h('tr', null, h('th', null, 'Aday'), h('th', null, 'TC'), h('th', null, 'Pozisyon'), h('th', null, 'Kaynak'),
-        h('th', null, 'Başvuru'), h('th', null, 'CV'), h('th', null, show === 'BASVURU' ? '' : 'Ret sebebi'), h('th', null, ''))),
+        h('th', null, 'Başvuru'), h('th', null, 'Özet / CV'), h('th', null, show === 'BASVURU' ? '' : 'Ret sebebi'), h('th', null, ''))),
       h('tbody', null, rows.map(e => h('tr', null,
-        h('td', null, h('a', { href: `#/hr/${e.id}` }, h('b', null, e.name)), h('div', { class: 'small muted' }, e.phone || e.email || '')),
+        h('td', null, h('a', { href: `#/hr/${e.id}` }, h('b', null, e.name)), e.profile_headline ? h('div', { class: 'small' }, e.profile_headline) : null, h('div', { class: 'small muted' }, e.phone || e.email || '')),
         h('td', { class: 'mono' }, e.tc_no || '—'), h('td', null, e.position || '—'),
         h('td', null, e.source || '—', e.source_note ? h('div', { class: 'small muted' }, e.source_note) : null),
         h('td', null, fmtDate(e.applied_at)),
-        h('td', null, e.cv_file ? h('a', { href: fileUrl(e.cv_file), target: '_blank', rel: 'noopener' }, 'CV') : h('span', { class: 'muted' }, '—')),
+        h('td', null, h('a', { class: 'btn sm', href: `#/hr/${e.id}` }, e.has_profile ? 'Aday Özeti' : 'Aç'), e.cv_file ? [' ', h('a', { href: fileUrl(e.cv_file), target: '_blank', rel: 'noopener' }, 'CV')] : null),
         h('td', { class: 'small' }, e.status === 'REDDEDILDI' ? e.reject_reason : null),
         h('td', { class: 'actions' }, e.status === 'BASVURU'
           ? [h('button', { class: 'btn sm primary', onclick: () => acceptModal(e) }, 'Kabul Et'), h('button', { class: 'btn sm', onclick: () => rejectModal(e) }, 'Reddet')]
@@ -514,9 +515,9 @@ async function renderDetail(view, id, ctx) {
     attendance: { label: 'Giriş-Çıkış' },
     finance: { label: 'Hesap Hareketleri' },   // maaş ödemeleri vb. (isimle eşleşen + bağlanan cari / hesap hareketleri)
     history: { label: 'Geçmiş' },
-  } : { general: { label: 'Genel' }, personnel: { label: 'Adresler', subs: [['addresses', 'Adresler', '', cnt(e.addresses.length)]] }, history: { label: 'Geçmiş' } };
+  } : { profile: { label: 'Aday Özeti' }, general: { label: 'Genel' }, personnel: { label: 'Adresler', subs: [['addresses', 'Adresler', '', cnt(e.addresses.length)]] }, history: { label: 'Geçmiş' } };
   const OLD = { duties: 'isg', ppe: 'isg', trainings: 'isg', hazards: 'isg', files: 'personnel', contracts: 'personnel', addresses: 'personnel', leaves: 'absence' };
-  let tab = pref('hr.tab', 'general');
+  let tab = staff ? pref('hr.tab', 'general') : 'profile';   // başvurular her zaman ortak Aday Özeti ekranıyla açılır
   let sub = pref('hr.sub', '');
   if (OLD[tab]) { sub = tab; tab = OLD[tab]; }   // eski tercih (ör. Görev Matrisi'nden gelen 'duties') yeni gruba çevrilir
   if (!GROUPS[tab]) tab = 'general';
@@ -538,6 +539,7 @@ async function renderDetail(view, id, ctx) {
   };
   const show = () => {
     const g = GROUPS[tab];
+    if (tab === 'profile') return clear(stage, profileTab(e, reload));
     if (tab === 'general') return clear(stage, generalTab(e, m, ctx));
     if (tab === 'history') return clear(stage, historyTab(e, { ...m.personnel_files, ...m.contracts }));
     if (tab === 'attendance') return clear(stage, attendanceDetailTab(e));
@@ -549,7 +551,7 @@ async function renderDetail(view, id, ctx) {
         onclick: () => { sub = k; setPref('hr.sub', k); show(); } }, h('span', null, h('b', null, l + (c || '')), d ? h('small', null, d) : null)))),
       detail));
   };
-  const seg = segmented(Object.entries(GROUPS).map(([k, g]) => [k, g.label]), tab, v => { tab = v; setPref('hr.tab', v); show(); });
+  const seg = segmented(Object.entries(GROUPS).map(([k, g]) => [k, g.label]), tab, v => { tab = v; if (staff) setPref('hr.tab', v); show(); });
   seg.classList.add('hr-tabs', 'seg-tabs');
   const actions = e.status === 'BASVURU' ? [h('button', { class: 'btn primary', onclick: () => acceptModal(e) }, 'Kabul Et'), h('button', { class: 'btn', onclick: () => rejectModal(e) }, 'Reddet')]
     : e.status === 'REDDEDILDI' ? [h('button', { class: 'btn', onclick: () => reopen(e) }, 'Yeniden Değerlendir')]

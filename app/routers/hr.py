@@ -10,6 +10,7 @@ istenen ve verilen tarihler ayrı saklanır.
 import json
 import re
 from datetime import date
+from pathlib import Path
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -347,9 +348,11 @@ def list_employees(user=Depends(hr_user), conn=db.DB):
         "SELECT employee_id, COUNT(*) FROM leave_requests WHERE status = 'ONAYLANDI' AND signed_file IS NULL GROUP BY employee_id").fetchall())
     on_report = {r[0] for r in conn.execute(
         'SELECT employee_id FROM employee_health_reports WHERE start_date <= ? AND end_date >= ?', (today, today))}
+    app_photos = dict(conn.execute("SELECT employee_id, path FROM employee_app_files WHERE kind = 'photo' ORDER BY id").fetchall())
     out = []
     for e in rows:
         _enrich(conn, e, files.get(e['id'], {}))
+        e['photo_app'] = app_photos.get(e['id'])   # adayın fotoğrafı (CV'den / elle yüklenen)
         prof = e.pop('cv_profile', None)   # ham JSON listeye taşınmaz; yalnız kısa başlık
         e['has_profile'] = bool(prof)
         try:
@@ -421,6 +424,7 @@ def get_employee(eid: int, user=Depends(hr_user), conn=db.DB):
     except ValueError:
         e['profile'] = {}
     e['app_files'] = _app_files(conn, eid)
+    e['photo_app'] = next((f['path'] for f in reversed(e['app_files']) if f['kind'] == 'photo'), None)
     e['card_no'] = conn.execute('SELECT kart_id FROM pdks_links WHERE employee_id = ? LIMIT 1', (eid,)).fetchone()   # PDKS kart no (kart barkodu)
     e['card_no'] = e['card_no'][0] if e['card_no'] else None
     e['org_path'] = _org_path(conn, eid)
@@ -1243,6 +1247,10 @@ async def add_app_file(eid: int, file: UploadFile = File(...), kind: str = Form(
     _get(conn, eid)
     if kind not in hr_profile.FILE_KINDS:
         raise HTTPException(400, 'Dosya türü geçersiz')
+    if kind == 'photo':   # tek fotoğraf: yenisi eskisinin yerini alır
+        if Path(file.filename or '').suffix.lower() not in ('.jpg', '.jpeg', '.png', '.webp'):
+            raise HTTPException(400, 'Fotoğraf JPG, PNG ya da WEBP olmalı')
+        conn.execute("DELETE FROM employee_app_files WHERE employee_id = ? AND kind = 'photo'", (eid,))
     path = await save_upload('hr', file)
     fid = conn.execute('INSERT INTO employee_app_files (employee_id, kind, title, path, file_name, created_by, created_at) VALUES (?,?,?,?,?,?,?)',
                        (eid, kind, title.strip()[:200] or None, path, (file.filename or 'dosya')[:200], user['id'], db.now())).lastrowid

@@ -5,7 +5,7 @@ import { setListExport } from '../listexport.js';
 import { idCard } from '../idcard.js';
 import { api, fileUrl, upload } from '../api.js';
 import { personPane } from './finmoves.js';
-import { profileTab } from './hr_profile.js';
+import { candidateAvatar, candidateView } from './hr_profile.js';
 import { qrSvg, qrSvgEl } from '../qr.js';
 import { emailsInput,
   clear, confirmDialog, field, fmtDate, fmtDateTime, h, matches, modal, moduleToolbar, pageHead, pref, segmented, selectInput, setPref, statStrip, t, toast, toastError, periodFilter
@@ -183,25 +183,36 @@ function renderApplications(view, head, list, m) {
   let show = pref('hr.apps', 'BASVURU');
   const apps = list.filter(e => e.status === 'BASVURU' || e.status === 'REDDEDILDI')
     .sort((a, b) => (b.applied_at || b.created_at).localeCompare(a.applied_at || a.created_at));
-  const q = h('input', { class: 'input', type: 'search', placeholder: 'Ad, TC, pozisyon ara…', style: { width: '220px' } });
+  const q = h('input', { class: 'input', type: 'search', placeholder: 'Ad, başlık, pozisyon ara…', style: { width: '220px' } });
   const src = selectInput(m.sources.map(s => [s, s]), { all: 'Tüm kaynaklar' });
-  const body = h('div');
+  // Solda aday listesi, sağda seçilen adayın özeti (ayrı sayfa açılmaz). Seçim cihazda hatırlanır.
+  let sel = Number(pref('hr.app.sel', 0)) || null, token = 0;
+  const side = h('div', { class: 'cand-list' }), panel = h('div', { class: 'cand-panel' });
+  const body = h('div', { class: 'cand-layout' }, side, panel);
+  const actionsOf = e => (e.status === 'BASVURU'
+    ? [h('button', { class: 'btn sm primary', type: 'button', onclick: () => acceptModal(e) }, 'Kabul Et'), h('button', { class: 'btn sm', type: 'button', onclick: () => rejectModal(e) }, 'Reddet')]
+    : [h('button', { class: 'btn sm', type: 'button', onclick: () => reopen(e) }, 'Yeniden Değerlendir')]);
+  const open = async id => {
+    sel = id; setPref('hr.app.sel', id);
+    for (const el of side.children) el.classList.toggle('on', Number(el.dataset.id) === id);
+    const my = ++token;
+    clear(panel, h('div', { class: 'cand-empty' }, 'Yükleniyor…'));
+    try {
+      const e = await api.get(`/api/hr/employees/${id}`);
+      if (my !== token) return;
+      clear(panel, e.status === 'REDDEDILDI' && e.reject_reason ? h('div', { class: 'cand-reject' }, h('b', null, 'Ret sebebi: '), e.reject_reason) : null,
+        candidateView(e, { reload: () => open(id), actions: actionsOf(e), full: true }));
+    } catch (err) { if (my === token) clear(panel, h('div', { class: 'cand-empty' }, err.message)); }
+  };
   const draw = () => {
     const rows = apps.filter(e => e.status === show && (!src.value || e.source === src.value) && matches(q.value, e.name, e.tc_no, e.position, e.source_note, e.profile_headline, e.email));
-    clear(body, rows.length ? h('div', { class: 'card table-wrap' }, h('table', { class: 'table' },
-      h('thead', null, h('tr', null, h('th', null, 'Aday'), h('th', null, 'TC'), h('th', null, 'Pozisyon'), h('th', null, 'Kaynak'),
-        h('th', null, 'Başvuru'), h('th', null, 'Özet / CV'), h('th', null, show === 'BASVURU' ? '' : 'Ret sebebi'), h('th', null, ''))),
-      h('tbody', null, rows.map(e => h('tr', null,
-        h('td', null, h('a', { href: `#/hr/${e.id}` }, h('b', null, e.name)), e.profile_headline ? h('div', { class: 'small' }, e.profile_headline) : null, h('div', { class: 'small muted' }, e.phone || e.email || '')),
-        h('td', { class: 'mono' }, e.tc_no || '—'), h('td', null, e.position || '—'),
-        h('td', null, e.source || '—', e.source_note ? h('div', { class: 'small muted' }, e.source_note) : null),
-        h('td', null, fmtDate(e.applied_at)),
-        h('td', null, h('a', { class: 'btn sm', href: `#/hr/${e.id}` }, e.has_profile ? 'Aday Özeti' : 'Aç'), e.cv_file ? [' ', h('a', { href: fileUrl(e.cv_file), target: '_blank', rel: 'noopener' }, 'CV')] : null),
-        h('td', { class: 'small' }, e.status === 'REDDEDILDI' ? e.reject_reason : null),
-        h('td', { class: 'actions' }, e.status === 'BASVURU'
-          ? [h('button', { class: 'btn sm primary', onclick: () => acceptModal(e) }, 'Kabul Et'), h('button', { class: 'btn sm', onclick: () => rejectModal(e) }, 'Reddet')]
-          : h('button', { class: 'btn sm', onclick: () => reopen(e) }, 'Yeniden Değerlendir')))))))
-      : h('div', { class: 'card empty' }, show === 'BASVURU' ? 'Bekleyen iş başvurusu yok' : 'Reddedilen başvuru yok'));
+    clear(side, rows.map(e => h('button', { type: 'button', class: `cand-item ${e.id === sel ? 'on' : ''}`, 'data-id': e.id, onclick: () => { open(e.id); if (window.innerWidth < 1000) panel.scrollIntoView({ behavior: 'smooth' }); } },
+      candidateAvatar(e),
+      h('span', { class: 'cand-item-t' }, h('b', null, e.name), h('small', null, e.profile_headline || e.position || e.email || '—'),
+        h('span', { class: 'cand-item-m' }, fmtDate(e.applied_at), e.cv_file ? h('i', null, 'CV') : null, e.source && e.source !== 'Doğrudan başvuru' ? h('i', null, e.source) : null)))));
+    if (!rows.length) { token++; clear(side, h('div', { class: 'cand-empty' }, show === 'BASVURU' ? 'Bekleyen iş başvurusu yok' : 'Reddedilen başvuru yok')); return clear(panel); }
+    if (!rows.some(e => e.id === sel)) sel = rows[0].id;
+    open(sel);
   };
   const seg = segmented([['BASVURU', t('Bekleyenler ({n})', { n: apps.filter(e => e.status === 'BASVURU').length })], ['REDDEDILDI', 'Reddedilenler']], show,
     v => { show = v; setPref('hr.apps', v); draw(); });
@@ -539,7 +550,7 @@ async function renderDetail(view, id, ctx) {
   };
   const show = () => {
     const g = GROUPS[tab];
-    if (tab === 'profile') return clear(stage, profileTab(e, reload));
+    if (tab === 'profile') return clear(stage, candidateView(e, { reload, actions }));
     if (tab === 'general') return clear(stage, generalTab(e, m, ctx));
     if (tab === 'history') return clear(stage, historyTab(e, { ...m.personnel_files, ...m.contracts }));
     if (tab === 'attendance') return clear(stage, attendanceDetailTab(e));
@@ -591,7 +602,8 @@ async function renderDetail(view, id, ctx) {
       ]).flat().filter(Boolean)) : null));
   clear(view,
     pageHead(e.name, { back: staff ? '#/hr' : '#/hr/applications', sub: t('İnsan Kaynakları · {s}', { s: EMP_STATUS[e.status][0] }) }),
-    top, h('div', { class: 'module-tabs' }, seg), stage);
+    staff ? top : (e.status === 'REDDEDILDI' && e.reject_reason ? h('div', { class: 'cand-reject' }, h('b', null, 'Ret sebebi: '), e.reject_reason) : null),   // başvuruda personel kartı gösterilmez
+    h('div', { class: 'module-tabs' }, seg), stage);
   show();
 }
 

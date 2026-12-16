@@ -77,6 +77,18 @@ def main():
     ok(k.put(f'/api/hr/employees/{eid}/profile', json={'profile': {}}), 403)
     ok(k.get(f'/api/hr/employees/{eid}/preview', params={'path': e['cv_file']}), 403)
 
+    # --- aday fotoğrafı: yalnız görsel, aday başına tek, liste ve ayrıntıda yolu ---
+    PNG = b'\x89PNG\r\n\x1a\n' + b'0' * 64
+    ok(a.post(f'/api/hr/employees/{eid}/app-files', files={'file': ('foto.pdf', PDF, 'application/pdf')}, data={'kind': 'photo', 'title': 'Fotoğraf'}), 400)
+    ok(a.post(f'/api/hr/employees/{eid}/app-files', files={'file': ('foto.png', PNG, 'image/png')}, data={'kind': 'photo', 'title': 'Fotoğraf'}))
+    p2 = ok(a.post(f'/api/hr/employees/{eid}/app-files', files={'file': ('yeni.png', PNG, 'image/png')}, data={'kind': 'photo', 'title': 'Fotoğraf'}))
+    d = ok(a.get(f'/api/hr/employees/{eid}'))
+    fotolar = [x for x in d['app_files'] if x['kind'] == 'photo']
+    assert len(fotolar) == 1 and fotolar[0]['id'] == p2['id'], fotolar
+    assert d['photo_app'] == fotolar[0]['path']
+    satir = next(x for x in ok(a.get('/api/hr/employees')) if x['id'] == eid)
+    assert satir['photo_app'] == d['photo_app'], satir
+
     # --- temizleme: boş profil kaydı boşaltır ---
     ok(a.put(f'/api/hr/employees/{eid}/profile', json={'profile': {}}))
     assert ok(a.get(f'/api/hr/employees/{eid}'))['profile'] == {}

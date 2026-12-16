@@ -33,7 +33,7 @@ LISTS = {
 }
 MAIL = ('from', 'date', 'subject', 'mailbox')
 FILE_KINDS = {'work': 'Örnek çalışma / portfolyo', 'cover_letter': 'Ön yazı', 'certificate': 'Sertifika', 'transcript': 'Transkript',
-              'form': 'Başvuru formu', 'other': 'Diğer'}
+              'form': 'Başvuru formu', 'photo': 'Fotoğraf', 'other': 'Diğer'}
 MAX_ROWS = 40
 
 

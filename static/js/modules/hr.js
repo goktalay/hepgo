@@ -316,6 +316,9 @@ function renderApplications(view, head, list, m) {
   statusSel.addEventListener('change', () => { show = statusSel.value; setPref('hr.apps', show); rebuild(); draw(); });
   const seg = segmented([['pool', 'Aday Havuzu'], ['cal', 'Görüşme Takvimi'], ['posts', 'İlan Yönetimi']], mode, v => { mode = v; setPref('hr.apps.mode', v); paint(); });
   const calBox = h('div'), postsBox = h('div');
+  // İlan Yönetimi'nin süzgeçleri ve “+ Yeni İlan” düğmesi ayrı satır açmaz: üst satıra, düğme de eylem grubuna girer
+  const postsBar = h('span', { class: 'jp-bar' }), postsCount = h('span', { class: 'muted', style: { fontSize: '12.5px' } });
+  const postBtn = h('button', { class: 'btn primary', type: 'button' }, '+ Yeni İlan');
   const count = h('span', { class: 'muted', style: { fontSize: '12.5px' } });
   const rebuild = () => { gJob.build(); gArea.build(); gPos.build(); };
   q.addEventListener('input', draw);
@@ -330,8 +333,9 @@ function renderApplications(view, head, list, m) {
   const paint = () => {
     for (const el of [...poolEls, ...poolOnly]) el.style.display = mode === 'pool' ? '' : 'none';
     calBox.style.display = mode === 'cal' ? '' : 'none';
-    postsBox.style.display = mode === 'posts' ? '' : 'none';
-    if (mode === 'posts') { clear(calBox); return clear(postsBox, jobPostsView({ m, people: list, refresh: reload,
+    for (const el of [postsBox, postsBar, postsCount, postBtn]) el.style.display = mode === 'posts' ? '' : 'none';
+    add.classList.toggle('primary', mode !== 'posts');
+    if (mode === 'posts') { clear(calBox); return clear(postsBox, jobPostsView({ m, people: list, refresh: reload, ui: { bar: postsBar, count: postsCount, addBtn: postBtn },
       openCandidate: e => {
         if (e.status !== 'BASVURU' && e.status !== 'REDDEDILDI') { location.hash = `#/hr/${e.id}`; return; }
         setPref('hr.app.sel', e.id); setPref('hr.app.post', String(e.job_post_id)); setPref('hr.app.stage', ''); setPref('hr.apps', e.status); setPref('hr.apps.mode', 'pool'); reload();
@@ -341,8 +345,8 @@ function renderApplications(view, head, list, m) {
       openCandidate: id => { setPref('hr.app.sel', id); setPref('hr.apps', 'BASVURU'); setPref('hr.app.stage', ''); setPref('hr.apps.mode', 'pool'); reload(); } }));
     else { clear(calBox); draw(); }
   };
-  clear(view, head('İş başvuruları: kabul edilince personel olur', [cvBtn, add]),
-    h('div', { class: 'filters' }, seg, h('span', { class: 'spacer' }), q, src), ...poolEls, calBox, postsBox);
+  clear(view, head('İş başvuruları: kabul edilince personel olur', [h('div', { class: 'pill-group act-group' }, postBtn, cvBtn, add)]),
+    h('div', { class: 'filters' }, seg, postsBar, h('span', { class: 'spacer' }), postsCount, q, src), ...poolEls, calBox, postsBox);
   paint();
 }
 

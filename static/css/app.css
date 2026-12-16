@@ -10761,6 +10761,13 @@ html[dir="rtl"] .module-toolbar.filters:has(> .input, > select, > input, > label
 .jp-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .jp-stat { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border); font-size: 12.5px; color: var(--muted); }
 .jp-stat b { color: var(--text); } .jp-stat.ok b { color: var(--success); }
+.jp-bar { display: contents; }
+/* Eylem düğmeleri tek kapsülde (grup): üst satırda yan yana, ortak çerçeve içinde */
+.pill-group.act-group { gap: 2px; padding: 3px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 999px; flex: none; }
+.pill-group.act-group > .btn { height: 30px; border: 0 !important; background: transparent; border-radius: 999px; box-shadow: none; }
+.pill-group.act-group > .btn:hover { background: var(--surface-2); }
+.pill-group.act-group > .btn.primary { background: var(--primary); color: #fff; }
+.pill-group.act-group > .btn.primary:hover { background: var(--primary-hover); }
 .jp-detail { display: grid; gap: 14px; }
 .jp-item.closed { opacity: .8; }
 .jp-item .cand-item-t { flex: 1; }

@@ -139,13 +139,14 @@ export async function linkPostModal(e, done) {
 
 // ---------- İlan listesi: Aday Havuzu ile aynı düzen: solda ilanlar, sağda seçilen ilanın ayrıntısı ve ilana bağlı adaylar.
 // m: İK meta; people: tüm personel/aday listesi (job_post_id ile); openCandidate(e): adayı Aday Havuzu'nda açar;
-// refresh(): aday listesini yeniler (içeri alımdan sonra)
-export function jobPostsView({ m, people = [], openCandidate, refresh }) {
+// refresh(): aday listesini yeniler (içeri alımdan sonra); ui: süzgeçlerin ve “+ Yeni İlan” düğmesinin yerleşeceği üst satır öğeleri
+// ({ bar, count, addBtn }); verilmezse kendi satırını kurar.
+export function jobPostsView({ m, people = [], openCandidate, refresh, ui = null }) {
   const root = h('div', { class: 'jp' });
   const q = h('input', { class: 'input', type: 'search', placeholder: 'İlan ara…', style: { width: '200px' } });
   const st = selectInput(Object.entries(m.job_statuses), { all: 'Durum: Tümü' });
   const pl = selectInput(m.job_platforms.map(p => [p, p]), { all: 'Platform: Tümü' });
-  const count = h('span', { class: 'muted', style: { fontSize: '12.5px' } });
+  const count = ui?.count || h('span', { class: 'muted', style: { fontSize: '12.5px' } });
   const side = h('div', { class: 'cand-list' }), panel = h('div', { class: 'cand-panel' });
   let posts = [], sel = Number(pref('hr.jp.sel', 0)) || null;
   const load = async () => { posts = await api.get('/api/hr/job-posts'); draw(); };
@@ -237,9 +238,11 @@ export function jobPostsView({ m, people = [], openCandidate, refresh }) {
     open(sel);
   };
   for (const el of [q, st, pl]) el.addEventListener(el === q ? 'input' : 'change', draw);
+  const newPost = () => postForm(m, null, load);
+  if (ui) { clear(ui.bar, st, pl, q); ui.addBtn.onclick = newPost; }
   clear(root,
-    h('div', { class: 'filters' }, st, pl, q, h('span', { class: 'spacer' }), count,
-      h('button', { class: 'btn primary', type: 'button', onclick: () => postForm(m, null, load) }, '+ Yeni İlan')),
+    ui ? null : h('div', { class: 'filters' }, st, pl, q, h('span', { class: 'spacer' }), count,
+      h('button', { class: 'btn primary', type: 'button', onclick: newPost }, '+ Yeni İlan')),
     h('div', { class: 'cand-layout' }, side, panel));
   load();
   return root;

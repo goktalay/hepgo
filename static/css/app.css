@@ -10745,7 +10745,6 @@ html[dir="rtl"] .module-toolbar.filters:has(> .input, > select, > input, > label
 .iv-ptbtn.on { border-color: transparent; background: #f0b429; color: #fff; }
 .iv-ptbtn.on.s1, .iv-ptbtn.on.s2 { background: var(--danger); } .iv-ptbtn.on.s4, .iv-ptbtn.on.s5 { background: var(--success); }
 /* İK › İlan Yönetimi */
-.jp-note { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2, #f6f8fb); font-size: 12.5px; color: var(--muted); line-height: 1.5; }
 .jp-list { display: grid; gap: 12px; }
 .jp-card { border: 1px solid var(--border); border-radius: 14px; background: var(--surface, #fff); padding: 14px 16px; display: grid; gap: 12px; }
 .jp-card.closed { opacity: .72; }

@@ -12,9 +12,6 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.g
 const daysTo = iso => Math.round((new Date(`${iso}T00:00`) - new Date(`${today()}T00:00`)) / 86400000);
 const STATUS_CLS = { YAYINDA: 'green', TASLAK: 'yellow', KAPALI: 'gray' };
 const PLAT_CLS = { 'Kariyer.net': 'kn', 'Eleman Online': 'eo', LinkedIn: 'li' };
-const API_NOTE = 'Kariyer.net, Eleman Online ve LinkedIn işverenlere açık bir API sunmuyor (LinkedIn yalnız anlaşmalı yazılım ortaklarına açık). '
-  + 'Bu yüzden ilanı platformda açıp kapatmak ve başvuruları platformdan kendiliğinden çekmek mümkün değil; ilanlar burada kayıt altına alınır, '
-  + 'başvurular “İçeri Al” ile platformdan indirilen CV’lerden toplu alınır.';
 
 // Kanalın (platform satırı) yayın durumu: bitiş tarihine göre uyarı
 function channelState(ch) {
@@ -243,7 +240,6 @@ export function jobPostsView({ m, people = [], openCandidate, refresh }) {
   clear(root,
     h('div', { class: 'filters' }, st, pl, q, h('span', { class: 'spacer' }), count,
       h('button', { class: 'btn primary', type: 'button', onclick: () => postForm(m, null, load) }, '+ Yeni İlan')),
-    h('div', { class: 'jp-note' }, h('b', null, 'Platform bağlantısı: '), API_NOTE),
     h('div', { class: 'cand-layout' }, side, panel));
   load();
   return root;

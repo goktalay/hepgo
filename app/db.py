@@ -3433,6 +3433,15 @@ def _migrate(conn):
     conn.execute('''CREATE TABLE IF NOT EXISTS hr_interview_attendees (
         interview_id INTEGER NOT NULL REFERENCES hr_interviews(id) ON DELETE CASCADE,
         employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, PRIMARY KEY (interview_id, employee_id))''')
+    # İlan Yönetimi (İK): açılan iş ilanları ve yayınlandıkları platformlar (Kariyer.net, Eleman Online, LinkedIn…)
+    conn.execute('''CREATE TABLE IF NOT EXISTS hr_job_posts (
+        id INTEGER PRIMARY KEY, title TEXT NOT NULL, position TEXT, department TEXT, location TEXT, description TEXT,
+        status TEXT NOT NULL DEFAULT 'YAYINDA', created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL, closed_at TEXT)''')
+    conn.execute('''CREATE TABLE IF NOT EXISTS hr_job_post_channels (
+        id INTEGER PRIMARY KEY, post_id INTEGER NOT NULL REFERENCES hr_job_posts(id) ON DELETE CASCADE, platform TEXT NOT NULL,
+        url TEXT, ref_no TEXT, published_at TEXT, expires_at TEXT, applicants INTEGER, last_import_at TEXT, imported INTEGER NOT NULL DEFAULT 0)''')
+    if 'job_post_id' not in emp_cols:   # adayın başvurduğu ilan (İlan Yönetimi)
+        conn.execute('ALTER TABLE employees ADD COLUMN job_post_id INTEGER')
     if 'app_stage' not in emp_cols:   # Aday aşaması (İK › İş Başvuruları): BASVURU → TEKNIK → IDARI → YONETIM → ONAY; boş = BASVURU
         conn.execute('ALTER TABLE employees ADD COLUMN app_stage TEXT')
     conn.execute('''CREATE TABLE IF NOT EXISTS employee_app_files (

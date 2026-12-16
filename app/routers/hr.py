@@ -334,7 +334,7 @@ def _person_fields(conn, body, eid=None, tc_optional=False):
 
 @router.get('/meta')
 def meta(user=Depends(hr_user)):
-    return {'address_labels': ADDRESS_LABELS, 'sources': SOURCES, 'app_stages': APP_STAGES, 'personnel_files': PERSONNEL_FILES, 'contracts': CONTRACTS, 'leave_kinds': LEAVE_KINDS, 'statuses': STATUSES, 'duty_levels': DUTY_LEVELS,
+    return {'address_labels': ADDRESS_LABELS, 'sources': SOURCES, 'app_stages': APP_STAGES, 'job_platforms': JOB_PLATFORMS, 'job_statuses': JOB_STATUSES, 'personnel_files': PERSONNEL_FILES, 'contracts': CONTRACTS, 'leave_kinds': LEAVE_KINDS, 'statuses': STATUSES, 'duty_levels': DUTY_LEVELS,
             'duty_sections': DUTY_SECTIONS}
 
 
@@ -395,6 +395,7 @@ def create_application(body: PersonIn, user=Depends(hr_user), conn=db.DB):
 
 @router.post('/applications/from-cv')
 async def application_from_cv(file: UploadFile = File(...), source: str = Form('Doğrudan başvuru'), position: str = Form(''),
+                              job_post_id: Optional[int] = Form(None),
                               user=Depends(hr_user), conn=db.DB):
     """CV Yükle: yüklenen özgeçmiş Claude ile okunur; aday kaydı, Türkçe Aday Özeti ve (varsa) fotoğrafı kendiliğinden açılır.
     Aynı e-posta ya da ad-soyadla kayıt varsa yeni kayıt açılmaz (409). Okuma bitene dek veritabanına yazılmaz."""
@@ -405,6 +406,9 @@ async def application_from_cv(file: UploadFile = File(...), source: str = Form('
         raise HTTPException(400, 'Başvuru kaynağı geçersiz')
     if not cv_reader.available():
         raise HTTPException(503, 'Claude API tanımlı değil (Program Ayarları › Entegrasyonlar).')
+    post = _job_post(conn, job_post_id) if job_post_id else None   # İlan Yönetimi › İçeri Al: aday ilana bağlı açılır
+    if post and not position.strip():
+        position = post['position'] or post['title']
     name = (file.filename or 'cv')[:200]
     path = await save_upload('hr', file)
     drop = lambda: (config.UPLOAD_DIR / path).unlink(missing_ok=True)   # noqa: E731
@@ -422,8 +426,14 @@ async def application_from_cv(file: UploadFile = File(...), source: str = Form('
                               (p['email'] or '', p['email'] or '', p['first_name'], p['last_name'])))
     if dup:
         drop()
+        linked = ''
+        if post and dup['status'] in ('BASVURU', 'REDDEDILDI') and not conn.execute('SELECT job_post_id FROM employees WHERE id = ?', (dup['id'],)).fetchone()[0]:
+            conn.execute('UPDATE employees SET job_post_id = ? WHERE id = ?', (post['id'], dup['id']))   # mükerrer açılmaz; var olan kayıt ilana bağlanır
+            event(conn, dup['id'], user['id'], 'İlana bağlandı', post['title'])
+            conn.commit()
+            linked = ' — var olan kayıt bu ilana bağlandı'
         raise HTTPException(409, f'Bu aday zaten kayıtlı: {dup["first_name"]} {dup["last_name"]} '
-                                 f'({STATUSES.get(dup["status"], dup["status"])}) #{dup["id"]}')
+                                 f'({STATUSES.get(dup["status"], dup["status"])}) #{dup["id"]}{linked}')
     try:
         eid = create_application(PersonIn(first_name=p['first_name'], last_name=p['last_name'], birth_date=p['birth_date'], phone=p['phone'],
                                           email=p['email'], position=position.strip() or p['position'], source=source,
@@ -433,6 +443,10 @@ async def application_from_cv(file: UploadFile = File(...), source: str = Form('
         raise
     conn.execute('UPDATE employees SET cv_file = ?, cv_name = ? WHERE id = ?', (path, name, eid))
     event(conn, eid, user['id'], 'CV yüklendi', name)
+    if post:
+        conn.execute('UPDATE employees SET job_post_id = ? WHERE id = ?', (post['id'], eid))
+        event(conn, eid, user['id'], 'İlana bağlandı', post['title'])
+        _job_imported(conn, post['id'], source)
     profile = dict(r['profile'])
     if r['warnings']:
         profile['notes'] = ' '.join(filter(None, [profile.get('notes'), 'Otomatik okuma notu: ' + ' · '.join(r['warnings'])]))
@@ -690,6 +704,168 @@ def cancel_interview(iid: int, user=Depends(hr_user), conn=db.DB):
     conn.execute("UPDATE hr_interviews SET status = 'IPTAL' WHERE id = ?", (iid,))
     event(conn, r['employee_id'], user['id'], f'{APP_STAGES.get(r["stage"], "Mülakat")} iptal edildi', f'{r["start_at"][:10]} {r["start_at"][11:]}')
     return {'ok': True}
+
+
+# ---------- İlan Yönetimi
+# Kariyer.net, Eleman Online ve LinkedIn'de açılan ilanlar burada kayıt altına alınır. Bu platformların işverenlere açık bir
+# API'si olmadığından ilan açma/kapama ve başvuru çekme platform üzerinden kendiliğinden yapılamaz; "İçeri Al" platformdan
+# indirilen CV'leri toplu alır, CV Yükle hattıyla okuyup adayları ilana bağlı olarak Aday Havuzu'na ekler.
+
+JOB_PLATFORMS = ['Kariyer.net', 'Eleman Online', 'LinkedIn', 'İŞKUR', 'Şirket web sitesi', 'Diğer']
+JOB_STATUSES = {'TASLAK': 'Taslak', 'YAYINDA': 'Yayında', 'KAPALI': 'Kapalı'}
+
+
+class JobChannelIn(BaseModel):
+    id: Optional[int] = None
+    platform: str
+    url: Optional[str] = None
+    ref_no: Optional[str] = None
+    published_at: Optional[str] = None
+    expires_at: Optional[str] = None
+    applicants: Optional[int] = None
+
+
+class JobPostIn(BaseModel):
+    title: str
+    position: Optional[str] = None
+    department: Optional[str] = None
+    location: Optional[str] = None
+    description: Optional[str] = None
+    status: str = 'YAYINDA'
+    channels: list[JobChannelIn] = []
+
+
+def _job_fields(body: JobPostIn):
+    c = lambda v, n=200: (v or '').strip()[:n] or None   # noqa: E731
+    if not (body.title or '').strip():
+        raise HTTPException(400, 'İlan başlığı zorunlu')
+    if body.status not in JOB_STATUSES:
+        raise HTTPException(400, 'İlan durumu geçersiz')
+    if len(body.channels) > 12:
+        raise HTTPException(400, 'Bir ilana en çok 12 platform eklenebilir')
+    chans = []
+    for ch in body.channels:
+        if ch.platform not in JOB_PLATFORMS:
+            raise HTTPException(400, 'Platform geçersiz')
+        url = c(ch.url, 500)
+        if url and not re.match(r'^https?://', url, re.I):
+            raise HTTPException(400, f'{ch.platform}: ilan bağlantısı http:// ya da https:// ile başlamalı')
+        if ch.applicants is not None and not 0 <= ch.applicants <= 1_000_000:
+            raise HTTPException(400, 'Başvuru sayısı geçersiz')
+        pub, exp = _date(ch.published_at, 'Yayın tarihi'), _date(ch.expires_at, 'Bitiş tarihi')
+        if pub and exp and exp < pub:
+            raise HTTPException(400, f'{ch.platform}: bitiş tarihi yayın tarihinden önce olamaz')
+        chans.append({'id': ch.id, 'platform': ch.platform, 'url': url, 'ref_no': c(ch.ref_no, 80), 'published_at': pub, 'expires_at': exp,
+                      'applicants': ch.applicants})
+    return ({'title': body.title.strip()[:200], 'position': c(body.position), 'department': c(body.department), 'location': c(body.location),
+             'description': c(body.description, 8000), 'status': body.status}, chans)
+
+
+def _job_post(conn, pid):
+    p = db.row(conn.execute('SELECT * FROM hr_job_posts WHERE id = ?', (pid,)))
+    if not p:
+        raise HTTPException(404, 'İlan bulunamadı')
+    return p
+
+
+def _save_channels(conn, pid, chans):
+    old = {r[0] for r in conn.execute('SELECT id FROM hr_job_post_channels WHERE post_id = ?', (pid,))}
+    keep = set()
+    for ch in chans:
+        vals = (ch['platform'], ch['url'], ch['ref_no'], ch['published_at'], ch['expires_at'], ch['applicants'])
+        if ch['id'] in old:
+            conn.execute('UPDATE hr_job_post_channels SET platform = ?, url = ?, ref_no = ?, published_at = ?, expires_at = ?, applicants = ? WHERE id = ?',
+                         (*vals, ch['id']))
+            keep.add(ch['id'])
+        else:
+            conn.execute('INSERT INTO hr_job_post_channels (post_id, platform, url, ref_no, published_at, expires_at, applicants) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                         (pid, *vals))
+    for cid in old - keep:
+        conn.execute('DELETE FROM hr_job_post_channels WHERE id = ?', (cid,))
+
+
+@router.get('/job-posts')
+def list_job_posts(user=Depends(hr_user), conn=db.DB):
+    posts = db.rows(conn.execute("SELECT p.*, u.full_name AS created_by_name FROM hr_job_posts p LEFT JOIN users u ON u.id = p.created_by "
+                                 "ORDER BY CASE p.status WHEN 'YAYINDA' THEN 0 WHEN 'TASLAK' THEN 1 ELSE 2 END, p.id DESC"))
+    chans = {}
+    for ch in db.rows(conn.execute('SELECT * FROM hr_job_post_channels ORDER BY id')):
+        chans.setdefault(ch['post_id'], []).append(ch)
+    empty = lambda: {'total': 0, 'waiting': 0, 'rejected': 0, 'hired': 0, 'stages': {}, 'sources': {}}   # noqa: E731
+    counts = {}
+    for pid, status, stage, source, n in conn.execute(
+            "SELECT job_post_id, status, COALESCE(app_stage, 'BASVURU'), source, COUNT(*) FROM employees WHERE job_post_id IS NOT NULL "
+            "GROUP BY job_post_id, status, COALESCE(app_stage, 'BASVURU'), source"):
+        c = counts.setdefault(pid, empty())
+        c['total'] += n
+        c['sources'][source or 'Diğer'] = c['sources'].get(source or 'Diğer', 0) + n
+        if status == 'BASVURU':
+            c['waiting'] += n
+            c['stages'][stage] = c['stages'].get(stage, 0) + n
+        elif status == 'REDDEDILDI':
+            c['rejected'] += n
+        else:
+            c['hired'] += n
+    for p in posts:
+        p['channels'] = chans.get(p['id'], [])
+        p['status_label'] = JOB_STATUSES.get(p['status'], p['status'])
+        p['counts'] = counts.get(p['id']) or empty()
+    return posts
+
+
+@router.post('/job-posts')
+def create_job_post(body: JobPostIn, user=Depends(hr_user), conn=db.DB):
+    f, chans = _job_fields(body)
+    pid = conn.execute(f'INSERT INTO hr_job_posts ({", ".join(f)}, created_by, created_at, closed_at) VALUES ({",".join("?" * len(f))}, ?, ?, ?)',
+                       (*f.values(), user['id'], db.now(), db.now() if f['status'] == 'KAPALI' else None)).lastrowid
+    _save_channels(conn, pid, chans)
+    db.audit(conn, user['id'], 'İş ilanı kaydetti', 'job_post', pid, f['title'])
+    return {'id': pid}
+
+
+@router.put('/job-posts/{pid}')
+def update_job_post(pid: int, body: JobPostIn, user=Depends(hr_user), conn=db.DB):
+    old = _job_post(conn, pid)
+    f, chans = _job_fields(body)
+    closed = None if f['status'] != 'KAPALI' else old['closed_at'] if old['status'] == 'KAPALI' else db.now()
+    conn.execute(f'UPDATE hr_job_posts SET {", ".join(k + " = ?" for k in f)}, closed_at = ? WHERE id = ?', (*f.values(), closed, pid))
+    _save_channels(conn, pid, chans)
+    db.audit(conn, user['id'], 'İş ilanını güncelledi', 'job_post', pid, f['title'] + (f' · {JOB_STATUSES[f["status"]]}' if f['status'] != old['status'] else ''))
+    return {'ok': True}
+
+
+@router.delete('/job-posts/{pid}')
+def delete_job_post(pid: int, user=Depends(hr_user), conn=db.DB):
+    p = _job_post(conn, pid)
+    n = conn.execute('SELECT COUNT(*) FROM employees WHERE job_post_id = ?', (pid,)).fetchone()[0]
+    if n:
+        raise HTTPException(400, f'Bu ilana bağlı {n} aday var; ilan silinemez. Yayından kaldırmak için durumunu "Kapalı" yapın.')
+    conn.execute('DELETE FROM hr_job_post_channels WHERE post_id = ?', (pid,))
+    conn.execute('DELETE FROM hr_job_posts WHERE id = ?', (pid,))
+    db.audit(conn, user['id'], 'İş ilanını sildi', 'job_post', pid, p['title'])
+    return {'ok': True}
+
+
+class JobLinkIn(BaseModel):
+    job_post_id: Optional[int] = None
+
+
+@router.post('/employees/{eid}/job-post')
+def set_job_post(eid: int, body: JobLinkIn, user=Depends(hr_user), conn=db.DB):
+    """Adayı bir ilana bağlar (ya da bağı kaldırır)."""
+    e = _get(conn, eid)
+    if e['status'] not in ('BASVURU', 'REDDEDILDI'):
+        raise HTTPException(400, 'Yalnız iş başvuruları ilana bağlanır')
+    p = _job_post(conn, body.job_post_id) if body.job_post_id else None
+    conn.execute('UPDATE employees SET job_post_id = ? WHERE id = ?', (p['id'] if p else None, eid))
+    event(conn, eid, user['id'], 'İlana bağlandı' if p else 'İlan bağı kaldırıldı', p['title'] if p else None)
+    return {'ok': True}
+
+
+def _job_imported(conn, pid, platform):
+    """İçeri alınan her aday için ilanın o platform satırındaki sayaç ve son alım zamanı güncellenir."""
+    conn.execute('UPDATE hr_job_post_channels SET imported = imported + 1, last_import_at = ? '
+                 'WHERE id = (SELECT id FROM hr_job_post_channels WHERE post_id = ? AND platform = ? ORDER BY id LIMIT 1)', (db.now(), pid, platform))
 
 
 @router.post('/employees/{eid}/stage')

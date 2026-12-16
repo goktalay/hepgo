@@ -6,6 +6,7 @@ import { idCard } from '../idcard.js';
 import { api, fileUrl, upload } from '../api.js';
 import { personPane } from './finmoves.js';
 import { candidateAvatar, candidateView } from './hr_profile.js';
+import { cvUploadModal, jobPostsView, linkPostModal } from './hr_jobposts.js';
 import { INTERVIEW_STAGES, cancelInterview, interviewCalendar, interviewPlanModal, interviewStageModal, whenText } from './hr_interviews.js';
 import { qrSvg, qrSvgEl } from '../qr.js';
 import { emailsInput,
@@ -201,7 +202,8 @@ function renderApplications(view, head, list, m) {
     return [next
       ? h('button', { class: 'btn sm primary', type: 'button', title: 'Adayı bir sonraki aşamaya geçir', onclick: () => stageModal(e, next, STAGES, staff) }, `→ ${next[1]}`)
       : h('button', { class: 'btn sm primary', type: 'button', onclick: () => acceptModal(e) }, 'Kabul Et'),
-    h('button', { class: 'btn sm', type: 'button', onclick: () => rejectModal(e) }, 'Reddet')];
+    h('button', { class: 'btn sm', type: 'button', onclick: () => rejectModal(e) }, 'Reddet'),
+    h('button', { class: 'btn sm', type: 'button', title: 'Adayın başvurduğu ilanı seç', onclick: () => linkPostModal(e, reload) }, e.job_post_id ? 'İlan ✓' : 'İlana Bağla')];
   };
   const stageBar = e => {
     const cur = stageIx(e), live = e.status === 'BASVURU';
@@ -267,10 +269,20 @@ function renderApplications(view, head, list, m) {
   const extra = selectInput([['1', 'CV dışında eki olanlar'], ['0', 'Ek dosyası olmayanlar']], { all: 'Ek: Tümü' });
   const stageSel = selectInput(STAGES.map(([k, label]) => [k, `Aşama: ${label}`]), { all: 'Aşama: Tümü' });
   stageSel.value = pref('hr.app.stage', '');
+  // İlan süzgeci: ilan listesi ayrı istekle gelir; gelene dek yalnız "Tümü" görünür
+  const postSel = h('select', { class: 'input' }, h('option', { value: '' }, 'İlan: Tümü'));
+  let postPick = pref('hr.app.post', '');
+  api.get('/api/hr/job-posts').then(ps => {
+    for (const p of ps) postSel.appendChild(h('option', { value: p.id }, `İlan: ${p.title}`));
+    postSel.appendChild(h('option', { value: '0' }, 'İlan: Bağlı olmayanlar'));
+    postSel.value = postPick; if (postSel.value !== postPick) { postPick = ''; setPref('hr.app.post', ''); draw(); }
+  }).catch(() => {});
+  postSel.addEventListener('change', () => { postPick = postSel.value; setPref('hr.app.post', postPick); draw(); });
   const stageCounts = h('div', { class: 'cand-stagecounts' });
   const draw = () => {
     const rows = apps.filter(e => e.status === show && (!src.value || e.source === src.value) && gJob.test(e) && gArea.test(e) && gPos.test(e)
       && (!extra.value || (extra.value === '1') === (e.app_extra_count > 0)) && (!stageSel.value || e.app_stage === stageSel.value)
+      && (!postPick || (postPick === '0' ? !e.job_post_id : String(e.job_post_id) === postPick))
       && matches(q.value, e.name, e.tc_no, e.position, e.source_note, e.profile_headline, e.email));
     count.textContent = `${rows.length} aday`;
     // aşama özeti: her aşamada kaç aday var (tıklayınca o aşamaya süzer)
@@ -290,8 +302,8 @@ function renderApplications(view, head, list, m) {
     h('option', { value: 'REDDEDILDI' }, t('Durum: Reddedilenler ({n})', { n: apps.filter(e => e.status === 'REDDEDILDI').length })));
   statusSel.value = show;
   statusSel.addEventListener('change', () => { show = statusSel.value; setPref('hr.apps', show); rebuild(); draw(); });
-  const seg = segmented([['pool', 'Aday Havuzu'], ['cal', 'Görüşme Takvimi']], mode, v => { mode = v; setPref('hr.apps.mode', v); paint(); });
-  const calBox = h('div');
+  const seg = segmented([['pool', 'Aday Havuzu'], ['cal', 'Görüşme Takvimi'], ['posts', 'İlan Yönetimi']], mode, v => { mode = v; setPref('hr.apps.mode', v); paint(); });
+  const calBox = h('div'), postsBox = h('div');
   const count = h('span', { class: 'muted', style: { fontSize: '12.5px' } });
   const rebuild = () => { gJob.build(); gArea.build(); gPos.build(); };
   q.addEventListener('input', draw);
@@ -300,67 +312,26 @@ function renderApplications(view, head, list, m) {
   stageSel.addEventListener('change', () => { setPref('hr.app.stage', stageSel.value); draw(); });
   rebuild();
   const add = h('button', { class: 'btn primary', onclick: () => applicationForm(m) }, '＋ Personel Ekle');
-  const cvBtn = h('button', { class: 'btn', type: 'button', title: 'CV dosyasından aday kaydı ve Aday Özeti kendiliğinden oluşturulur', onclick: () => cvUploadModal(m) }, '↑ CV Yükle');
-  const poolEls = [h('div', { class: 'filters cand-filters' }, statusSel, stageSel, gJob.el, gArea.el, gPos.el, extra, h('span', { class: 'spacer' }), count), stageCounts, body];
+  const cvBtn = h('button', { class: 'btn', type: 'button', title: 'CV dosyasından aday kaydı ve Aday Özeti kendiliğinden oluşturulur', onclick: () => cvUploadModal(m, { done: r => { if (r.lastId) { setPref('hr.app.sel', r.lastId); setPref('hr.apps', 'BASVURU'); } if (r.added) reload(); } }) }, '↑ CV Yükle');
+  const poolEls = [h('div', { class: 'filters cand-filters' }, statusSel, stageSel, postSel, gJob.el, gArea.el, gPos.el, extra, h('span', { class: 'spacer' }), count), stageCounts, body];
   const poolOnly = [q, src];
   const paint = () => {
     for (const el of [...poolEls, ...poolOnly]) el.style.display = mode === 'pool' ? '' : 'none';
     calBox.style.display = mode === 'cal' ? '' : 'none';
+    postsBox.style.display = mode === 'posts' ? '' : 'none';
+    if (mode === 'posts') { clear(calBox); return clear(postsBox, jobPostsView({ m, refresh: reload,
+      openPool: id => { setPref('hr.app.post', String(id)); setPref('hr.app.stage', ''); setPref('hr.apps', 'BASVURU'); setPref('hr.apps.mode', 'pool'); reload(); } })); }
+    clear(postsBox);
     if (mode === 'cal') clear(calBox, interviewCalendar({ stages: STAGES.filter(([k]) => INTERVIEW_STAGES.includes(k)), staff,
       openCandidate: id => { setPref('hr.app.sel', id); setPref('hr.apps', 'BASVURU'); setPref('hr.app.stage', ''); setPref('hr.apps.mode', 'pool'); reload(); } }));
     else { clear(calBox); draw(); }
   };
   clear(view, head('İş başvuruları: kabul edilince personel olur', [cvBtn, add]),
-    h('div', { class: 'filters' }, seg, h('span', { class: 'spacer' }), q, src), ...poolEls, calBox);
+    h('div', { class: 'filters' }, seg, h('span', { class: 'spacer' }), q, src), ...poolEls, calBox, postsBox);
   paint();
 }
 
 const reload = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
-
-// CV Yükle: seçilen her CV sırayla sunucuya gönderilir; sunucu CV'yi okuyup aday kaydını, Türkçe Aday Özeti'ni ve (varsa)
-// fotoğrafını oluşturur. Yeni aday listenin en başına gelir ve seçili açılır.
-function cvUploadModal(m) {
-  const file = h('input', { class: 'input', type: 'file', multiple: true, accept: '.pdf,.doc,.docx,.odt,.rtf,.txt,.jpg,.jpeg,.png,.webp' });
-  const source = selectInput(m.sources.map(s => [s, s]));
-  source.value = 'Doğrudan başvuru';
-  const position = h('input', { class: 'input', placeholder: 'Boş bırakılırsa CV’de yazan kullanılır' });
-  const log = h('div', { class: 'cv-up-log' });
-  let busy = false, lastId = null, done = 0;
-  const line = (name, text, cls = '') => { const el = h('div', { class: `cv-up-row ${cls}` }, h('b', null, name), h('span', null, text)); log.appendChild(el); return el; };
-  const run = async () => {
-    const files = [...file.files];
-    if (!files.length) throw new Error('En az bir CV dosyası seçin');
-    if (busy) return true;
-    busy = true;
-    clear(log);
-    for (const f of files) {
-      const row = line(f.name, 'Okunuyor… (bir dakikayı bulabilir)');
-      try {
-        const fd = new FormData();
-        fd.append('file', f); fd.append('source', source.value); fd.append('position', position.value);
-        const r = await upload('/api/hr/applications/from-cv', fd);
-        lastId = r.id; done++;
-        row.className = 'cv-up-row ok';
-        row.lastChild.textContent = t('Eklendi: {name}', { name: r.name }) + (r.photo ? ' · fotoğraf alındı' : '') + (r.warnings?.length ? ` · not: ${r.warnings.join(' · ')}` : '');
-      } catch (err) {
-        row.className = 'cv-up-row err';
-        row.lastChild.textContent = err.message || 'Yüklenemedi';
-      }
-    }
-    busy = false;
-    file.value = '';
-    if (lastId) { setPref('hr.app.sel', lastId); setPref('hr.apps', 'BASVURU'); }
-    if (done) { toast(t('{n} aday eklendi', { n: done })); done = 0; reload(); }
-    return true;   // pencere açık kalır: sonuçlar görünsün, yeni dosya eklenebilsin
-  };
-  modal({
-    title: 'CV Yükle',
-    body: h('div', null,
-      h('p', { class: 'small muted', style: { marginTop: 0 } }, 'CV dosyası yapay zekâ ile okunur; aday kaydı, Türkçe Aday Özeti ve varsa fotoğrafı kendiliğinden oluşturulur. CV’de yazmayan bilgi eklenmez; oluşan özeti kontrol edip düzeltebilirsiniz.'),
-      field('CV dosyaları (PDF, Word ya da resim) *', file), field('Başvuru kaynağı', source), field('Başvurduğu pozisyon', position), log),
-    actions: [{ label: 'Kapat' }, { label: 'Yükle ve Oku', class: 'primary', onClick: run }],
-  });
-}
 
 // Aşama değişikliği: mülakat notu isteğe bağlıdır ve adayın geçmişine yazılır.
 function stageModal(e, [key, label], stages, staff = []) {

@@ -69,4 +69,11 @@ a.post('/api/users', json={'username': 'saha@test', 'full_name': 'Saha Kişi', '
 k = TestClient(app).__enter__()
 assert k.post('/api/auth/login', json={'username': 'saha@test', 'password': 'Deneme-Sifre-9x!'}).status_code == 200
 assert k.get('/api/hr/job-posts').status_code == 403 and k.post('/api/hr/job-posts', json={'title': 'x'}).status_code == 403
+# maaş: serbest metin, 120 karakterle sınırlı; gönderilmezse boşalır
+ps = a.post('/api/hr/job-posts', json={'title': 'Maaşlı İlan', 'salary': '  ₺40.000 - ₺50.000 (net, aylık) ', 'channels': []}).json()['id']
+assert next(x for x in a.get('/api/hr/job-posts').json() if x['id'] == ps)['salary'] == '₺40.000 - ₺50.000 (net, aylık)'
+assert a.put(f'/api/hr/job-posts/{ps}', json={'title': 'Maaşlı İlan', 'salary': 'x' * 300, 'status': 'YAYINDA', 'channels': []}).status_code == 200
+assert len(next(x for x in a.get('/api/hr/job-posts').json() if x['id'] == ps)['salary']) == 120
+assert a.put(f'/api/hr/job-posts/{ps}', json={'title': 'Maaşlı İlan', 'status': 'YAYINDA', 'channels': []}).status_code == 200
+assert next(x for x in a.get('/api/hr/job-posts').json() if x['id'] == ps)['salary'] is None
 print('ilan testi TAMAM', flush=True); os._exit(0)

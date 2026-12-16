@@ -920,6 +920,7 @@ class JobPostIn(BaseModel):
     position: Optional[str] = None
     department: Optional[str] = None
     location: Optional[str] = None
+    salary: Optional[str] = None
     description: Optional[str] = None
     status: str = 'YAYINDA'
     channels: list[JobChannelIn] = []
@@ -947,7 +948,7 @@ def _job_fields(body: JobPostIn):
             raise HTTPException(400, f'{ch.platform}: bitiş tarihi yayın tarihinden önce olamaz')
         chans.append({'id': ch.id, 'platform': ch.platform, 'url': url, 'ref_no': c(ch.ref_no, 80), 'published_at': pub, 'expires_at': exp,
                       'applicants': ch.applicants})
-    return ({'title': body.title.strip()[:200], 'position': c(body.position), 'department': c(body.department), 'location': c(body.location),
+    return ({'title': body.title.strip()[:200], 'position': c(body.position), 'department': c(body.department), 'location': c(body.location), 'salary': c(body.salary, 120),
              'description': c(body.description, 8000), 'status': body.status}, chans)
 
 

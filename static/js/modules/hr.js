@@ -331,8 +331,11 @@ function renderApplications(view, head, list, m) {
     for (const el of [...poolEls, ...poolOnly]) el.style.display = mode === 'pool' ? '' : 'none';
     calBox.style.display = mode === 'cal' ? '' : 'none';
     postsBox.style.display = mode === 'posts' ? '' : 'none';
-    if (mode === 'posts') { clear(calBox); return clear(postsBox, jobPostsView({ m, refresh: reload,
-      openPool: id => { setPref('hr.app.post', String(id)); setPref('hr.app.stage', ''); setPref('hr.apps', 'BASVURU'); setPref('hr.apps.mode', 'pool'); reload(); } })); }
+    if (mode === 'posts') { clear(calBox); return clear(postsBox, jobPostsView({ m, people: list, refresh: reload,
+      openCandidate: e => {
+        if (e.status !== 'BASVURU' && e.status !== 'REDDEDILDI') { location.hash = `#/hr/${e.id}`; return; }
+        setPref('hr.app.sel', e.id); setPref('hr.app.post', String(e.job_post_id)); setPref('hr.app.stage', ''); setPref('hr.apps', e.status); setPref('hr.apps.mode', 'pool'); reload();
+      } })); }
     clear(postsBox);
     if (mode === 'cal') clear(calBox, interviewCalendar({ stages: STAGES.filter(([k]) => INTERVIEW_STAGES.includes(k)), staff,
       openCandidate: id => { setPref('hr.app.sel', id); setPref('hr.apps', 'BASVURU'); setPref('hr.app.stage', ''); setPref('hr.apps.mode', 'pool'); reload(); } }));

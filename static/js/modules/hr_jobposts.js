@@ -3,7 +3,9 @@
 // "İçeri Al", platformun işveren panelinden indirilen CV'leri toplu alır; her CV okunur ve aday ilana bağlı olarak
 // Aday Havuzu'na eklenir (aynı aday ikinci kez açılmaz; var olan kayıt ilana bağlanır).
 import { api, upload } from '../api.js';
-import { clear, field, fmtDate, h, matches, modal, selectInput, t, toast } from '../ui.js';
+import { clear, field, fmtDate, h, matches, modal, pref, selectInput, setPref, t, toast } from '../ui.js';
+import { scoreTag } from './hr_interviews.js';
+import { candidateAvatar } from './hr_profile.js';
 
 const pad = n => String(n).padStart(2, '0');
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -85,6 +87,7 @@ function postForm(m, post, done) {
   const position = h('input', { class: 'input', value: v.position || '', placeholder: 'Adaya yazılacak pozisyon (boşsa ilan başlığı)' });
   const department = h('input', { class: 'input', value: v.department || '' });
   const loc = h('input', { class: 'input', value: v.location || '', placeholder: 'ör. Ankara / hibrit' });
+  const salary = h('input', { class: 'input', value: v.salary || '', maxlength: 120, placeholder: 'ör. ₺40.000 - ₺50.000 (net, aylık)' });
   const status = selectInput(Object.entries(m.job_statuses), { all: null, value: v.status });
   const desc = h('textarea', { class: 'input', rows: 4, placeholder: 'İlan metni / aranan nitelikler (isteğe bağlı)' }, v.description || '');
   const rows = h('div', { class: 'jp-chrows' });
@@ -107,13 +110,13 @@ function postForm(m, post, done) {
   modal({
     title: post ? 'İlanı Düzenle' : 'Yeni İlan', wide: true,
     body: h('div', null,
-      h('div', { class: 'jp-form' }, field('İlan başlığı *', title), field('Pozisyon', position), field('Birim', department), field('Yer', loc), field('Durum', status)),
+      h('div', { class: 'jp-form' }, field('İlan başlığı *', title), field('Pozisyon', position), field('Birim', department), field('Yer', loc), field('Maaş', salary), field('Durum', status)),
       field('Açıklama', desc),
       h('div', { class: 'jp-chhead' }, h('b', null, 'Yayınlandığı platformlar'), h('button', { class: 'btn sm', type: 'button', onclick: () => addRow() }, '+ Platform ekle')),
       rows,
       h('p', { class: 'small muted' }, '“Başvuru sayısı” işveren panelinde gördüğünüz sayıdır; içeri alınanlarla karşılaştırmak için elle girilir.')),
     actions: [{ label: 'Vazgeç' }, { label: 'Kaydet', class: 'primary', onClick: async () => {
-      const body = { title: title.value, position: position.value, department: department.value, location: loc.value, description: desc.value, status: status.value,
+      const body = { title: title.value, position: position.value, department: department.value, location: loc.value, salary: salary.value, description: desc.value, status: status.value,
         channels: chans.map(r => ({ id: r.id, platform: r.platform.value, url: r.url.value, ref_no: r.ref.value, published_at: r.pub.value || null, expires_at: r.exp.value || null,
           applicants: r.n.value === '' ? null : Number(r.n.value) })) };
       if (post) await api.put(`/api/hr/job-posts/${post.id}`, body); else await api.post('/api/hr/job-posts', body);
@@ -137,20 +140,22 @@ export async function linkPostModal(e, done) {
   });
 }
 
-// ---------- İlan listesi
-// m: İK meta; openPool(postId): Aday Havuzu'nu o ilana süzülmüş açar; refresh(): aday listesini yeniler (içeri alımdan sonra)
-export function jobPostsView({ m, openPool, refresh }) {
+// ---------- İlan listesi: Aday Havuzu ile aynı düzen: solda ilanlar, sağda seçilen ilanın ayrıntısı ve ilana bağlı adaylar.
+// m: İK meta; people: tüm personel/aday listesi (job_post_id ile); openCandidate(e): adayı Aday Havuzu'nda açar;
+// refresh(): aday listesini yeniler (içeri alımdan sonra)
+export function jobPostsView({ m, people = [], openCandidate, refresh }) {
   const root = h('div', { class: 'jp' });
   const q = h('input', { class: 'input', type: 'search', placeholder: 'İlan ara…', style: { width: '200px' } });
   const st = selectInput(Object.entries(m.job_statuses), { all: 'Durum: Tümü' });
   const pl = selectInput(m.job_platforms.map(p => [p, p]), { all: 'Platform: Tümü' });
   const count = h('span', { class: 'muted', style: { fontSize: '12.5px' } });
-  const list = h('div', { class: 'jp-list' });
-  let posts = [];
+  const side = h('div', { class: 'cand-list' }), panel = h('div', { class: 'cand-panel' });
+  let posts = [], sel = Number(pref('hr.jp.sel', 0)) || null;
   const load = async () => { posts = await api.get('/api/hr/job-posts'); draw(); };
+  const bodyOf = (p, over = {}) => ({ title: p.title, position: p.position, department: p.department, location: p.location, salary: p.salary, description: p.description, status: p.status,
+    channels: p.channels.map(c => ({ id: c.id, platform: c.platform, url: c.url, ref_no: c.ref_no, published_at: c.published_at, expires_at: c.expires_at, applicants: c.applicants })), ...over });
   const setStatus = async (p, status) => {
-    await api.put(`/api/hr/job-posts/${p.id}`, { title: p.title, position: p.position, department: p.department, location: p.location, description: p.description, status,
-      channels: p.channels.map(c => ({ id: c.id, platform: c.platform, url: c.url, ref_no: c.ref_no, published_at: c.published_at, expires_at: c.expires_at, applicants: c.applicants })) });
+    await api.put(`/api/hr/job-posts/${p.id}`, bodyOf(p, { status }));
     toast(status === 'KAPALI' ? 'İlan kapatıldı' : 'İlan yeniden açıldı');
     load();
   };
@@ -159,51 +164,87 @@ export function jobPostsView({ m, openPool, refresh }) {
     actions: [{ label: 'Vazgeç' }, { label: 'Sil', class: 'danger', onClick: async () => { await api.del(`/api/hr/job-posts/${p.id}`); toast('İlan silindi'); load(); } }],
   });
   const stages = Object.entries(m.app_stages || {});
-  const card = p => {
-    const c = p.counts;
+  const candState = e => e.status === 'BASVURU' ? h('em', { class: `cand-stagetag st-${e.app_stage || 'BASVURU'}` }, (m.app_stages || {})[e.app_stage] || 'Başvuru')
+    : e.status === 'REDDEDILDI' ? h('span', { class: 'badge red' }, 'Reddedildi') : h('span', { class: 'badge green' }, 'İşe alındı');
+  const rank = e => e.status === 'BASVURU' ? 0 : e.status === 'REDDEDILDI' ? 2 : 1;
+  const candidatesOf = p => people.filter(e => e.job_post_id === p.id)
+    .sort((a, b) => rank(a) - rank(b) || (b.applied_at || b.created_at || '').localeCompare(a.applied_at || a.created_at || '') || b.id - a.id);
+  const info = (label, value, cls = '') => h('div', { class: `jp-inf ${cls}` }, h('small', null, label), h('b', null, value || '—'));
+  const detail = p => {
+    const c = p.counts, cands = candidatesOf(p);
     const platApplicants = p.channels.reduce((a, ch) => a + (ch.applicants || 0), 0);
     const gap = platApplicants > c.total ? platApplicants - c.total : 0;
-    return h('div', { class: `jp-card ${p.status === 'KAPALI' ? 'closed' : ''}` },
-      h('div', { class: 'jp-top' },
-        h('div', { class: 'jp-title' }, h('b', null, p.title), h('span', { class: `badge ${STATUS_CLS[p.status] || 'gray'}` }, p.status_label),
-          h('small', null, [p.position && p.position !== p.title ? p.position : null, p.department, p.location].filter(Boolean).join(' · '))),
-        h('div', { class: 'jp-acts' },
-          p.status !== 'KAPALI' ? h('button', { class: 'btn primary sm', type: 'button', title: 'Platformdan indirilen CV’leri toplu al', onclick: () => cvUploadModal(m, { post: p, done: r => { load(); if (r.added) refresh?.(); } }) }, '↓ İçeri Al') : null,
-          h('button', { class: 'btn sm', type: 'button', disabled: !c.total, onclick: () => openPool(p.id) }, t('Adayları Gör ({n})', { n: c.total })),
-          h('button', { class: 'btn sm', type: 'button', onclick: () => postForm(m, p, load) }, 'Düzenle'),
-          p.status === 'KAPALI' ? h('button', { class: 'btn sm', type: 'button', onclick: () => setStatus(p, 'YAYINDA') }, 'Yeniden Aç')
-            : h('button', { class: 'btn sm', type: 'button', onclick: () => setStatus(p, 'KAPALI') }, 'Kapat'),
-          !c.total ? h('button', { class: 'btn sm', type: 'button', onclick: () => remove(p) }, 'Sil') : null)),
-      h('div', { class: 'jp-chans' }, p.channels.length ? p.channels.map(ch => {
-        const s = p.status === 'KAPALI' ? null : channelState(ch);
-        return h('div', { class: `jp-chan ${PLAT_CLS[ch.platform] || ''}` },
-          h('b', null, ch.platform),
-          ch.url ? h('a', { href: ch.url, target: '_blank', rel: 'noopener noreferrer' }, 'İlanı aç ↗') : h('small', { class: 'muted' }, 'bağlantı yok'),
-          ch.ref_no ? h('small', null, `No: ${ch.ref_no}`) : null,
-          h('small', null, [ch.published_at ? `Yayın ${fmtDate(ch.published_at)}` : null, ch.expires_at ? `Bitiş ${fmtDate(ch.expires_at)}` : null].filter(Boolean).join(' · ') || 'tarih girilmemiş'),
-          s ? h('span', { class: `badge ${s[0]}` }, s[1]) : null,
-          h('small', null, [ch.applicants != null ? t('platformda {n} başvuru', { n: ch.applicants }) : null, t('içeri alınan {n}', { n: ch.imported || 0 }),
-            ch.last_import_at ? `son alım ${fmtDate(ch.last_import_at)}` : null].filter(Boolean).join(' · ')));
-      }) : h('small', { class: 'muted' }, 'Platform eklenmemiş — “Düzenle” ile yayınlandığı platformları girin.')),
-      h('div', { class: 'jp-stats' },
-        h('span', { class: 'jp-stat' }, 'Toplam aday', h('b', null, String(c.total))),
-        stages.map(([k, label]) => h('span', { class: `cand-stagetag st-${k}` }, `${label} ${c.stages[k] || 0}`)),
-        c.rejected ? h('span', { class: 'jp-stat' }, 'Reddedilen', h('b', null, String(c.rejected))) : null,
-        c.hired ? h('span', { class: 'jp-stat ok' }, 'İşe alınan', h('b', null, String(c.hired))) : null,
-        gap ? h('span', { class: 'badge yellow', title: 'Platformda görünen başvuru sayısı, buraya alınan adaylardan fazla' }, t('{n} başvuru içeri alınmamış', { n: gap })) : null));
+    return h('div', { class: 'jp-detail' },
+      h('div', { class: `jp-card ${p.status === 'KAPALI' ? 'closed' : ''}` },
+        h('div', { class: 'jp-top' },
+          h('div', { class: 'jp-title' }, h('b', null, p.title), h('span', { class: `badge ${STATUS_CLS[p.status] || 'gray'}` }, p.status_label)),
+          h('div', { class: 'jp-acts' },
+            p.status !== 'KAPALI' ? h('button', { class: 'btn primary sm', type: 'button', title: 'Platformdan indirilen CV’leri toplu al', onclick: () => cvUploadModal(m, { post: p, done: r => { if (r.added || r.dup) refresh?.(); else load(); } }) }, '↓ İçeri Al') : null,
+            h('button', { class: 'btn sm', type: 'button', onclick: () => postForm(m, p, load) }, 'Düzenle'),
+            p.status === 'KAPALI' ? h('button', { class: 'btn sm', type: 'button', onclick: () => setStatus(p, 'YAYINDA') }, 'Yeniden Aç')
+              : h('button', { class: 'btn sm', type: 'button', onclick: () => setStatus(p, 'KAPALI') }, 'Kapat'),
+            !c.total ? h('button', { class: 'btn sm', type: 'button', onclick: () => remove(p) }, 'Sil') : null)),
+        h('div', { class: 'jp-infos' }, info('Maaş', p.salary, 'sal'), info('Yer', p.location), info('Birim', p.department),
+          info('Pozisyon', p.position || p.title), p.closed_at ? info('Kapanış', fmtDate(p.closed_at)) : null),
+        h('div', { class: 'jp-chans' }, p.channels.length ? p.channels.map(ch => {
+          const s = p.status === 'KAPALI' ? null : channelState(ch);
+          return h('div', { class: `jp-chan ${PLAT_CLS[ch.platform] || ''}` },
+            h('b', null, ch.platform),
+            ch.url ? h('a', { href: ch.url, target: '_blank', rel: 'noopener noreferrer' }, 'İlanı aç ↗') : h('small', { class: 'muted' }, 'bağlantı yok'),
+            ch.ref_no ? h('small', null, `No: ${ch.ref_no}`) : null,
+            h('small', null, [ch.published_at ? `Yayın ${fmtDate(ch.published_at)}` : null, ch.expires_at ? `Bitiş ${fmtDate(ch.expires_at)}` : null].filter(Boolean).join(' · ') || 'tarih girilmemiş'),
+            s ? h('span', { class: `badge ${s[0]}` }, s[1]) : null,
+            h('small', null, [ch.applicants != null ? t('platformda {n} başvuru', { n: ch.applicants }) : null, t('içeri alınan {n}', { n: ch.imported || 0 }),
+              ch.last_import_at ? `son alım ${fmtDate(ch.last_import_at)}` : null].filter(Boolean).join(' · ')));
+        }) : h('small', { class: 'muted' }, 'Platform eklenmemiş — “Düzenle” ile yayınlandığı platformları girin.')),
+        h('div', { class: 'jp-stats' },
+          h('span', { class: 'jp-stat' }, 'Toplam aday', h('b', null, String(c.total))),
+          stages.map(([k, label]) => h('span', { class: `cand-stagetag st-${k}` }, `${label} ${c.stages[k] || 0}`)),
+          c.rejected ? h('span', { class: 'jp-stat' }, 'Reddedilen', h('b', null, String(c.rejected))) : null,
+          c.hired ? h('span', { class: 'jp-stat ok' }, 'İşe alınan', h('b', null, String(c.hired))) : null,
+          gap ? h('span', { class: 'badge yellow', title: 'Platformda görünen başvuru sayısı, buraya alınan adaylardan fazla' }, t('{n} başvuru içeri alınmamış', { n: gap })) : null),
+        p.description ? h('details', { class: 'jp-desc' }, h('summary', null, 'İlan metni'), h('div', null, p.description)) : null),
+      h('div', { class: 'jp-cands' },
+        h('div', { class: 'jp-cands-h' }, h('b', null, t('Bağlı Adaylar ({n})', { n: cands.length }))),
+        cands.length ? h('div', { class: 'jp-candlist' }, cands.map(e => h('button', { type: 'button', class: `cand-item st-${e.app_stage || 'BASVURU'}`, title: e.status === 'BASVURU' || e.status === 'REDDEDILDI' ? 'Aday Havuzu’nda aç' : 'Personel kaydını aç',
+          onclick: () => openCandidate?.(e) },
+          candidateAvatar(e),
+          h('span', { class: 'cand-item-t' }, h('b', null, e.name), h('small', null, e.profile_headline || e.position || e.email || '—'),
+            h('span', { class: 'cand-item-m' }, candState(e), fmtDate(e.applied_at || e.created_at), scoreTag(e.iv_score), e.cv_file ? h('i', null, 'CV') : null,
+              e.source && e.source !== 'Doğrudan başvuru' ? h('i', null, e.source) : null)))))
+          : h('div', { class: 'cand-empty' }, p.status === 'KAPALI' ? 'Bu ilana bağlı aday yok. Aday Havuzu’nda adayı açıp “İlana Bağla” ile bu ilana bağlayabilirsiniz.'
+            : 'Bu ilana bağlı aday yok. “İçeri Al” ile platformdan indirdiğiniz CV’leri alın ya da Aday Havuzu’nda adayı “İlana Bağla” ile bağlayın.')));
+  };
+  const open = id => {
+    sel = id; setPref('hr.jp.sel', id);
+    for (const el of side.children) el.classList?.toggle('on', Number(el.dataset.id) === id);
+    const p = posts.find(x => x.id === id);
+    clear(panel, p ? detail(p) : null);
   };
   const draw = () => {
     const rows = posts.filter(p => (!st.value || p.status === st.value) && (!pl.value || p.channels.some(c => c.platform === pl.value))
-      && matches(q.value, p.title, p.position, p.department, p.location, ...p.channels.map(c => c.ref_no)));
+      && matches(q.value, p.title, p.position, p.department, p.location, p.salary, ...p.channels.map(c => c.ref_no)));
     count.textContent = t('{n} ilan', { n: rows.length });
-    clear(list, rows.length ? rows.map(card) : h('div', { class: 'cand-empty' }, posts.length ? 'Süzgece uyan ilan yok' : 'Henüz kayıtlı ilan yok. “+ Yeni İlan” ile platformlarda açtığınız ilanları ekleyin.'));
+    if (!rows.length) {
+      clear(panel);
+      return clear(side, h('div', { class: 'cand-empty' }, posts.length ? 'Süzgece uyan ilan yok' : 'Henüz kayıtlı ilan yok. “+ Yeni İlan” ile platformlarda açtığınız ilanları ekleyin.'));
+    }
+    clear(side, rows.map(p => h('button', { type: 'button', class: `cand-item jp-item ${p.status === 'KAPALI' ? 'closed' : ''}`, 'data-id': p.id,
+      onclick: () => { open(p.id); if (window.innerWidth < 1000) panel.scrollIntoView({ behavior: 'smooth' }); } },
+      h('span', { class: 'cand-item-t' }, h('b', null, p.title),
+        h('small', null, [p.location, p.department].filter(Boolean).join(' · ') || '—'),
+        h('span', { class: 'jp-item-sal' }, h('small', null, 'Maaş'), p.salary || '—'),
+        h('span', { class: 'cand-item-m' }, h('span', { class: `badge ${STATUS_CLS[p.status] || 'gray'}` }, p.status_label),
+          h('u', null, t('{n} aday', { n: p.counts.total })), [...new Set(p.channels.map(c => c.platform))].map(x => h('i', null, x)))))));
+    if (!rows.some(p => p.id === sel)) sel = rows[0].id;
+    open(sel);
   };
   for (const el of [q, st, pl]) el.addEventListener(el === q ? 'input' : 'change', draw);
   clear(root,
     h('div', { class: 'filters' }, st, pl, q, h('span', { class: 'spacer' }), count,
       h('button', { class: 'btn primary', type: 'button', onclick: () => postForm(m, null, load) }, '+ Yeni İlan')),
     h('div', { class: 'jp-note' }, h('b', null, 'Platform bağlantısı: '), API_NOTE),
-    list);
+    h('div', { class: 'cand-layout' }, side, panel));
   load();
   return root;
 }

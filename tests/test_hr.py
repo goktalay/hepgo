@@ -75,6 +75,16 @@ def main():
         ok(ik.post(f'/api/hr/employees/{aid}/reopen'))
         # Kabul: görev ve resmi işe başlama tarihi zorunlu
         assert ik.post(f'/api/hr/employees/{aid}/accept', json={'title': 'Montaj', 'start_date': ''}).status_code == 400
+        # aşamalar: doğrudan kabul yok, aşama atlanmaz; sırayla Onay'a gelince kabul edilir
+        assert 'Onay' in ik.post(f'/api/hr/employees/{aid}/accept', json={'title': 'Montaj Teknisyeni', 'start_date': d(3)}).json()['detail']
+        assert ik.post(f'/api/hr/employees/{aid}/stage', json={'stage': 'IDARI'}).status_code == 400
+        assert ik.post(f'/api/hr/employees/{aid}/stage', json={'stage': 'YOK'}).status_code == 400
+        for st in ('TEKNIK', 'IDARI', 'YONETIM'):
+            ok(ik.post(f'/api/hr/employees/{aid}/stage', json={'stage': st, 'note': 'olumlu'}))
+        ok(ik.post(f'/api/hr/employees/{aid}/stage', json={'stage': 'TEKNIK'}))   # geri dönüş serbest
+        assert ok(ik.get(f'/api/hr/employees/{aid}'))['app_stage'] == 'TEKNIK'
+        for st in ('IDARI', 'YONETIM', 'ONAY'):
+            ok(ik.post(f'/api/hr/employees/{aid}/stage', json={'stage': st}))
         ok(ik.post(f'/api/hr/employees/{aid}/accept', json={'title': 'Montaj Teknisyeni', 'salary': 30000, 'start_date': d(3)}))
         e = ok(ik.get(f'/api/hr/employees/{aid}'))
         assert (e['status'], e['title'], e['salary'], e['start_date']) == ('AKTIF', 'Montaj Teknisyeni', 30000, d(3))

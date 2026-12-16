@@ -105,6 +105,9 @@ SHAREABLE_LEVELS = ('GENEL', 'KURUM_ICI')
 ADDRESS_LABELS = ['Ev', 'İkametgâh', 'Tebligat', 'Acil durum', 'Diğer']
 LEAVE_KINDS = {'UCRETLI': 'Ücretli izin', 'UCRETSIZ': 'Ücretsiz izin'}
 STATUSES = {'BASVURU': 'İş başvurusu', 'REDDEDILDI': 'Reddedildi', 'AKTIF': 'Aktif', 'AYRILDI': 'Ayrıldı'}
+# Aday aşamaları (sıralı). Aday aşamaları tek tek geçer; yalnız son aşamadaki (Onay) aday kabul edilip personel olur.
+APP_STAGES = {'BASVURU': 'Başvuru', 'TEKNIK': 'Teknik Mülakat', 'IDARI': 'İdari Mülakat', 'YONETIM': 'Yönetim Mülakatı', 'ONAY': 'Onay'}
+STAGE_ORDER = list(APP_STAGES)
 
 
 def _hr_file_guard(user, name):
@@ -205,6 +208,7 @@ def leave_days(a, b):
 def _enrich(conn, e, files=None):
     files = files if files is not None else current_files(conn, e['id'])
     e['name'] = f'{e["first_name"]} {e["last_name"]}'.strip()
+    e['app_stage'] = e.get('app_stage') if e.get('app_stage') in APP_STAGES else 'BASVURU'
     e['is_intern'] = _is_intern(conn, e.get('user_id'))   # stajer → zorunlu evrak muaf
     need = required_kinds(e)
     e['missing'] = [FILE_KINDS[k] for k in need if k not in files] if e['status'] == 'AKTIF' else []
@@ -271,6 +275,11 @@ class RejectIn(BaseModel):
     reason: str
 
 
+class StageIn(BaseModel):
+    stage: str
+    note: Optional[str] = None
+
+
 class AcceptIn(BaseModel):
     title: str
     department: Optional[str] = None
@@ -328,7 +337,7 @@ def _person_fields(conn, body, eid=None, tc_optional=False):
 
 @router.get('/meta')
 def meta(user=Depends(hr_user)):
-    return {'address_labels': ADDRESS_LABELS, 'sources': SOURCES, 'personnel_files': PERSONNEL_FILES, 'contracts': CONTRACTS, 'leave_kinds': LEAVE_KINDS, 'statuses': STATUSES, 'duty_levels': DUTY_LEVELS,
+    return {'address_labels': ADDRESS_LABELS, 'sources': SOURCES, 'app_stages': APP_STAGES, 'personnel_files': PERSONNEL_FILES, 'contracts': CONTRACTS, 'leave_kinds': LEAVE_KINDS, 'statuses': STATUSES, 'duty_levels': DUTY_LEVELS,
             'duty_sections': DUTY_SECTIONS}
 
 
@@ -550,6 +559,27 @@ def reject(eid: int, body: RejectIn, user=Depends(hr_user), conn=db.DB):
     return {'ok': True}
 
 
+@router.post('/employees/{eid}/stage')
+def set_stage(eid: int, body: StageIn, user=Depends(hr_user), conn=db.DB):
+    """Aday aşamasını değiştirir. İleriye yalnız bir sonraki aşamaya geçilir (aşama atlanmaz); geriye istenen aşamaya dönülebilir."""
+    e = _get(conn, eid)
+    if e['status'] != 'BASVURU':
+        raise HTTPException(400, 'Yalnızca bekleyen iş başvurusunun aşaması değişir')
+    if body.stage not in APP_STAGES:
+        raise HTTPException(400, 'Aşama geçersiz')
+    cur = e.get('app_stage') if e.get('app_stage') in APP_STAGES else 'BASVURU'
+    a, b = STAGE_ORDER.index(cur), STAGE_ORDER.index(body.stage)
+    if a == b:
+        return {'ok': True, 'stage': cur}
+    if b > a + 1:
+        raise HTTPException(400, f'Aşama atlanamaz: sıradaki aşama {APP_STAGES[STAGE_ORDER[a + 1]]}')
+    note = (body.note or '').strip()[:1000]
+    conn.execute('UPDATE employees SET app_stage = ? WHERE id = ?', (body.stage, eid))
+    event(conn, eid, user['id'], f'Aday aşaması: {APP_STAGES[cur]} → {APP_STAGES[body.stage]}', note or None)
+    db.audit(conn, user['id'], 'Aday aşamasını değiştirdi', 'employee', eid, f'{APP_STAGES[cur]} → {APP_STAGES[body.stage]}')
+    return {'ok': True, 'stage': body.stage}
+
+
 @router.post('/employees/{eid}/reopen')
 def reopen(eid: int, user=Depends(hr_user), conn=db.DB):
     """Reddedilen başvuru yeniden değerlendirmeye alınır (ör. yeniden başvuru)."""
@@ -566,6 +596,8 @@ def accept(eid: int, body: AcceptIn, user=Depends(hr_user), conn=db.DB):
     e = _get(conn, eid)
     if e['status'] != 'BASVURU':
         raise HTTPException(400, 'Yalnızca bekleyen iş başvurusu kabul edilir')
+    if e.get('app_stage') != 'ONAY':
+        raise HTTPException(400, 'Aday doğrudan kabul edilemez: önce mülakat aşamalarından geçip Onay aşamasına gelmeli')
     title = body.title.strip()
     if not title:
         raise HTTPException(400, 'Görevi yazın')

@@ -10636,3 +10636,29 @@ html[dir="rtl"] .module-toolbar.filters:has(> .input, > select, > input, > label
 .cv-up-row b { overflow-wrap: anywhere; }
 .cv-up-row.ok { border-color: #b9e2c5; background: #f1faf3; }
 .cv-up-row.err { border-color: #f5c2bd; background: var(--danger-soft); color: var(--danger); }
+
+/* İK › aday aşamaları: Başvuru → Teknik → İdari → Yönetim → Onay (her aşamanın kendi rengi) */
+.st-BASVURU { --st: #64748b; --st-soft: #eef1f5; }
+.st-TEKNIK { --st: #1d6fb8; --st-soft: #e4f0fb; }
+.st-IDARI { --st: #7c3aed; --st-soft: #f0e9fd; }
+.st-YONETIM { --st: #c2570c; --st-soft: #fdeede; }
+.st-ONAY { --st: #1e7b3a; --st-soft: #e5f5ea; }
+.cand-item[class*="st-"] { border-left: 5px solid var(--st); }
+.cand-stagetag { font-style: normal; padding: 1px 8px; border-radius: 999px; background: var(--st-soft); color: var(--st); font-weight: 700; }
+.cand-state[class*="st-"] { background: var(--st-soft); color: var(--st); }
+.cand-stagecounts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.cand-stagechip { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; border: 1px solid transparent; background: var(--st-soft); color: var(--st); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.cand-stagechip b { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--st); color: #fff; text-align: center; }
+.cand-stagechip.on { border-color: var(--st); box-shadow: 0 0 0 3px var(--st-soft); }
+.cand-stages { display: flex; gap: 6px; margin-bottom: 12px; }
+.cand-stage { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; text-align: left; }
+.cand-stage span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cand-stage i { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; background: var(--border); color: var(--muted); }
+.cand-stage.done { color: var(--st); border-color: var(--st-soft); background: var(--st-soft); }
+.cand-stage.done i { background: var(--st); color: #fff; }
+.cand-stage.cur { color: #fff; background: var(--st); border-color: var(--st); box-shadow: 0 2px 8px color-mix(in srgb, var(--st) 35%, transparent); }
+.cand-stage.cur i { background: #fff; color: var(--st); }
+.cand-stage:disabled { cursor: default; }
+.cand-stage:not(:disabled):not(.cur):hover { border-color: var(--st); color: var(--st); }
+.cand-stages.off { opacity: .55; }
+@media (max-width: 800px) { .cand-stages { flex-wrap: wrap; } .cand-stage { flex: 1 1 45%; } }

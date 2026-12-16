@@ -3424,6 +3424,8 @@ def _migrate(conn):
         conn.execute('ALTER TABLE employees ADD COLUMN deceased_at TEXT')
     if 'cv_profile' not in emp_cols:   # Aday Özeti: CV'den çıkarılmış tek biçimli yapılandırılmış bilgi (JSON; app/hr_profile.py)
         conn.execute('ALTER TABLE employees ADD COLUMN cv_profile TEXT')
+    if 'app_stage' not in emp_cols:   # Aday aşaması (İK › İş Başvuruları): BASVURU → TEKNIK → IDARI → YONETIM → ONAY; boş = BASVURU
+        conn.execute('ALTER TABLE employees ADD COLUMN app_stage TEXT')
     conn.execute('''CREATE TABLE IF NOT EXISTS employee_app_files (
         id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
         kind TEXT NOT NULL DEFAULT 'other', title TEXT, path TEXT NOT NULL, file_name TEXT, created_by INTEGER REFERENCES users(id),

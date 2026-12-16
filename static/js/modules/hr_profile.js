@@ -37,6 +37,8 @@ export const candidateAvatar = (e, cls = '') => h('span', { class: `cand-av ${cl
   e.photo_app ? h('img', { src: fileUrl(e.photo_app, cls ? 512 : 160), alt: '', loading: 'lazy' }) : initials(e.name));
 
 // e: /api/hr/employees/{id} kaydı. opts: { reload, actions: [düğme…], full: tam kayıt bağlantısı gösterilsin mi }
+const STAGE_LABEL = { BASVURU: 'Başvuru', TEKNIK: 'Teknik Mülakat', IDARI: 'İdari Mülakat', YONETIM: 'Yönetim Mülakatı', ONAY: 'Onay' };
+
 export function candidateView(e, opts = {}) {
   const root = h('div', { class: 'cand' }, h('div', { class: 'cand-empty' }, 'Yükleniyor…'));
   schema().then(S => draw(root, e, S, opts)).catch(err => clear(root, h('div', { class: 'cand-empty' }, err.message)));
@@ -85,7 +87,7 @@ function draw(root, e, S, opts) {
     p.linkedin ? h('a', { href: href(p.linkedin), target: '_blank', rel: 'noopener noreferrer' }, h('i', null, 'in'), 'LinkedIn') : null,
     p.website ? h('a', { href: href(p.website), target: '_blank', rel: 'noopener noreferrer' }, h('i', null, '↗'), p.website.replace(/^https?:\/\/(www\.)?/, '')) : null,
   ].filter(Boolean);
-  const status = e.status === 'REDDEDILDI' ? h('span', { class: 'cand-state red' }, 'Reddedildi') : e.status === 'BASVURU' ? h('span', { class: 'cand-state' }, 'Değerlendirmede') : null;
+  const status = e.status === 'REDDEDILDI' ? h('span', { class: 'cand-state red' }, 'Reddedildi') : e.status === 'BASVURU' ? h('span', { class: `cand-state st-${e.app_stage || 'BASVURU'}` }, STAGE_LABEL[e.app_stage] || 'Başvuru') : null;
   const hero = h('div', { class: 'cand-hero' }, av, photoIn,
     h('div', { class: 'cand-id' },
       h('div', { class: 'cand-name' }, e.name, status),

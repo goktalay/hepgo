@@ -323,6 +323,14 @@ def leave_decided(conn, user):
                    '#/my-leaves', 'İzin talebinizin sonucunu görün')
 
 
+def interview_pending(conn, user):
+    """Katılımcısı olduğum mülakatlar: yaklaşanlar ve değerlendirmemi bekleyenler (Kişisel › Mülakatlarım)."""
+    from .routers.hr import my_interviews
+    rows = [r for r in my_interviews(conn, user) if r['pending']]
+    return _result(rows, [f"{r['candidate']} · {r['start_at'][8:10]}.{r['start_at'][5:7]} {r['start_at'][11:16]}" for r in rows], '#/my-interviews',
+                   'Katılacağınız / değerlendirmenizi bekleyen mülakatlar')
+
+
 def duty_pending(conn, user):
     """Onayımı bekleyen görev formları (approver ya da Patron / İK)."""
     from .routers.hr import pending_duties_for
@@ -594,6 +602,7 @@ NOTIFICATIONS = [
      'title': 'Hurda uçağın malzemeleri değerlendirilmedi'},
     {'key': 'hr-leave-pending', 'roles': [auth.HR], 'fn': hr_leave_pending, 'title': 'Onay bekleyen izin talebi'},
     {'key': 'leave-decided', 'roles': None, 'fn': leave_decided, 'title': 'İzin talebiniz sonuçlandı'},
+    {'key': 'interview-pending', 'roles': None, 'fn': interview_pending, 'title': 'Mülakat: katılım / değerlendirme bekliyor'},
     {'key': 'duty-pending', 'roles': None, 'fn': duty_pending, 'title': 'Onay bekleyen görev formu'},
     {'key': 'duty-decided', 'roles': None, 'fn': duty_decided, 'title': 'Görev formunuz sonuçlandı'},
     {'key': 'announcements', 'roles': None, 'fn': announcements_unread, 'title': 'Yeni duyuru'},
@@ -709,7 +718,7 @@ _GROUP = {
     'material-review': 'Üretim', 'production-error': 'Üretim', 'assembly-waiting': 'Üretim',
     'electronics-waiting': 'Üretim', 'calibration-waiting': 'Üretim', 'orders-overdue': 'Üretim',
     'hr-leave-pending': 'İnsan Kaynakları', 'leave-decided': 'İnsan Kaynakları',
-    'duty-pending': 'İnsan Kaynakları', 'duty-decided': 'İnsan Kaynakları',
+    'duty-pending': 'İnsan Kaynakları', 'duty-decided': 'İnsan Kaynakları', 'interview-pending': 'İnsan Kaynakları',
     'announcements': 'Duyurular', 'feed-new': 'Şirketten Haberler', 'feed-removed': 'Şirketten Haberler',
     'guest-visit': 'Sekreterya', 'cargo-waiting': 'Sekreterya',
     'call-waiting': 'Aramalar', 'meeting-soon': 'Toplantılar', 'meeting-invite': 'Toplantılar',

@@ -1,9 +1,10 @@
 // İK › Mülakatlar: mülakat planlama formu (gün içi doluluk + katılımcı seçimi) ve Görüşme Takvimi (gün / hafta / ay / yıl).
 // Aday bir mülakat aşamasına (Teknik, İdari, Yönetim) geçirilirken aynı form kullanılır; takvim planlı mülakatları gösterir.
 import { api } from '../api.js';
-import { clear, field, fmtDate, h, modal, multiSelect, pref, segmented, setPref, t, toast, toastError } from '../ui.js';
+import { clear, field, fmtDate, fmtDateTime, h, modal, multiSelect, pageHead, pref, segmented, setPref, t, toast, toastError } from '../ui.js';
 
 export const INTERVIEW_STAGES = ['TEKNIK', 'IDARI', 'YONETIM'];
+const STAGE_SHORT = { TEKNIK: 'Teknik', IDARI: 'İdari', YONETIM: 'Yönetim' };
 const DAY_START = 8, DAY_END = 20;                    // takvim ve saat seçimi 08:00–20:00
 const DOW = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
@@ -20,7 +21,13 @@ export const whenText = iv => `${fmtDate(iv.start_at)} ${dowOf(parse(iv.start_at
 
 // ---------- Planlama formu
 // staff: [{id, name, title}] (aktif personel). init: düzenlenen mülakat (yeniden planlama) ya da boş.
-function interviewFields(staff, init = {}) {
+function interviewFields(staff, init = {}, { stages: stageOpts = [], preset = [] } = {}) {
+  // mülakat tipleri: bir ya da birden çok (en az 1)
+  const picked = new Set((init.stages || preset || []).filter(k => stageOpts.some(s => s[0] === k)));
+  const typeBox = h('div', { class: 'iv-types' });
+  const drawTypes = () => clear(typeBox, stageOpts.map(([k, label]) => h('button', { type: 'button', class: `cand-stagechip st-${k} ${picked.has(k) ? 'on' : 'off'}`, 'aria-pressed': picked.has(k),
+    onclick: () => { if (picked.has(k)) picked.delete(k); else picked.add(k); drawTypes(); } }, picked.has(k) ? '✓ ' : '', label)));
+  drawTypes();
   const tomorrow = addDays(new Date(), 1);
   const date = h('input', { class: 'input', type: 'date', value: init.start_at ? init.start_at.slice(0, 10) : iso(tomorrow) });
   const time = h('input', { class: 'input', type: 'time', step: 300, value: init.start_at ? timeOf(init.start_at) : '' });
@@ -73,6 +80,7 @@ function interviewFields(staff, init = {}) {
   dur.addEventListener('change', drawSlots);
   drawChips(); drawSlots(); loadDay();
   const el = h('div', { class: 'iv-form' },
+    stageOpts.length ? field('Mülakat tipi * (bir ya da birden çok seçilebilir)', typeBox) : null,
     h('div', { class: 'iv-row' }, field('Tarih *', date), field('Saat *', time), field('Süre', dur)),
     h('div', { class: 'iv-legend' }, h('span', null, h('i', { class: 'iv-slot' }), 'Boş'), h('span', null, h('i', { class: 'iv-slot busy' }), 'Başka mülakat var'),
       h('span', null, h('i', { class: 'iv-slot bad' }), 'Seçilen katılımcı / aday meşgul'), h('span', null, h('i', { class: 'iv-slot on' }), 'Seçilen saat')),
@@ -82,26 +90,23 @@ function interviewFields(staff, init = {}) {
   const value = () => {
     if (!date.value || !time.value) throw new Error('Mülakat tarihini ve saatini seçin');
     if (!who.length) throw new Error('Mülakata katılacak en az bir personel seçin');
-    return { start_at: `${date.value}T${time.value.slice(0, 5)}`, duration_min: Number(dur.value), attendee_ids: who, location: loc.value, note: note.value };
+    const types = stageOpts.map(s => s[0]).filter(k => picked.has(k));
+    if (stageOpts.length && !types.length) throw new Error('En az bir mülakat tipi seçin');
+    return { start_at: `${date.value}T${time.value.slice(0, 5)}`, duration_min: Number(dur.value), attendee_ids: who, location: loc.value, note: note.value,
+      stages: types.length ? types : null };
   };
   return { el, value };
 }
 
-// Aşama geçişinde mülakat planı: onSave(plan) çağrılır (plan sunucuya aşama isteğiyle birlikte gider).
-export function interviewStageModal({ candidate, stageLabel, staff, intro, onSave }) {
-  const f = interviewFields(staff, { employee_id: candidate.id });
+// Mülakat Planla (iv yoksa) ya da mevcut mülakatı yeniden planlama. stages: [[key, label]] seçilebilir mülakat tipleri;
+// preset: önceden işaretli tipler. Tek mülakat birden çok tipi kapsayabilir; en az bir tip seçilir.
+export function interviewPlanModal({ candidate, stages = [], preset = [], staff, iv, done }) {
+  const f = interviewFields(staff, iv ? { ...iv } : { employee_id: candidate.id }, { stages, preset });
   modal({
-    title: t('{name} · {stage}', { name: candidate.name, stage: stageLabel }), wide: true,
-    body: h('div', null, intro ? h('p', { class: 'small muted', style: { marginTop: 0 } }, intro) : null, f.el),
-    actions: [{ label: 'Vazgeç' }, { label: 'Mülakatı Planla', class: 'primary', onClick: async () => { await onSave(f.value()); } }],
-  });
-}
-
-// Bulunduğu aşama için yeni plan (iv yoksa) ya da mevcut mülakatı yeniden planlama.
-export function interviewPlanModal({ candidate, stageLabel, staff, iv, done }) {
-  const f = interviewFields(staff, iv ? { ...iv } : { employee_id: candidate.id });
-  modal({
-    title: t('{name} · {stage}', { name: candidate.name, stage: stageLabel }), wide: true, body: f.el,
+    title: t('{name} · Mülakat Planla', { name: candidate.name }), wide: true,
+    body: h('div', null, h('p', { class: 'small muted', style: { marginTop: 0 } },
+      'Tek mülakat birden çok tipi kapsayabilir (ör. Teknik, İdari ve Yönetim birlikte). En az bir tip seçin; aday, seçilen en ileri tipin aşamasına geçer. '
+      + 'Seçilen katılımcılar mülakatı Kişisel › Mülakatlarım bölümünde görür, yorum ve 1–5 puan yazar.'), f.el),
     actions: [{ label: 'Vazgeç' }, { label: iv ? 'Yeniden Planla' : 'Mülakatı Planla', class: 'primary', onClick: async () => {
       if (iv) await api.put(`/api/hr/interviews/${iv.id}`, f.value());
       else await api.post(`/api/hr/employees/${candidate.id}/interviews`, f.value());
@@ -117,6 +122,76 @@ export async function cancelInterview(iv, done) {
     body: h('p', { style: { margin: 0 } }, t('{name} · {stage} ({when}) iptal edilecek. Adayın aşaması değişmez.', { name: iv.candidate, stage: iv.stage_label, when: whenText(iv) })),
     actions: [{ label: 'Vazgeç' }, { label: 'İptal Et', class: 'danger', onClick: async () => { await api.del(`/api/hr/interviews/${iv.id}`); toast('Mülakat iptal edildi'); done?.(); } }],
   });
+}
+
+// ---------- Değerlendirme (puan ve yorumlar)
+export const scoreTag = (s, title = 'Mülakat puanı') => s == null ? null
+  : h('span', { class: `iv-score s${Math.round(s)}`, title: `${title}: ${Number(s).toFixed(1)} / 5` }, '★ ', Number(s).toFixed(1));
+
+// Kim hangi yorumda kaç puan vermiş: mülakat → katılımcı → yorumlar
+export function evaluationModal(name, ev) {
+  modal({
+    title: t('{name} · Mülakat Değerlendirmesi', { name }), wide: true,
+    body: h('div', { class: 'iv-eval' },
+      h('div', { class: 'iv-eval-top' }, ev.score != null ? h('b', { class: `iv-big s${Math.round(ev.score)}` }, Number(ev.score).toFixed(1), h('small', null, ' / 5')) : h('b', { class: 'iv-big' }, '—'),
+        h('div', null, h('div', null, t('{p} değerlendirici · {n} yorum', { p: ev.evaluators, n: ev.count })),
+          h('small', { class: 'muted' }, 'Sistem puanı: önce her değerlendiricinin kendi puanlarının ortalaması alınır, sonra değerlendiricilerin ortalaması hesaplanır.'))),
+      ev.interviews.map(iv => h('div', { class: 'iv-eval-iv' },
+        h('div', { class: 'iv-eval-h' }, iv.stages.map(k => h('em', { class: `cand-stagetag st-${k}` }, STAGE_SHORT[k] || k)), h('b', null, whenText(iv)), scoreTag(iv.score, 'Bu mülakatın puanı')),
+        iv.people.map(p => h('div', { class: 'iv-eval-p' },
+          h('div', { class: 'iv-eval-ph' }, h('b', null, p.name), p.avg != null ? scoreTag(p.avg, 'Kişinin ortalaması') : h('small', { class: 'muted' }, 'henüz değerlendirme yazmadı')),
+          p.comments.map(c => h('div', { class: 'iv-eval-c' }, h('b', { class: `iv-pt s${c.score}` }, `${c.score}/5`), h('p', null, c.comment), h('small', { class: 'muted' }, fmtDateTime(c.created_at))))))))),
+    actions: [{ label: 'Kapat' }],
+  });
+}
+
+// ---------- Kişisel › Mülakatlarım: katılımcısı olduğum mülakatlar; yorum (birkaç satır) + 1–5 puan
+export async function renderMyInterviews(view) {
+  const rows = await api.get('/api/me/interviews');
+  const again = () => renderMyInterviews(view);
+  const card = iv => {
+    const text = h('textarea', { class: 'input', rows: 3, maxlength: 2000, placeholder: 'Adayla ilgili yorumunuz (birkaç satır)…' });
+    let score = 0;
+    const pts = h('div', { class: 'iv-pts' });
+    const drawPts = () => clear(pts, [1, 2, 3, 4, 5].map(n => h('button', { type: 'button', class: `iv-ptbtn s${n} ${score === n ? 'on' : ''}`, 'aria-pressed': score === n,
+      title: ['Çok zayıf', 'Zayıf', 'Orta', 'İyi', 'Çok iyi'][n - 1], onclick: () => { score = n; drawPts(); } }, String(n))));
+    drawPts();
+    const save = h('button', { class: 'btn primary sm', type: 'button', onclick: async () => {
+      try {
+        if (!score) throw new Error('1 ile 5 arasında bir puan seçin');
+        if (text.value.trim().length < 3) throw new Error('Yorumunuzu yazın');
+        save.disabled = true;
+        await api.post(`/api/me/interviews/${iv.id}/feedback`, { score, comment: text.value });
+        toast('Değerlendirmeniz kaydedildi');
+        again();
+      } catch (err) { save.disabled = false; toastError(err); }
+    } }, iv.my_feedback.length ? 'Yorum Ekle' : 'Değerlendirmeyi Kaydet');
+    const del = c => modal({ title: 'Yorumu sil', body: h('p', { style: { margin: 0 } }, 'Bu yorumunuz ve puanı silinsin mi?'),
+      actions: [{ label: 'Vazgeç' }, { label: 'Sil', class: 'danger', onClick: async () => { await api.del(`/api/me/interviews/${iv.id}/feedback/${c.id}`); toast('Yorum silindi'); again(); } }] });
+    return h('div', { class: `iv-my st-${iv.stage}` },
+      h('div', { class: 'iv-my-h' }, h('b', null, iv.candidate), iv.stages.map(k => h('em', { class: `cand-stagetag st-${k}` }, STAGE_SHORT[k] || k)),
+        h('span', { class: `badge ${iv.started ? (iv.pending ? 'yellow' : 'green') : 'blue'}` }, iv.started ? (iv.pending ? 'Değerlendirmeniz bekleniyor' : 'Değerlendirildi') : 'Yaklaşan mülakat')),
+      h('div', { class: 'iv-my-m' }, h('span', null, h('b', null, 'Zaman: '), whenText(iv)), iv.location ? h('span', null, h('b', null, 'Yer: '), iv.location) : null,
+        iv.position ? h('span', null, h('b', null, 'Pozisyon: '), iv.position) : null,
+        h('span', null, h('b', null, 'Katılımcılar: '), iv.attendees.map(a => a.name).join(', '))),
+      iv.headline ? h('div', { class: 'iv-my-head' }, iv.headline) : null,
+      iv.summary ? h('details', { class: 'iv-my-sum' }, h('summary', null, 'Aday özeti'), h('p', null, iv.summary)) : null,
+      iv.note ? h('div', { class: 'iv-my-note' }, h('b', null, 'İK notu: '), iv.note) : null,
+      iv.my_feedback.length ? h('div', { class: 'iv-my-fb' }, iv.my_feedback.map(c => h('div', { class: 'iv-eval-c' }, h('b', { class: `iv-pt s${c.score}` }, `${c.score}/5`), h('p', null, c.comment),
+        h('small', { class: 'muted' }, fmtDateTime(c.created_at)), h('button', { class: 'btn sm', type: 'button', onclick: () => del(c) }, 'Sil')))) : null,
+      iv.started ? h('div', { class: 'iv-my-form' }, text, h('div', { class: 'iv-my-act' }, h('span', { class: 'small muted' }, 'Puan (1 çok zayıf – 5 çok iyi):'), pts, h('span', { class: 'spacer' }), save))
+        : h('div', { class: 'small muted' }, 'Yorum ve puan, mülakat saatinden sonra yazılabilir.'));
+  };
+  const wait = rows.filter(r => r.pending), done = rows.filter(r => !r.pending);
+  const kids = [pageHead('Mülakatlarım', { back: '#/', sub: 'Katılımcısı olduğunuz mülakatlar ve değerlendirmeleriniz' }),
+    h('div', { class: 'stat-strip' },
+      h('div', { class: 'stat' }, h('span', { class: 'v' }, wait.filter(r => !r.started).length), h('span', { class: 'l' }, 'Yaklaşan mülakat')),
+      h('div', { class: 'stat' }, h('span', { class: 'v' }, wait.filter(r => r.started).length), h('span', { class: 'l' }, 'Değerlendirmenizi bekleyen')),
+      h('div', { class: 'stat' }, h('span', { class: 'v' }, done.length), h('span', { class: 'l' }, 'Değerlendirdiğiniz'))),
+    h('h3', { class: 'iv-my-title' }, t('Bekleyen Mülakatlar ({n})', { n: wait.length })),
+    ...(wait.length ? wait.map(card) : [h('div', { class: 'card empty' }, 'Bekleyen mülakatınız yok.')])];
+  if (done.length) kids.push(h('h3', { class: 'iv-my-title' }, t('Değerlendirdiklerim ({n})', { n: done.length })), ...done.map(card));
+  clear(view, ...kids);
 }
 
 // ---------- Görüşme Takvimi
@@ -139,7 +214,7 @@ export function interviewCalendar({ stages, staff, openCandidate }) {
     load();
   };
   const go = (d, v) => { cur = d; view = v; setPref('hr.cal.view', v); viewSeg.replaceWith(viewSeg = makeSeg()); load(); };
-  const shown = () => rows.filter(r => types.has(r.stage));
+  const shown = () => rows.filter(r => (r.stages || [r.stage]).some(k => types.has(k)));
   const byDay = () => { const m = new Map(); for (const r of shown()) { const k = r.start_at.slice(0, 10); if (!m.has(k)) m.set(k, []); m.get(k).push(r); } return m; };
 
   function detail(iv) {
@@ -150,9 +225,11 @@ export function interviewCalendar({ stages, staff, openCandidate }) {
         iv.position ? h('div', null, h('b', null, 'Pozisyon'), h('span', null, iv.position)) : null,
         h('div', null, h('b', null, 'Katılımcılar'), h('span', null, iv.attendees.map(a => a.name).join(', ') || '—')),
         iv.location ? h('div', null, h('b', null, 'Yer'), h('span', null, iv.location)) : null,
-        iv.note ? h('div', null, h('b', null, 'Not'), h('span', null, iv.note)) : null),
+        iv.note ? h('div', null, h('b', null, 'Not'), h('span', null, iv.note)) : null,
+        h('div', null, h('b', null, 'Değerlendirme'), h('span', null, iv.feedback_count ? [scoreTag(iv.score), ` ${iv.feedback_count} yorum`] : 'henüz yorum yok',
+          iv.waiting?.length && iv.start_at <= `${iso(new Date())}T${pad(new Date().getHours())}:${pad(new Date().getMinutes())}` ? ` · bekleyen: ${iv.waiting.join(', ')}` : ''))),
       actions: [{ label: 'İptal Et', class: 'danger', onClick: () => { cancelInterview(iv, load); } },
-        { label: 'Yeniden Planla', onClick: () => { interviewPlanModal({ candidate: { id: iv.employee_id, name: iv.candidate }, stageLabel: iv.stage_label, staff, iv, done: load }); } },
+        { label: 'Yeniden Planla', onClick: () => { interviewPlanModal({ candidate: { id: iv.employee_id, name: iv.candidate }, stages, staff, iv, done: load }); } },
         'spacer', { label: 'Kapat' }, { label: 'Adayı Aç', class: 'primary', onClick: () => { openCandidate(iv.employee_id); } }],
     });
   }

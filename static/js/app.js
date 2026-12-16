@@ -1525,6 +1525,7 @@ function pageTitle(key, params) {
   if (key === 'my-calls') return 'Kişisel › Aramalarım';
   if (key === 'mail') return 'Kişisel › Mail';
   if (key === 'my-leaves') return 'Kişisel › İzinlerim';
+  if (key === 'my-interviews') return 'Kişisel › Mülakatlarım';
   if (key === 'my-vehicles') return 'Kişisel › Araç Zimmetim';
   if (key === 'master') return `MASTER${params[0] ? ` › Kullanıcı #${params[0]}` : ''}`;
   if (key === 'purchasing') return `Satın Alma${params.length ? ` › ${{ requests: 'Talep Yönetimi', suppliers: 'Tedarikçi Yönetimi', invoices: 'Fatura İrsaliye', quotes: 'Teklif Yönetimi' }[params[0]] || params[0]}${params[1] ? ` #${params[1]}` : ''}` : ''}`;
@@ -1575,6 +1576,7 @@ const PERSONAL = [
   { key: 'calls', route: 'my-calls', title: 'Aramalarım', notify: 'call-waiting', render: () => renderMyCalls(view) },
   { key: 'mail', route: 'mail', title: 'Mail', notify: 'mail-unread', render: params => renderMail(view, params) },
   { key: 'leaves', route: 'my-leaves', title: 'İzinlerim', notify: 'leave-decided', render: () => hr.renderMyLeaves(view) },
+  { key: 'interviews', route: 'my-interviews', title: 'Mülakatlarım', notify: 'interview-pending', render: () => hr.renderMyInterviews(view) },
   { key: 'docs', route: 'my-documents', title: 'Evraklarım', notify: 'docs-missing', render: () => hr.renderMyDocuments(view) },
   { key: 'vehicles', route: 'my-vehicles', title: 'Araç Zimmetim', notify: 'vehicle-assign-pending', render: () => fleet.renderMine(view) },
   { key: 'notes', route: 'my-notes', title: 'Notlar', notify: null, render: () => notesMod.render(view, ctx) },

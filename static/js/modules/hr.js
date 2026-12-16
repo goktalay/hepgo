@@ -7,7 +7,8 @@ import { api, fileUrl, upload } from '../api.js';
 import { personPane } from './finmoves.js';
 import { candidateAvatar, candidateView } from './hr_profile.js';
 import { cvUploadModal, jobPostsView, linkPostModal } from './hr_jobposts.js';
-import { INTERVIEW_STAGES, cancelInterview, interviewCalendar, interviewPlanModal, interviewStageModal, whenText } from './hr_interviews.js';
+import { INTERVIEW_STAGES, cancelInterview, evaluationModal, interviewCalendar, interviewPlanModal, scoreTag, whenText } from './hr_interviews.js';
+export { renderMyInterviews } from './hr_interviews.js';
 import { qrSvg, qrSvgEl } from '../qr.js';
 import { emailsInput,
   clear, confirmDialog, field, fmtDate, fmtDateTime, h, matches, modal, multiSelect, moduleToolbar, pageHead, pref, segmented, selectInput, setPref, statStrip, t, toast, toastError, periodFilter
@@ -196,37 +197,48 @@ function renderApplications(view, head, list, m) {
   // Aday aşamaları sırayla geçilir; "Kabul Et" yalnız son aşamada (Onay) çıkar.
   const STAGES = Object.entries(m.app_stages || { BASVURU: 'Başvuru' });
   const stageIx = e => Math.max(0, STAGES.findIndex(([k]) => k === e.app_stage));
+  // Mülakat Planla: bir ya da birden çok tip tek mülakatta; Onay'a mülakatsız da geçilebilir (doğrudan onay).
+  const IV_OPTS = STAGES.filter(([k]) => INTERVIEW_STAGES.includes(k));
+  const planIv = (e, preset = []) => interviewPlanModal({ candidate: e, stages: IV_OPTS, preset, staff, done: reload });
+  const ONAY = STAGES.find(([k]) => k === 'ONAY');
   const actionsOf = e => {
     if (e.status !== 'BASVURU') return [h('button', { class: 'btn sm', type: 'button', onclick: () => reopen(e) }, 'Yeniden Değerlendir')];
     const next = STAGES[stageIx(e) + 1];
-    return [next
-      ? h('button', { class: 'btn sm primary', type: 'button', title: 'Adayı bir sonraki aşamaya geçir', onclick: () => stageModal(e, next, STAGES, staff) }, `→ ${next[1]}`)
-      : h('button', { class: 'btn sm primary', type: 'button', onclick: () => acceptModal(e) }, 'Kabul Et'),
-    h('button', { class: 'btn sm', type: 'button', onclick: () => rejectModal(e) }, 'Reddet'),
-    h('button', { class: 'btn sm', type: 'button', title: 'Adayın başvurduğu ilanı seç', onclick: () => linkPostModal(e, reload) }, e.job_post_id ? 'İlan ✓' : 'İlana Bağla')];
+    const plan = cls => h('button', { class: `btn sm ${cls}`, type: 'button', title: 'Bir ya da birden çok mülakat tipi için mülakat planla',
+      onclick: () => planIv(e, next && INTERVIEW_STAGES.includes(next[0]) ? [next[0]] : []) }, 'Mülakat Planla');
+    const tail = [h('button', { class: 'btn sm', type: 'button', onclick: () => rejectModal(e) }, 'Reddet'),
+      h('button', { class: 'btn sm', type: 'button', title: 'Adayın başvurduğu ilanı seç', onclick: () => linkPostModal(e, reload) }, e.job_post_id ? 'İlan ✓' : 'İlana Bağla')];
+    if (!next) return [h('button', { class: 'btn sm primary', type: 'button', onclick: () => acceptModal(e) }, 'Kabul Et'), ...tail];
+    if (next[0] === 'ONAY') return [h('button', { class: 'btn sm primary', type: 'button', onclick: () => stageModal(e, ONAY, STAGES, staff) }, '→ Onay'), plan(''), ...tail];
+    return [plan('primary'), h('button', { class: 'btn sm', type: 'button', title: 'Mülakata almadan doğrudan Onay aşamasına geçir', onclick: () => stageModal(e, ONAY, STAGES, staff) }, 'Doğrudan Onay'), ...tail];
   };
   const stageBar = e => {
     const cur = stageIx(e), live = e.status === 'BASVURU';
     return h('div', { class: `cand-stages ${live ? '' : 'off'}` }, STAGES.map(([k, label], i) => {
-      const can = live && i !== cur && i <= cur + 1;
+      const can = live && i !== cur;
       return h('button', { type: 'button', class: `cand-stage st-${k} ${i < cur ? 'done' : i === cur ? 'cur' : ''}`, disabled: !can,
-        title: !live ? 'Reddedilen başvuruda aşama değişmez' : i === cur ? 'Şu anki aşama' : i > cur + 1 ? 'Aşama atlanamaz' : i < cur ? 'Bu aşamaya geri al' : 'Bu aşamaya geçir',
-        onclick: () => stageModal(e, [k, label], STAGES, staff) }, h('i', null, i < cur ? '✓' : String(i + 1)), h('span', null, label));
+        title: !live ? 'Reddedilen başvuruda aşama değişmez' : i === cur ? 'Şu anki aşama' : i < cur ? 'Bu aşamaya geri al' : k === 'ONAY' ? 'Onay aşamasına geçir (mülakatsız da olur)' : 'Bu tip için mülakat planla',
+        onclick: () => (i > cur && INTERVIEW_STAGES.includes(k) ? planIv(e, [k]) : stageModal(e, [k, label], STAGES, staff)) }, h('i', null, i < cur ? '✓' : String(i + 1)), h('span', null, label));
     }));
   };
   // Adayın planlı mülakatları (bulunduğu mülakat aşamasında plan yoksa "Planla" çağrısı)
   const interviewBox = (e, again) => {
-    const ivs = e.interviews || [], stage = STAGES[stageIx(e)], live = e.status === 'BASVURU';
-    const need = live && INTERVIEW_STAGES.includes(stage[0]) && !ivs.some(iv => iv.stage === stage[0]);
+    const ivs = e.interviews || [], stage = STAGES[stageIx(e)], live = e.status === 'BASVURU', ev = e.evaluation;
+    const need = live && INTERVIEW_STAGES.includes(stage[0]) && !ivs.some(iv => (iv.stages || [iv.stage]).includes(stage[0]));
     if (!ivs.length && !need) return null;
-    return h('div', { class: 'cand-ivs' }, ivs.map(iv => h('div', { class: `cand-iv st-${iv.stage}` },
-      h('em', { class: `cand-stagetag st-${iv.stage}` }, iv.stage_label), h('b', null, whenText(iv)),
-      h('span', null, [iv.attendees.map(a => a.name).join(', '), iv.location].filter(Boolean).join(' · ')),
-      live ? h('span', { class: 'cand-iv-act' },
-        h('button', { class: 'btn sm', type: 'button', onclick: () => interviewPlanModal({ candidate: e, stageLabel: iv.stage_label, staff, iv, done: again }) }, 'Yeniden Planla'),
-        h('button', { class: 'btn sm', type: 'button', onclick: () => cancelInterview(iv, again) }, 'İptal')) : null)),
-    need ? h('div', { class: `cand-iv need st-${stage[0]}` }, h('em', { class: `cand-stagetag st-${stage[0]}` }, stage[1]), h('b', null, 'Mülakat planlanmamış'),
-      h('span', { class: 'cand-iv-act' }, h('button', { class: 'btn sm primary', type: 'button', onclick: () => interviewPlanModal({ candidate: e, stageLabel: stage[1], staff, done: again }) }, 'Planla'))) : null);
+    return h('div', { class: 'cand-ivs' },
+      ev && ev.count ? h('div', { class: 'cand-iv cand-eval' }, scoreTag(ev.score), h('b', null, 'Mülakat puanı'),
+        h('span', null, t('{p} değerlendirici · {n} yorum', { p: ev.evaluators, n: ev.count })),
+        h('span', { class: 'cand-iv-act' }, h('button', { class: 'btn sm', type: 'button', onclick: () => evaluationModal(e.name, ev) }, 'Kim ne puan verdi?'))) : null,
+      ivs.map(iv => h('div', { class: `cand-iv st-${iv.stage}` },
+        h('em', { class: `cand-stagetag st-${iv.stage}` }, iv.stage_label), h('b', null, whenText(iv)),
+        h('span', null, [iv.attendees.map(a => a.name).join(', '), iv.location].filter(Boolean).join(' · ')),
+        iv.feedback_count ? h('span', { class: 'cand-iv-fb' }, scoreTag(iv.score, 'Bu mülakatın puanı'), ` ${iv.feedback_count} yorum`, iv.waiting.length ? ` · bekleyen: ${iv.waiting.join(', ')}` : '') : null,
+        live ? h('span', { class: 'cand-iv-act' },
+          h('button', { class: 'btn sm', type: 'button', onclick: () => interviewPlanModal({ candidate: e, stages: IV_OPTS, staff, iv, done: again }) }, 'Yeniden Planla'),
+          h('button', { class: 'btn sm', type: 'button', onclick: () => cancelInterview(iv, again) }, 'İptal')) : null)),
+      need ? h('div', { class: `cand-iv need st-${stage[0]}` }, h('em', { class: `cand-stagetag st-${stage[0]}` }, stage[1]), h('b', null, 'Mülakat planlanmamış'),
+        h('span', { class: 'cand-iv-act' }, h('button', { class: 'btn sm primary', type: 'button', onclick: () => planIv(e, [stage[0]]) }, 'Planla'))) : null);
   };
   const open = async id => {
     sel = id; setPref('hr.app.sel', id);
@@ -292,7 +304,7 @@ function renderApplications(view, head, list, m) {
     clear(side, rows.map(e => h('button', { type: 'button', class: `cand-item st-${e.app_stage} ${e.id === sel ? 'on' : ''}`, 'data-id': e.id, onclick: () => { open(e.id); if (window.innerWidth < 1000) panel.scrollIntoView({ behavior: 'smooth' }); } },
       candidateAvatar(e),
       h('span', { class: 'cand-item-t' }, h('b', null, e.name), h('small', null, e.profile_headline || e.position || e.email || '—'),
-        h('span', { class: 'cand-item-m' }, h('em', { class: `cand-stagetag st-${e.app_stage}` }, (m.app_stages || {})[e.app_stage] || 'Başvuru'), e.interview_at && e.status === 'BASVURU' ? h('u', { title: 'Planlı mülakat' }, `${fmtDate(e.interview_at).slice(0, 5)} ${e.interview_at.slice(11, 16)}`) : fmtDate(e.applied_at), e.cv_file ? h('i', null, 'CV') : null, e.source && e.source !== 'Doğrudan başvuru' ? h('i', null, e.source) : null)))));
+        h('span', { class: 'cand-item-m' }, h('em', { class: `cand-stagetag st-${e.app_stage}` }, (m.app_stages || {})[e.app_stage] || 'Başvuru'), e.interview_at && e.status === 'BASVURU' ? h('u', { title: 'Planlı mülakat' }, `${fmtDate(e.interview_at).slice(0, 5)} ${e.interview_at.slice(11, 16)}`) : fmtDate(e.applied_at), scoreTag(e.iv_score), e.cv_file ? h('i', null, 'CV') : null, e.source && e.source !== 'Doğrudan başvuru' ? h('i', null, e.source) : null)))));
     if (!rows.length) { token++; clear(side, h('div', { class: 'cand-empty' }, show === 'BASVURU' ? 'Bekleyen iş başvurusu yok' : 'Reddedilen başvuru yok')); return clear(panel); }
     if (!rows.some(e => e.id === sel)) sel = rows[0].id;
     open(sel);
@@ -336,21 +348,14 @@ const reload = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
 // Aşama değişikliği: mülakat notu isteğe bağlıdır ve adayın geçmişine yazılır.
 function stageModal(e, [key, label], stages, staff = []) {
   const cur = Math.max(0, stages.findIndex(([k]) => k === e.app_stage)), to = stages.findIndex(([k]) => k === key);
-  if (to > cur && INTERVIEW_STAGES.includes(key)) {   // mülakat aşamasına geçiş: gün, saat ve katılımcılar seçilir
-    return interviewStageModal({ candidate: e, stageLabel: label, staff,
-      intro: t('Aday “{a}” aşamasından “{b}” aşamasına geçirilecek. Mülakatın gününü, saatini ve katılacak personeli seçin.', { a: stages[cur][1], b: label }),
-      onSave: async plan => {
-        await api.post(`/api/hr/employees/${e.id}/stage`, { stage: key, interview: plan });
-        toast(t('{name}: {stage} planlandı', { name: e.name, stage: label }));
-        reload();
-      } });
-  }
+  const direct = key === 'ONAY' && to > cur && !(e.interviews || []).length;   // mülakatsız doğrudan onay
   const note = h('textarea', { class: 'input', rows: 3, placeholder: 'ör. Teknik mülakat olumlu; tasarım bilgisi güçlü…' });
   modal({
     title: t('{name} · {stage}', { name: e.name, stage: label }),
     body: h('div', null, h('p', { class: 'small muted', style: { marginTop: 0 } }, to < cur
       ? t('Aday “{a}” aşamasından “{b}” aşamasına geri alınacak.', { a: stages[cur][1], b: label })
-      : t('Aday “{a}” aşamasından “{b}” aşamasına geçirilecek.', { a: stages[cur][1], b: label })),
+      : t('Aday “{a}” aşamasından “{b}” aşamasına geçirilecek.', { a: stages[cur][1], b: label })
+        + (direct ? ' Aday için planlanmış mülakat yok; mülakatsız doğrudan onay olarak kaydedilir. Onay aşamasında “Kabul Et” ile işe alınır.' : '')),
     field('Not (isteğe bağlı)', note)),
     actions: [{ label: 'Vazgeç' }, { label: to < cur ? 'Geri Al' : 'Aşamayı Geçir', class: 'primary', onClick: async () => {
       await api.post(`/api/hr/employees/${e.id}/stage`, { stage: key, note: note.value });

@@ -3433,6 +3433,16 @@ def _migrate(conn):
     conn.execute('''CREATE TABLE IF NOT EXISTS hr_interview_attendees (
         interview_id INTEGER NOT NULL REFERENCES hr_interviews(id) ON DELETE CASCADE,
         employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, PRIMARY KEY (interview_id, employee_id))''')
+    iv_cols = {r[1] for r in conn.execute('PRAGMA table_info(hr_interviews)')}
+    if 'stages' not in iv_cols:   # tek mülakat birden çok tipi kapsayabilir (virgüllü: TEKNIK,IDARI,YONETIM); stage = en ileri tip
+        conn.execute('ALTER TABLE hr_interviews ADD COLUMN stages TEXT')
+        conn.execute('UPDATE hr_interviews SET stages = stage WHERE stages IS NULL')
+    # Mülakat değerlendirmeleri: katılımcı personelin yorumu ve 1–5 puanı (bir katılımcı birden çok yorum yazabilir)
+    conn.execute('''CREATE TABLE IF NOT EXISTS hr_interview_feedback (
+        id INTEGER PRIMARY KEY, interview_id INTEGER NOT NULL REFERENCES hr_interviews(id) ON DELETE CASCADE,
+        employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, user_id INTEGER REFERENCES users(id),
+        score INTEGER NOT NULL, comment TEXT NOT NULL, created_at TEXT NOT NULL)''')
+    conn.execute('CREATE INDEX IF NOT EXISTS ix_hr_iv_feedback ON hr_interview_feedback(interview_id)')
     # İlan Yönetimi (İK): açılan iş ilanları ve yayınlandıkları platformlar (Kariyer.net, Eleman Online, LinkedIn…)
     conn.execute('''CREATE TABLE IF NOT EXISTS hr_job_posts (
         id INTEGER PRIMARY KEY, title TEXT NOT NULL, position TEXT, department TEXT, location TEXT, description TEXT,

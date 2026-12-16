@@ -21,6 +21,7 @@ from ..files import FILE_GUARDS, save_upload
 
 router = APIRouter(prefix='/api/hr')
 me_router = APIRouter(prefix='/api/me/leaves')
+iv_me_router = APIRouter(prefix='/api/me/interviews')   # Kişisel › Mülakatlarım
 duties_me_router = APIRouter(prefix='/api/me/duties')   # Kişisel › Görevlerim
 duties_router = APIRouter(prefix='/api/duties')          # onaylayan yönetici / İK yüzeyi
 hr_user = auth.require_module('hr')
@@ -355,14 +356,22 @@ def list_employees(user=Depends(hr_user), conn=db.DB):
     on_report = {r[0] for r in conn.execute(
         'SELECT employee_id FROM employee_health_reports WHERE start_date <= ? AND end_date >= ?', (today, today))}
     app_photos = dict(conn.execute("SELECT employee_id, path FROM employee_app_files WHERE kind = 'photo' ORDER BY id").fetchall())
-    next_iv = {(r[0], r[1]): r[2] for r in conn.execute("SELECT employee_id, stage, start_at FROM hr_interviews WHERE status = 'PLANLANDI' ORDER BY start_at DESC")}
+    now_iv, next_iv = _iv_now(), {}   # adayın sıradaki (yoksa son) planlı mülakatı
+    for r in conn.execute("SELECT employee_id, start_at FROM hr_interviews WHERE status = 'PLANLANDI' ORDER BY start_at"):
+        if r[0] not in next_iv or next_iv[r[0]] < now_iv:
+            next_iv[r[0]] = r[1]
+    scores = {}   # aday → [(değerlendirici, puan)]
+    for r in conn.execute("SELECT i.employee_id, f.employee_id, f.score FROM hr_interview_feedback f JOIN hr_interviews i ON i.id = f.interview_id WHERE i.status = 'PLANLANDI'"):
+        scores.setdefault(r[0], []).append((r[1], r[2]))
     app_extras = dict(conn.execute("SELECT employee_id, COUNT(*) FROM employee_app_files WHERE kind != 'photo' GROUP BY employee_id").fetchall())
     out = []
     for e in rows:
         _enrich(conn, e, files.get(e['id'], {}))
         e['photo_app'] = app_photos.get(e['id'])   # adayın fotoğrafı (CV'den / elle yüklenen)
         e['app_extra_count'] = app_extras.get(e['id'], 0)   # CV ve fotoğraf dışındaki başvuru ekleri
-        e['interview_at'] = next_iv.get((e['id'], e.get('app_stage')))   # bulunduğu aşamanın planlı mülakatı
+        e['interview_at'] = next_iv.get(e['id'])
+        e['iv_score'] = _score(scores.get(e['id'], []))   # mülakat değerlendirmelerinden 1–5 sistem puanı
+        e['iv_score_n'] = len(scores.get(e['id'], []))
         prof = e.pop('cv_profile', None)   # ham JSON listeye taşınmaz; yalnız kısa başlık
         e['has_profile'] = bool(prof)
         try:
@@ -464,6 +473,7 @@ def get_employee(eid: int, user=Depends(hr_user), conn=db.DB):
     _enrich(conn, e, files)
     e['files'] = files
     e['interviews'] = _interviews(conn, "i.employee_id = ? AND i.status = 'PLANLANDI'", (eid,)) if e['status'] in ('BASVURU', 'REDDEDILDI') else []
+    e['evaluation'] = _evaluation(conn, eid) if e['interviews'] else None
     e['file_history'] = db.rows(conn.execute(
         '''SELECT f.id, f.kind, f.file_name, f.path, f.created_at, f.approved, f.note, u.full_name AS uploaded_by_name FROM employee_files f
            LEFT JOIN users u ON u.id = f.uploaded_by WHERE f.employee_id = ? ORDER BY f.id DESC''', (eid,)))
@@ -585,12 +595,31 @@ class InterviewIn(BaseModel):
     attendee_ids: List[int] = []       # katılacak personel (employees.id, AKTIF)
     location: Optional[str] = None
     note: Optional[str] = None
+    stages: Optional[List[str]] = None   # mülakat tipleri: tek mülakat birden çok tipi (Teknik + İdari + Yönetim) kapsayabilir; en az 1
 
 
 class StageIn(BaseModel):
     stage: str
     note: Optional[str] = None
     interview: Optional[InterviewIn] = None   # mülakat aşamasına ileri geçişte zorunlu
+
+
+class FeedbackIn(BaseModel):
+    score: int
+    comment: str
+
+
+def _iv_stages(stages, default=None):
+    """Mülakat tipleri: geçerli, yinelemesiz, aşama sırasında; en az bir tip zorunlu."""
+    picked = [s for s in INTERVIEW_STAGES if s in (stages or default or [])]
+    if not picked or any(s not in INTERVIEW_STAGES for s in (stages or [])):
+        raise HTTPException(400, 'En az bir mülakat tipi seçin (Teknik, İdari, Yönetim)')
+    return picked
+
+
+def _iv_label(stages):
+    names = [APP_STAGES[s].replace(' Mülakatı', '').replace(' Mülakat', '') for s in stages if s in APP_STAGES]
+    return (' + '.join(names) + ' Mülakatı') if len(names) > 1 else APP_STAGES.get(stages[0], 'Mülakat') if stages else 'Mülakat'
 
 
 def _iv_times(body):
@@ -633,22 +662,63 @@ def _iv_check(conn, eid, body, skip_id=None):
     return start, end, ids
 
 
-def _iv_create(conn, eid, stage, body, user):
+def _iv_now():
+    from datetime import datetime
+    return datetime.now().strftime('%Y-%m-%dT%H:%M')
+
+
+def _iv_create(conn, eid, stages, body, user):
     start, end, ids = _iv_check(conn, eid, body)
-    # adayın aynı aşamadaki önceki planı varsa yerini yenisi alır
-    conn.execute("UPDATE hr_interviews SET status = 'IPTAL' WHERE employee_id = ? AND stage = ? AND status = 'PLANLANDI'", (eid, stage))
-    iid = conn.execute('''INSERT INTO hr_interviews (employee_id, stage, start_at, end_at, location, note, status, created_by, created_at)
-                          VALUES (?,?,?,?,?,?,'PLANLANDI',?,?)''',
-                       (eid, stage, start, end, (body.location or '').strip()[:200] or None, (body.note or '').strip()[:1000] or None,
+    # adayın aynı tipi kapsayan, henüz yapılmamış (ileri tarihli) önceki planının yerini yenisi alır; yapılmış mülakatlar kalır
+    for old in db.rows(conn.execute("SELECT id, stage, stages FROM hr_interviews WHERE employee_id = ? AND status = 'PLANLANDI' AND start_at > ?", (eid, _iv_now()))):
+        if set((old['stages'] or old['stage']).split(',')) & set(stages):
+            conn.execute("UPDATE hr_interviews SET status = 'IPTAL' WHERE id = ?", (old['id'],))
+    iid = conn.execute('''INSERT INTO hr_interviews (employee_id, stage, stages, start_at, end_at, location, note, status, created_by, created_at)
+                          VALUES (?,?,?,?,?,?,?,'PLANLANDI',?,?)''',
+                       (eid, stages[-1], ','.join(stages), start, end, (body.location or '').strip()[:200] or None, (body.note or '').strip()[:1000] or None,
                         user['id'], db.now())).lastrowid
     conn.executemany('INSERT INTO hr_interview_attendees (interview_id, employee_id) VALUES (?,?)', [(iid, x) for x in ids])
-    event(conn, eid, user['id'], f'{APP_STAGES[stage]} planlandı', f'{_fmt("start_date", start[:10])} {start[11:]}–{end[11:]}')
+    event(conn, eid, user['id'], f'{_iv_label(stages)} planlandı', f'{_fmt("start_date", start[:10])} {start[11:]}–{end[11:]}')
     return iid
+
+
+def _iv_advance(conn, e, stages, user, note=None):
+    """Planlanan mülakatın kapsadığı en ileri tip adayın aşaması olur (aday zaten daha ilerideyse aşama değişmez)."""
+    cur = e.get('app_stage') if e.get('app_stage') in APP_STAGES else 'BASVURU'
+    if STAGE_ORDER.index(stages[-1]) > STAGE_ORDER.index(cur):
+        conn.execute('UPDATE employees SET app_stage = ? WHERE id = ?', (stages[-1], e['id']))
+        event(conn, e['id'], user['id'], f'Aday aşaması: {APP_STAGES[cur]} → {APP_STAGES[stages[-1]]}', note or None)
+        db.audit(conn, user['id'], 'Aday aşamasını değiştirdi', 'employee', e['id'], f'{APP_STAGES[cur]} → {APP_STAGES[stages[-1]]}')
+        return stages[-1]
+    return cur
+
+
+def _score(values):
+    """1–5 arası sistem puanı: önce her değerlendiricinin kendi puanlarının ortalaması, sonra değerlendiricilerin ortalaması
+    (çok yorum yazan tek kişi sonucu tek başına belirlemesin). values: [(değerlendirici id, puan)]."""
+    per = {}
+    for who, s in values:
+        per.setdefault(who, []).append(s)
+    if not per:
+        return None
+    return round(sum(sum(v) / len(v) for v in per.values()) / len(per), 1)
+
+
+def _feedback(conn, iids):
+    """Mülakat id → o mülakata yazılmış değerlendirmeler (kim, puan, yorum)."""
+    out = {}
+    if iids:
+        for f in db.rows(conn.execute(
+                f'''SELECT f.id, f.interview_id, f.employee_id, f.score, f.comment, f.created_at, e.first_name || ' ' || e.last_name AS name
+                    FROM hr_interview_feedback f JOIN employees e ON e.id = f.employee_id
+                    WHERE f.interview_id IN ({",".join("?" * len(iids))}) ORDER BY f.id''', list(iids))):
+            out.setdefault(f['interview_id'], []).append(f)
+    return out
 
 
 def _interviews(conn, where='1=1', args=()):
     rows = db.rows(conn.execute(
-        f'''SELECT i.id, i.employee_id, i.stage, i.start_at, i.end_at, i.location, i.note, i.status,
+        f'''SELECT i.id, i.employee_id, i.stage, i.stages, i.start_at, i.end_at, i.location, i.note, i.status,
                    e.first_name || ' ' || e.last_name AS candidate, e.position, e.status AS candidate_status
             FROM hr_interviews i JOIN employees e ON e.id = i.employee_id WHERE {where} ORDER BY i.start_at, i.id''', args))
     if rows:
@@ -659,10 +729,41 @@ def _interviews(conn, where='1=1', args=()):
                     JOIN employees e ON e.id = a.employee_id WHERE a.interview_id IN ({marks}) ORDER BY e.first_name, e.last_name''',
                 [r['id'] for r in rows])):
             att.setdefault(a['interview_id'], []).append({'id': a['id'], 'name': a['name']})
+        fb = _feedback(conn, [r['id'] for r in rows])
         for r in rows:
             r['attendees'] = att.get(r['id'], [])
-            r['stage_label'] = APP_STAGES.get(r['stage'], r['stage'])
+            r['stages'] = [s for s in (r['stages'] or r['stage']).split(',') if s]
+            r['stage_label'] = _iv_label(r['stages'])
+            mine = fb.get(r['id'], [])
+            r['feedback_count'] = len(mine)
+            r['score'] = _score([(f['employee_id'], f['score']) for f in mine])
+            r['waiting'] = [a['name'] for a in r['attendees'] if not any(f['employee_id'] == a['id'] for f in mine)]   # henüz değerlendirme yazmayanlar
     return rows
+
+
+def _evaluation(conn, eid):
+    """Adayın mülakat değerlendirmesi: sistem puanı (1–5) ve kim hangi yorumda kaç puan verdi ayrıntısı."""
+    ivs = _interviews(conn, "i.employee_id = ? AND i.status = 'PLANLANDI'", (eid,))
+    fb = _feedback(conn, [i['id'] for i in ivs])
+    allv, items = [], []
+    for iv in ivs:
+        people = []
+        for a in iv['attendees']:
+            cs = [{'id': f['id'], 'score': f['score'], 'comment': f['comment'], 'created_at': f['created_at']} for f in fb.get(iv['id'], []) if f['employee_id'] == a['id']]
+            allv += [(a['id'], c['score']) for c in cs]
+            people.append({'id': a['id'], 'name': a['name'], 'avg': round(sum(c['score'] for c in cs) / len(cs), 1) if cs else None, 'comments': cs})
+        # katılımcı listesinden sonradan çıkarılmış kişinin yazdığı değerlendirme de görünür
+        for f in fb.get(iv['id'], []):
+            if not any(p['id'] == f['employee_id'] for p in people):
+                people.append({'id': f['employee_id'], 'name': f['name'], 'avg': None, 'comments': []})
+            p = next(p for p in people if p['id'] == f['employee_id'])
+            if not any(c['id'] == f['id'] for c in p['comments']):
+                p['comments'].append({'id': f['id'], 'score': f['score'], 'comment': f['comment'], 'created_at': f['created_at']})
+                p['avg'] = round(sum(c['score'] for c in p['comments']) / len(p['comments']), 1)
+                allv.append((f['employee_id'], f['score']))
+        items.append({'id': iv['id'], 'stages': iv['stages'], 'stage': iv['stage'], 'stage_label': iv['stage_label'], 'start_at': iv['start_at'], 'end_at': iv['end_at'],
+                      'score': iv['score'], 'people': people})
+    return {'score': _score(allv), 'count': len(allv), 'evaluators': len({w for w, _ in allv}), 'interviews': items}
 
 
 @router.get('/interviews')
@@ -674,11 +775,14 @@ def list_interviews(start: str, end: str, user=Depends(hr_user), conn=db.DB):
 
 @router.post('/employees/{eid}/interviews')
 def plan_interview(eid: int, body: InterviewIn, user=Depends(hr_user), conn=db.DB):
-    """Adayın bulunduğu mülakat aşaması için mülakat planlar (önceki planın yerini alır)."""
+    """Mülakat Planla: seçilen bir ya da birden çok mülakat tipi için tek mülakat planlar. Aday, kapsanan en ileri tipin
+    aşamasına geçer. Tip verilmezse adayın bulunduğu mülakat aşaması kullanılır."""
     e = _get(conn, eid)
-    if e['status'] != 'BASVURU' or e.get('app_stage') not in INTERVIEW_STAGES:
-        raise HTTPException(400, 'Mülakat yalnızca mülakat aşamasındaki bekleyen aday için planlanır')
-    return {'id': _iv_create(conn, eid, e['app_stage'], body, user)}
+    if e['status'] != 'BASVURU':
+        raise HTTPException(400, 'Mülakat yalnızca bekleyen iş başvurusu için planlanır')
+    stages = _iv_stages(body.stages, [e.get('app_stage')])
+    iid = _iv_create(conn, eid, stages, body, user)
+    return {'id': iid, 'stage': _iv_advance(conn, e, stages, user)}
 
 
 @router.put('/interviews/{iid}')
@@ -687,12 +791,16 @@ def update_interview(iid: int, body: InterviewIn, user=Depends(hr_user), conn=db
     if not r:
         raise HTTPException(404, 'Mülakat bulunamadı')
     start, end, ids = _iv_check(conn, r['employee_id'], body, skip_id=iid)
-    conn.execute('UPDATE hr_interviews SET start_at = ?, end_at = ?, location = ?, note = ? WHERE id = ?',
-                 (start, end, (body.location or '').strip()[:200] or None, (body.note or '').strip()[:1000] or None, iid))
+    stages = _iv_stages(body.stages, (r['stages'] or r['stage']).split(','))
+    conn.execute('UPDATE hr_interviews SET start_at = ?, end_at = ?, location = ?, note = ?, stage = ?, stages = ? WHERE id = ?',
+                 (start, end, (body.location or '').strip()[:200] or None, (body.note or '').strip()[:1000] or None, stages[-1], ','.join(stages), iid))
     conn.execute('DELETE FROM hr_interview_attendees WHERE interview_id = ?', (iid,))
     conn.executemany('INSERT INTO hr_interview_attendees (interview_id, employee_id) VALUES (?,?)', [(iid, x) for x in ids])
-    event(conn, r['employee_id'], user['id'], f'{APP_STAGES.get(r["stage"], "Mülakat")} yeniden planlandı',
+    event(conn, r['employee_id'], user['id'], f'{_iv_label(stages)} yeniden planlandı',
           f'{_fmt("start_date", start[:10])} {start[11:]}–{end[11:]}')
+    e = _get(conn, r['employee_id'])
+    if e['status'] == 'BASVURU':
+        _iv_advance(conn, e, stages, user)
     return {'ok': True}
 
 
@@ -702,7 +810,89 @@ def cancel_interview(iid: int, user=Depends(hr_user), conn=db.DB):
     if not r:
         raise HTTPException(404, 'Mülakat bulunamadı')
     conn.execute("UPDATE hr_interviews SET status = 'IPTAL' WHERE id = ?", (iid,))
-    event(conn, r['employee_id'], user['id'], f'{APP_STAGES.get(r["stage"], "Mülakat")} iptal edildi', f'{r["start_at"][:10]} {r["start_at"][11:]}')
+    event(conn, r['employee_id'], user['id'], f'{_iv_label((r["stages"] or r["stage"]).split(","))} iptal edildi', f'{r["start_at"][:10]} {r["start_at"][11:]}')
+    return {'ok': True}
+
+
+@router.get('/employees/{eid}/evaluation')
+def get_evaluation(eid: int, user=Depends(hr_user), conn=db.DB):
+    _get(conn, eid)
+    return _evaluation(conn, eid)
+
+
+# ---------- Mülakatlarım (Kişisel): mülakata katılımcı seçilen personel mülakatı görür, yorum ve 1–5 puan yazar
+
+def _my_emp(conn, user):
+    r = conn.execute("SELECT id FROM employees WHERE user_id = ? AND status = 'AKTIF'", (user['id'],)).fetchone()
+    return r[0] if r else None
+
+
+def my_interviews(conn, user):
+    """Katılımcısı olduğum, adayı hâlâ değerlendirmede olan mülakatlar; her birinde yalnız kendi yorumlarım."""
+    me = _my_emp(conn, user)
+    if not me:
+        return []
+    rows = _interviews(conn, "i.status = 'PLANLANDI' AND e.status = 'BASVURU' AND i.id IN (SELECT interview_id FROM hr_interview_attendees WHERE employee_id = ?)", (me,))
+    fb = _feedback(conn, [r['id'] for r in rows])
+    now = _iv_now()
+    heads = {}
+    if rows:
+        for eid, prof in conn.execute(f'SELECT id, cv_profile FROM employees WHERE id IN ({",".join("?" * len(rows))})', [r['employee_id'] for r in rows]):
+            try:
+                p = json.loads(prof) if prof else {}
+            except ValueError:
+                p = {}
+            heads[eid] = {'headline': p.get('headline') or '', 'summary': p.get('summary') or ''}
+    out = []
+    for r in rows:
+        mine = [{'id': f['id'], 'score': f['score'], 'comment': f['comment'], 'created_at': f['created_at']} for f in fb.get(r['id'], []) if f['employee_id'] == me]
+        out.append({'id': r['id'], 'candidate': r['candidate'], 'position': r['position'], **heads.get(r['employee_id'], {}),
+                    'stages': r['stages'], 'stage': r['stage'], 'stage_label': r['stage_label'], 'start_at': r['start_at'], 'end_at': r['end_at'],
+                    'location': r['location'], 'note': r['note'], 'attendees': r['attendees'], 'my_feedback': mine,
+                    'started': r['start_at'] <= now, 'pending': not mine})   # pending: henüz değerlendirme yazmadım
+    return out
+
+
+@iv_me_router.get('')
+def my_interviews_list(user=Depends(auth.current_user), conn=db.DB):
+    return my_interviews(conn, user)
+
+
+def _my_interview(conn, user, iid):
+    me = _my_emp(conn, user)
+    r = me and db.row(conn.execute(
+        '''SELECT i.* FROM hr_interviews i JOIN hr_interview_attendees a ON a.interview_id = i.id AND a.employee_id = ?
+           WHERE i.id = ? AND i.status = 'PLANLANDI' ''', (me, iid)))
+    if not r:
+        raise HTTPException(404, 'Mülakat bulunamadı')
+    return me, r
+
+
+@iv_me_router.post('/{iid}/feedback')
+def add_feedback(iid: int, body: FeedbackIn, user=Depends(auth.current_user), conn=db.DB):
+    """Katılımcı yorumu: birkaç satır yorum + 1–5 puan. Aynı katılımcı birden çok yorum yazabilir."""
+    me, r = _my_interview(conn, user, iid)
+    if not 1 <= body.score <= 5:
+        raise HTTPException(400, 'Puan 1 ile 5 arasında olmalı')
+    comment = (body.comment or '').strip()
+    if len(comment) < 3:
+        raise HTTPException(400, 'Yorumunuzu yazın')
+    if len(comment) > 2000:
+        raise HTTPException(400, 'Yorum en çok 2000 karakter olabilir')
+    if r['start_at'] > _iv_now():
+        raise HTTPException(400, 'Mülakat saati gelmeden değerlendirme yazılamaz')
+    fid = conn.execute('INSERT INTO hr_interview_feedback (interview_id, employee_id, user_id, score, comment, created_at) VALUES (?,?,?,?,?,?)',
+                       (iid, me, user['id'], body.score, comment, db.now())).lastrowid
+    event(conn, r['employee_id'], user['id'], 'Mülakat değerlendirmesi yazıldı', f'{_iv_label((r["stages"] or r["stage"]).split(","))} · {body.score}/5')
+    return {'id': fid}
+
+
+@iv_me_router.delete('/{iid}/feedback/{fid}')
+def delete_feedback(iid: int, fid: int, user=Depends(auth.current_user), conn=db.DB):
+    me, r = _my_interview(conn, user, iid)
+    if not conn.execute('DELETE FROM hr_interview_feedback WHERE id = ? AND interview_id = ? AND employee_id = ?', (fid, iid, me)).rowcount:
+        raise HTTPException(404, 'Değerlendirme bulunamadı')
+    event(conn, r['employee_id'], user['id'], 'Mülakat değerlendirmesi silindi', _iv_label((r['stages'] or r['stage']).split(',')))
     return {'ok': True}
 
 
@@ -870,7 +1060,8 @@ def _job_imported(conn, pid, platform):
 
 @router.post('/employees/{eid}/stage')
 def set_stage(eid: int, body: StageIn, user=Depends(hr_user), conn=db.DB):
-    """Aday aşamasını değiştirir. İleriye yalnız bir sonraki aşamaya geçilir (aşama atlanmaz); geriye istenen aşamaya dönülebilir."""
+    """Aday aşamasını değiştirir. Mülakat aşamasına ileri geçiş mülakat planıyla olur (tek mülakat birden çok tipi kapsayabilir);
+    Onay'a her aşamadan doğrudan geçilebilir (mülakatsız işe alım); geriye istenen aşamaya dönülebilir."""
     e = _get(conn, eid)
     if e['status'] != 'BASVURU':
         raise HTTPException(400, 'Yalnızca bekleyen iş başvurusunun aşaması değişir')
@@ -880,19 +1071,23 @@ def set_stage(eid: int, body: StageIn, user=Depends(hr_user), conn=db.DB):
     a, b = STAGE_ORDER.index(cur), STAGE_ORDER.index(body.stage)
     if a == b:
         return {'ok': True, 'stage': cur}
-    if b > a + 1:
-        raise HTTPException(400, f'Aşama atlanamaz: sıradaki aşama {APP_STAGES[STAGE_ORDER[a + 1]]}')
     note = (body.note or '').strip()[:1000]
     if b > a and body.stage in INTERVIEW_STAGES:   # mülakat aşamasına ileri geçiş: gün/saat ve katılımcılarla planlanır
         if not body.interview:
             raise HTTPException(400, f'{APP_STAGES[body.stage]} için tarih, saat ve katılımcıları seçin')
-        _iv_create(conn, eid, body.stage, body.interview, user)
+        stages = _iv_stages(body.interview.stages, [body.stage])
+        if stages[-1] != body.stage:
+            raise HTTPException(400, f'Seçilen mülakat tipleri {APP_STAGES[body.stage]} aşamasıyla bitmeli')
+        _iv_create(conn, eid, stages, body.interview, user)
     if b < a:   # geri alınan aşamaların ileri tarihli planları düşer
         later = STAGE_ORDER[b + 1:]
-        conn.execute(f"UPDATE hr_interviews SET status = 'IPTAL' WHERE employee_id = ? AND status = 'PLANLANDI' AND stage IN ({','.join('?' * len(later))})", (eid, *later))
+        conn.execute(f"UPDATE hr_interviews SET status = 'IPTAL' WHERE employee_id = ? AND status = 'PLANLANDI' AND start_at > ? AND stage IN ({','.join('?' * len(later))})",
+                     (eid, _iv_now(), *later))
+    direct = body.stage == 'ONAY' and not conn.execute("SELECT 1 FROM hr_interviews WHERE employee_id = ? AND status = 'PLANLANDI'", (eid,)).fetchone()
     conn.execute('UPDATE employees SET app_stage = ? WHERE id = ?', (body.stage, eid))
-    event(conn, eid, user['id'], f'Aday aşaması: {APP_STAGES[cur]} → {APP_STAGES[body.stage]}', note or None)
-    db.audit(conn, user['id'], 'Aday aşamasını değiştirdi', 'employee', eid, f'{APP_STAGES[cur]} → {APP_STAGES[body.stage]}')
+    event(conn, eid, user['id'], f'Aday aşaması: {APP_STAGES[cur]} → {APP_STAGES[body.stage]}',
+          ' · '.join(filter(None, ['Mülakatsız doğrudan onay' if direct else None, note])) or None)
+    db.audit(conn, user['id'], 'Aday aşamasını değiştirdi', 'employee', eid, f'{APP_STAGES[cur]} → {APP_STAGES[body.stage]}' + (' (mülakatsız)' if direct else ''))
     return {'ok': True, 'stage': body.stage}
 
 

@@ -349,10 +349,12 @@ def list_employees(user=Depends(hr_user), conn=db.DB):
     on_report = {r[0] for r in conn.execute(
         'SELECT employee_id FROM employee_health_reports WHERE start_date <= ? AND end_date >= ?', (today, today))}
     app_photos = dict(conn.execute("SELECT employee_id, path FROM employee_app_files WHERE kind = 'photo' ORDER BY id").fetchall())
+    app_extras = dict(conn.execute("SELECT employee_id, COUNT(*) FROM employee_app_files WHERE kind != 'photo' GROUP BY employee_id").fetchall())
     out = []
     for e in rows:
         _enrich(conn, e, files.get(e['id'], {}))
         e['photo_app'] = app_photos.get(e['id'])   # adayın fotoğrafı (CV'den / elle yüklenen)
+        e['app_extra_count'] = app_extras.get(e['id'], 0)   # CV ve fotoğraf dışındaki başvuru ekleri
         prof = e.pop('cv_profile', None)   # ham JSON listeye taşınmaz; yalnız kısa başlık
         e['has_profile'] = bool(prof)
         try:

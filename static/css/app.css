@@ -10626,3 +10626,6 @@ html[dir="rtl"] .module-toolbar.filters:has(> .input, > select, > input, > label
   .cand-actions { flex-direction: row; flex-wrap: wrap; width: 100%; }
   .cand-grid { padding: 0 18px; } .cand-sec.wide { margin-left: 18px; margin-right: 18px; } .cand-summary { margin: 18px 18px 0; }
 }
+.cand-filters { margin-top: -6px; }
+.cand-filters .ms-btn { min-width: 170px; }
+.cand-filters .ms-panel { min-width: 300px; }

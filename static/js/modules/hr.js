@@ -8,7 +8,7 @@ import { personPane } from './finmoves.js';
 import { candidateAvatar, candidateView } from './hr_profile.js';
 import { qrSvg, qrSvgEl } from '../qr.js';
 import { emailsInput,
-  clear, confirmDialog, field, fmtDate, fmtDateTime, h, matches, modal, moduleToolbar, pageHead, pref, segmented, selectInput, setPref, statStrip, t, toast, toastError, periodFilter
+  clear, confirmDialog, field, fmtDate, fmtDateTime, h, matches, modal, multiSelect, moduleToolbar, pageHead, pref, segmented, selectInput, setPref, statStrip, t, toast, toastError, periodFilter
 } from '../ui.js';
 
 const LEAVE_STATUS = { BEKLIYOR: ['Onay bekliyor', 'yellow'], ONAYLANDI: ['Onaylandı', 'green'], REDDEDILDI: ['Reddedildi', 'red'], IPTAL: ['Geri çekildi', 'gray'] };
@@ -204,8 +204,38 @@ function renderApplications(view, head, list, m) {
         candidateView(e, { reload: () => open(id), actions: actionsOf(e), full: true }));
     } catch (err) { if (my === token) clear(panel, h('div', { class: 'cand-empty' }, err.message)); }
   };
+  // Grup filtreleri: adın altındaki başlık "Meslek / Alan" olarak ikiye ayrılır; pozisyon ve ek durumu ayrıca süzülür.
+  // Hiçbir şey seçili değilse o filtre uygulanmaz.
+  const NONE = '\u0000';
+  const norm = v => String(v || '').trim().replace(/\s+/g, ' ');
+  const key = v => norm(v).toLocaleLowerCase('tr');
+  const headParts = e => norm(e.profile_headline).split(/\s*(?:\/|\||—|–|·)\s*/).map(norm).filter(Boolean);
+  const jobOf = e => [headParts(e)[0] || ''];
+  const areaOf = e => { const p = headParts(e).slice(1); return p.length ? p : ['']; };
+  const posOf = e => [norm(e.position)];
+  const picked = { job: [], area: [], pos: [] };
+  const groupFilter = (name, label, valuesOf) => {
+    const box = h('span', { class: 'cand-gf' });
+    const build = () => {
+      const count = new Map(), text = new Map();
+      for (const e of apps) if (e.status === show) for (const v of valuesOf(e)) { const k = key(v) || NONE; count.set(k, (count.get(k) || 0) + 1); if (!text.has(k)) text.set(k, v || '(Belirtilmemiş)'); }
+      const opts = [...count.keys()].sort((a, b) => (a === NONE) - (b === NONE) || text.get(a).localeCompare(text.get(b), 'tr')).map(k => [k, text.get(k), count.get(k)]);
+      picked[name] = picked[name].filter(k => count.has(k));
+      const label2 = () => { ms.querySelector('.ms-btn').textContent = picked[name].length ? `${label}: ${picked[name].length} seçili` : `${label}: Tümü`; };
+      const clearBtn = h('button', { class: 'btn sm', type: 'button', style: { margin: '6px' }, onclick: () => { picked[name] = []; ms.set([]); label2(); draw(); } }, 'Temizle');
+      const ms = multiSelect(label, opts, picked[name], v => { picked[name] = v; label2(); draw(); }, { extra: clearBtn });
+      label2();
+      clear(box, ms);
+    };
+    return { el: box, build, test: e => !picked[name].length || valuesOf(e).some(v => picked[name].includes(key(v) || NONE)) };
+  };
+  const gJob = groupFilter('job', 'Meslek', jobOf), gArea = groupFilter('area', 'Alan', areaOf), gPos = groupFilter('pos', 'Pozisyon', posOf);
+  const extra = selectInput([['1', 'CV dışında eki olanlar'], ['0', 'Ek dosyası olmayanlar']], { all: 'Ek: Tümü' });
   const draw = () => {
-    const rows = apps.filter(e => e.status === show && (!src.value || e.source === src.value) && matches(q.value, e.name, e.tc_no, e.position, e.source_note, e.profile_headline, e.email));
+    const rows = apps.filter(e => e.status === show && (!src.value || e.source === src.value) && gJob.test(e) && gArea.test(e) && gPos.test(e)
+      && (!extra.value || (extra.value === '1') === (e.app_extra_count > 0))
+      && matches(q.value, e.name, e.tc_no, e.position, e.source_note, e.profile_headline, e.email));
+    count.textContent = `${rows.length} aday`;
     clear(side, rows.map(e => h('button', { type: 'button', class: `cand-item ${e.id === sel ? 'on' : ''}`, 'data-id': e.id, onclick: () => { open(e.id); if (window.innerWidth < 1000) panel.scrollIntoView({ behavior: 'smooth' }); } },
       candidateAvatar(e),
       h('span', { class: 'cand-item-t' }, h('b', null, e.name), h('small', null, e.profile_headline || e.position || e.email || '—'),
@@ -215,12 +245,17 @@ function renderApplications(view, head, list, m) {
     open(sel);
   };
   const seg = segmented([['BASVURU', t('Bekleyenler ({n})', { n: apps.filter(e => e.status === 'BASVURU').length })], ['REDDEDILDI', 'Reddedilenler']], show,
-    v => { show = v; setPref('hr.apps', v); draw(); });
+    v => { show = v; setPref('hr.apps', v); rebuild(); draw(); });
+  const count = h('span', { class: 'muted', style: { fontSize: '12.5px' } });
+  const rebuild = () => { gJob.build(); gArea.build(); gPos.build(); };
   q.addEventListener('input', draw);
   src.addEventListener('change', draw);
+  extra.addEventListener('change', draw);
+  rebuild();
   const add = h('button', { class: 'btn primary', onclick: () => applicationForm(m) }, '＋ Personel Ekle');
   clear(view, head('İş başvuruları: kabul edilince personel olur', [add]),
-    h('div', { class: 'filters' }, seg, h('span', { class: 'spacer' }), q, src), body);
+    h('div', { class: 'filters' }, seg, h('span', { class: 'spacer' }), q, src),
+    h('div', { class: 'filters cand-filters' }, gJob.el, gArea.el, gPos.el, extra, h('span', { class: 'spacer' }), count), body);
   draw();
 }
 

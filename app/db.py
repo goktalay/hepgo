@@ -3420,6 +3420,8 @@ def _migrate(conn):
     emp_cols = {r[1] for r in conn.execute('PRAGMA table_info(employees)')}
     if 'is_foreign' not in emp_cols:   # yabancı uyruklu: pasaport ve çalışma izni zorunlu
         conn.execute('ALTER TABLE employees ADD COLUMN is_foreign INTEGER NOT NULL DEFAULT 0')
+    if 'deceased_at' not in emp_cols:   # Vefat işlemi (İK): kayıt AYRILDI olur, bu alan vefat tarihini taşır; bildirim / haber üretilmez
+        conn.execute('ALTER TABLE employees ADD COLUMN deceased_at TEXT')
     if 'security_code' not in emp_cols:   # Kişi Güvenlik Kodu (MSB Tesis Güvenlik Belgesi kapsamında alınır)
         conn.execute('ALTER TABLE employees ADD COLUMN security_code TEXT')
     if 'application_info' not in emp_cols:   # İş başvuru formundan çıkarılan ek bilgiler (JSON; İK onaylı)

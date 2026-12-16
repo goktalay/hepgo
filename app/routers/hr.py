@@ -211,7 +211,8 @@ def _enrich(conn, e, files=None):
     e['missing_contracts'] = sum(1 for k in need if k in CONTRACTS and k not in files)
     e['pending_files'] = sum(1 for f in files.values() if not f.get('approved', 1))   # personelin yüklediği, onay bekleyen evrak sayısı
     e['photo_file'] = files.get('VESIKALIK', {}).get('path')
-    e['status_label'] = STATUSES.get(e['status'], e['status'])
+    e['deceased'] = bool(e.get('deceased_at'))
+    e['status_label'] = 'Vefat etti' if e['deceased'] else STATUSES.get(e['status'], e['status'])
     return e
 
 
@@ -533,9 +534,96 @@ def rehire(eid: int, user=Depends(hr_user), conn=db.DB):
     e = _get(conn, eid)
     if e['status'] != 'AYRILDI':
         raise HTTPException(400, 'Yalnızca ayrılan personel yeniden aktif yapılır')
+    if e.get('deceased_at'):
+        raise HTTPException(400, 'Vefat işlemi uygulanmış kayıt yeniden işe alınamaz')
     conn.execute("UPDATE employees SET status = 'AKTIF', end_date = NULL, end_reason = NULL WHERE id = ?", (eid,))
     event(conn, eid, user['id'], 'Yeniden işe alındı')
     _feed(conn, 'HIRE', f'{e["first_name"]} {e["last_name"]} yeniden ekibimizde', 'employee', eid)
+    return {'ok': True}
+
+
+# ---------- Vefat işlemi ----------
+# Sessiz süreç: personel kaydı kapanır (AYRILDI + deceased_at), bekleyen izin talepleri iptal edilir, bağlı kullanıcı
+# hesabı kapatılır (oturum, güvenilir cihaz ve anlık bildirim abonelikleri silinir). HİÇBİR modülde bildirim, haber akışı
+# kaydı ya da personel geçmişi olayı üretilmez; yalnız işlem kaydına (audit) yazılır. Geçmiş kayıtlar (görevler, evraklar,
+# imzalar) olduğu gibi korunur.
+class DeceasedIn(BaseModel):
+    date: str
+
+
+def _deceased_open(conn, e):
+    """Kişinin üzerinde açık duran işler (işlemi yapan kişiye bilgi: devredilmesi gerekenler)."""
+    uid = e.get('user_id')
+    one = lambda q, *a: conn.execute(q, a).fetchone()[0]   # noqa: E731
+    out = {'pending_leaves': one("SELECT COUNT(*) FROM leave_requests WHERE employee_id = ? AND status = 'BEKLIYOR'", e['id']),
+           'has_user': bool(uid) and not e.get('user_deleted'), 'user_active': bool(e.get('user_active')),
+           'field_tasks': 0, 'todos': 0, 'user_tasks': 0, 'org_nodes': one('SELECT COUNT(*) FROM org_nodes WHERE employee_id = ?', e['id'])}
+    if uid:
+        out['field_tasks'] = one("""SELECT COUNT(*) FROM field_tasks t WHERE t.status IN ('BASLANGIC', 'GOREVDE')
+                                    AND (t.lead_id = ? OR t.driver_id = ? OR t.pilot_id = ?
+                                         OR EXISTS (SELECT 1 FROM field_task_staff s WHERE s.task_id = t.id AND s.user_id = ?))""", uid, uid, uid, uid)
+        out['todos'] = one("SELECT COUNT(*) FROM todos WHERE assignee_id = ? AND status = 'pending'", uid)
+        out['user_tasks'] = one('SELECT COUNT(*) FROM user_tasks WHERE user_id = ? AND done_at IS NULL', uid)
+    return out
+
+
+def _deceased_guard(conn, e, user):
+    if e['status'] not in ('AKTIF', 'AYRILDI'):
+        raise HTTPException(400, 'Vefat işlemi yalnızca personel kaydına uygulanır')
+    if e.get('deceased_at'):
+        raise HTTPException(400, 'Bu kayda vefat işlemi zaten uygulanmış')
+    uid = e.get('user_id')
+    if uid and uid == user['id']:
+        raise HTTPException(400, 'Bu işlem kendi kaydınıza uygulanamaz')
+    if uid and auth.is_master(e.get('username')):
+        raise HTTPException(403, 'Sistem sahibinin hesabı bu işlemle kapatılamaz; önce sistem sahipliği devredilmelidir')
+    if uid and auth.ADMIN in auth.user_roles(conn, uid) and conn.execute(
+            '''SELECT COUNT(*) FROM users x JOIN user_roles r ON r.user_id = x.id
+               WHERE r.role = ? AND x.active = 1 AND x.deleted_at IS NULL AND x.id != ?''', (auth.ADMIN, uid)).fetchone()[0] == 0:
+        raise HTTPException(400, 'Kişi son sistem yöneticisi; önce başka bir sistem yöneticisi atayın')
+
+
+@router.get('/employees/{eid}/deceased')
+def deceased_preview(eid: int, user=Depends(hr_user), conn=db.DB):
+    e = _get(conn, eid)
+    return {'name': f'{e["first_name"]} {e["last_name"]}', 'deceased_at': e.get('deceased_at'), 'open': _deceased_open(conn, e)}
+
+
+@router.post('/employees/{eid}/deceased')
+def deceased(eid: int, body: DeceasedIn, user=Depends(hr_user), conn=db.DB):
+    e = _get(conn, eid)
+    _deceased_guard(conn, e, user)
+    day = _date(body.date, 'Vefat tarihi', required=True)
+    if day > date.today().isoformat():
+        raise HTTPException(400, 'Vefat tarihi ileri bir tarih olamaz')
+    now, uid = db.now(), e.get('user_id')
+    conn.execute("UPDATE employees SET status = 'AYRILDI', end_date = COALESCE(end_date, ?), end_reason = COALESCE(end_reason, 'Vefat'), deceased_at = ? WHERE id = ?",
+                 (day, day, eid))
+    n_leave = conn.execute("""UPDATE leave_requests SET status = 'IPTAL', decided_by = ?, decided_at = ?, decision_note = 'Kayıt kapatıldı'
+                              WHERE employee_id = ? AND status = 'BEKLIYOR'""", (user['id'], now, eid)).rowcount
+    if uid:
+        conn.execute('UPDATE users SET active = 0 WHERE id = ?', (uid,))
+        for tbl in ('sessions', 'trusted_devices', 'push_subs'):
+            try:
+                conn.execute(f'DELETE FROM {tbl} WHERE user_id = ?', (uid,))
+            except Exception:   # noqa: BLE001 — tablo bu kurulumda yoksa
+                pass
+    db.audit(conn, user['id'], 'Vefat işlemi uygulandı', 'employee', eid,
+             f'{e["first_name"]} {e["last_name"]} · {day}' + (' · kullanıcı hesabı kapatıldı' if uid else '') + (f' · {n_leave} bekleyen izin iptal' if n_leave else ''))
+    return {'ok': True, 'open': _deceased_open(conn, _get(conn, eid))}
+
+
+@router.post('/employees/{eid}/deceased/undo')
+def deceased_undo(eid: int, user=Depends(hr_user), conn=db.DB):
+    """Yanlış kişiye uygulanan işlemi geri alır: kayıt ve hesap yeniden aktif olur (iptal edilen izin talepleri ve silinen
+    oturumlar geri gelmez). Bildirim üretmez; yalnız işlem kaydı."""
+    e = _get(conn, eid)
+    if not e.get('deceased_at'):
+        raise HTTPException(400, 'Bu kayda vefat işlemi uygulanmamış')
+    conn.execute("UPDATE employees SET status = 'AKTIF', end_date = NULL, end_reason = NULL, deceased_at = NULL WHERE id = ?", (eid,))
+    if e.get('user_id') and not e.get('user_deleted'):
+        conn.execute('UPDATE users SET active = 1 WHERE id = ?', (e['user_id'],))
+    db.audit(conn, user['id'], 'Vefat işlemi geri alındı', 'employee', eid, f'{e["first_name"]} {e["last_name"]}')
     return {'ok': True}
 
 

@@ -111,7 +111,7 @@ function card(e) {
   const tags = [
     !e.tc_no ? h('span', { class: 'badge yellow' }, 'TC girilmemiş') : null,
     e.on_report ? h('span', { class: 'badge yellow' }, 'Raporlu') : e.on_leave ? h('span', { class: 'badge blue' }, 'İzinde') : null,
-    e.status === 'AYRILDI' ? h('span', { class: 'badge gray' }, 'Ayrıldı') : null,
+    e.status === 'AYRILDI' ? h('span', { class: 'badge gray' }, e.deceased ? 'Vefat etti' : 'Ayrıldı') : null,
     e.user_id ? null : h('span', { class: 'badge gray' }, 'Kullanıcısı yok'),
   ];
   return h('a', { class: `card hr-card ${e.missing.length || e.unsigned_leaves ? 'missing' : ''} ${e.status === 'AYRILDI' ? 'left' : ''}`, href: `#/hr/${e.id}` },
@@ -554,14 +554,17 @@ async function renderDetail(view, id, ctx) {
   const actions = e.status === 'BASVURU' ? [h('button', { class: 'btn primary', onclick: () => acceptModal(e) }, 'Kabul Et'), h('button', { class: 'btn', onclick: () => rejectModal(e) }, 'Reddet')]
     : e.status === 'REDDEDILDI' ? [h('button', { class: 'btn', onclick: () => reopen(e) }, 'Yeniden Değerlendir')]
       : e.status === 'AKTIF' ? [h('button', { class: 'btn sm primary', onclick: () => leaveForm({ title: t('{name} · İzin Gir', { name: e.name }), url: `/api/hr/employees/${e.id}/leaves`, hint: 'İK tarafından girilen izin onaylı kaydedilir.' }) }, 'İzin Gir'),
-        h('button', { class: 'btn sm danger-text', onclick: () => leaveJobModal(e) }, 'İşten Ayrılış')]
-        : [h('button', { class: 'btn', onclick: async () => { try { await api.post(`/api/hr/employees/${e.id}/rehire`); reload(); } catch (err) { toastError(err); } } }, 'Yeniden İşe Al')];
+        h('button', { class: 'btn sm danger-text', onclick: () => leaveJobModal(e) }, 'İşten Ayrılış'),
+        h('button', { class: 'btn sm', onclick: () => deceasedModal(e) }, 'Vefat İşlemi')]
+        : e.deceased ? [h('button', { class: 'btn sm', onclick: () => deceasedUndo(e) }, 'Vefat işlemini geri al')]
+          : [h('button', { class: 'btn', onclick: async () => { try { await api.post(`/api/hr/employees/${e.id}/rehire`); reload(); } catch (err) { toastError(err); } } }, 'Yeniden İşe Al'),
+            h('button', { class: 'btn sm', onclick: () => deceasedModal(e) }, 'Vefat İşlemi')];
   const printCard = h('button', { class: 'btn sm', type: 'button', onclick: () => printIdCard(e) }, '🪪 Kartı Yazdır');
   const card = idCard(e, { company: COMPANY_LEGAL, action: printCard, logoUrl: COMPANY_LOGO });
   const top = h('div', { class: `hr-detail-top ${e.missing.length || e.unsigned_leaves ? 'missing' : ''}` },
     h('div', { class: 'idc-wrap' }, card),
     h('div', { class: 'card card-pad hr-top-side' },
-      h('div', { class: 'hr-top-name' }, badge(EMP_STATUS, e.status),
+      h('div', { class: 'hr-top-name' }, e.deceased ? h('span', { class: 'badge gray' }, 'Vefat etti') : badge(EMP_STATUS, e.status),
         e.absence ? h('span', { class: `badge ${e.absence.kind === 'RAPOR' ? 'yellow' : 'blue'}`, title: 'Bu sürede sisteme giriş yapamaz' },
           t('{label} · {d} tarihine kadar', { label: e.absence.label, d: e.absence.until.split('-').reverse().join('.') })) : null,
         e.status === 'BASVURU' ? h('span', { class: 'muted' }, t('Başvurduğu pozisyon: {p}', { p: e.position || '—' })) : null,
@@ -571,7 +574,8 @@ async function renderDetail(view, id, ctx) {
         e.is_foreign ? [h('dt', null, 'Uyruğu'), h('dd', null, h('span', { class: 'badge blue' }, 'Yabancı uyruklu'), e.nationality ? ` ${e.nationality}` : '')] : null,
         staff ? [h('dt', null, 'İşe başlama'), h('dd', null, fmtDate(e.start_date) || '—')] : [h('dt', null, 'Başvuru'), h('dd', null, `${fmtDate(e.applied_at)} · ${e.source || '—'}`)],
         staff ? [h('dt', null, 'Maaş'), h('dd', null, money(e.salary))] : null,
-        e.status === 'AYRILDI' ? [h('dt', null, 'Ayrılış'), h('dd', null, `${fmtDate(e.end_date)}${e.end_reason ? ` · ${e.end_reason}` : ''}`)] : null,
+        e.deceased ? [h('dt', null, 'Vefat'), h('dd', null, fmtDate(e.deceased_at))]
+          : e.status === 'AYRILDI' ? [h('dt', null, 'Ayrılış'), h('dd', null, `${fmtDate(e.end_date)}${e.end_reason ? ` · ${e.end_reason}` : ''}`)] : null,
         e.addresses[0] ? [h('dt', null, 'Adres'), h('dd', null, addressLine(e.addresses[0]))] : null,
         h('dt', null, 'Kişi Güvenlik Kodu'), h('dd', { class: 'mono' }, e.security_code || h('span', { class: 'badge yellow' }, 'Girilmemiş')),
         h('dt', null, 'Kullanıcı'), h('dd', null, e.user_id ? `${e.username}${e.user_active ? '' : ' (pasif)'}` : 'Sistem kullanıcısı değil')),
@@ -1109,6 +1113,33 @@ function familyFaceModal(e, f, recognized = []) {
         h('div', { class: 'fg-recognized' }, recognized.map(s => h('img', { src: fileUrl(s.crop, 160), alt: '', loading: 'lazy', title: `${s.camera_name || ''} ${s.at ? fmtDateTime(s.at) : ''}` })))) : null),
     actions: [{ label: 'Kapat' }], onClose: reload });
   draw();
+}
+
+// Vefat işlemi: sessiz süreç — kayıt kapanır, hesap kapatılır, bekleyen izinler iptal edilir; bildirim / haber üretilmez.
+async function deceasedModal(e) {
+  let pv;
+  try { pv = await api.get(`/api/hr/employees/${e.id}/deceased`); } catch (err) { toastError(err); return; }
+  const o = pv.open, day = dateIn(today());
+  const acik = [[o.field_tasks, 'açık saha görevi'], [o.todos, 'bekleyen yapılacak iş'], [o.user_tasks, 'atanmış görev'], [o.org_nodes, 'organizasyon şeması kutusu']].filter(x => x[0]);
+  modal({
+    title: t('{name} · Vefat İşlemi', { name: e.name }),
+    body: h('div', null,
+      field('Vefat tarihi', day),
+      h('p', { class: 'small' }, 'Bu işlem sessiz çalışır: hiçbir modülde bildirim, duyuru ya da haber akışı kaydı oluşmaz; yalnızca işlem kaydına (log) yazılır.'),
+      h('ul', { class: 'small' },
+        h('li', null, 'Personel kaydı kapatılır ve “Vefat etti” olarak işaretlenir; özlük dosyası ve geçmiş kayıtlar korunur.'),
+        o.has_user ? h('li', null, 'Kullanıcı hesabı kapatılır; açık oturumları, kayıtlı cihazları ve anlık bildirim abonelikleri silinir.') : null,
+        o.pending_leaves ? h('li', null, t('{n} bekleyen izin talebi iptal edilir.', { n: o.pending_leaves })) : null),
+      acik.length ? h('p', { class: 'small muted' }, t('Üzerinde duran işler değiştirilmez, elle devredilmelidir: {list}.', { list: acik.map(x => `${x[0]} ${x[1]}`).join(', ') })) : null),
+    actions: [{ label: 'Vazgeç' }, { label: 'İşlemi Uygula', class: 'danger', onClick: async () => {
+      await api.post(`/api/hr/employees/${e.id}/deceased`, { date: day.value }); reload();
+    } }],
+  });
+}
+
+async function deceasedUndo(e) {
+  if (!await confirmDialog('Vefat işlemini geri al', t('{name} kaydı ve kullanıcı hesabı yeniden aktif yapılsın mı? İptal edilen izin talepleri geri gelmez.', { name: e.name }), { okLabel: 'Geri al', danger: true })) return;
+  try { await api.post(`/api/hr/employees/${e.id}/deceased/undo`); reload(); } catch (err) { toastError(err); }
 }
 
 function leaveJobModal(e) {

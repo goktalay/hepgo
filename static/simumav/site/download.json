@@ -1,0 +1,11 @@
+{
+  "version": "0.1.0",
+  "tag": "v0.1.0-cb08835",
+  "repo": "goktalay/simumav-indir",
+  "exe": "Simumav-Kurulum.exe",
+  "parts": 16,
+  "bytes": 32609010881,
+  "date": "2026-12-13",
+  "web": "Simumav-Web-Kurulum.exe",
+  "webBytes": 2105092
+}

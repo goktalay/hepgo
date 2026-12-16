@@ -1,0 +1,170 @@
+/* SIMUMAV masaüstü (Windows) kurulumu: üst bantta İndir düğmesi + sinematik tanıtım diyaloğu (js/download.js).
+   Temel durum her zaman görünür; animasyonlar yalnız "from" karelerinde gizler → hareket azaltmada (site.css: animation none) içerik eksiksiz. */
+@property --dl-a { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+
+/* ---------- üst bant düğmesi ---------- */
+.dl-btn { position: relative; color: var(--ink); padding: .55rem 1.1rem .55rem .95rem; isolation: isolate;
+  border: 1.5px solid transparent;
+  background: linear-gradient(rgba(5, 9, 20, .82), rgba(5, 9, 20, .82)) padding-box,
+              conic-gradient(from var(--dl-a), var(--cyan), #6aa8ff, var(--amber), #ff6ad5, var(--cyan)) border-box;
+  animation: dl-spin 4s linear infinite; }
+.dl-btn::before { content: ""; position: absolute; inset: -6px; border-radius: inherit; z-index: -1; opacity: .55; filter: blur(12px);
+  background: conic-gradient(from var(--dl-a), var(--cyan), transparent 30%, var(--amber) 55%, transparent 80%, var(--cyan)); animation: dl-spin 4s linear infinite; }
+.dl-btn:hover { transform: translateY(-2px); }
+.dl-btn:hover::before { opacity: .9; }
+.dl-btn .dl-ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.dl-btn .dl-ico .arr { animation: dl-bob 1.6s var(--ease) infinite; }
+.dl-btn .dl-os { font-size: .68rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #03141a; background: var(--cyan);
+  border-radius: 999px; padding: .1rem .45rem; margin-inline-start: .1rem; }
+@keyframes dl-spin { to { --dl-a: 360deg; } }
+@keyframes dl-bob { 0%, 100% { transform: translateY(-1.5px); } 50% { transform: translateY(2px); } }
+:root[data-theme="light"] .dl-btn { background: linear-gradient(rgba(255, 255, 255, .92), rgba(255, 255, 255, .92)) padding-box,
+  conic-gradient(from var(--dl-a), #0fb3a5, #3b82f6, #f59e0b, #ec4899, #0fb3a5) border-box; color: #0b1a2c; }
+:root[data-theme="light"] .nav:not(.scrolled) .dl-btn { color: #fff; background: linear-gradient(rgba(10, 25, 50, .35), rgba(10, 25, 50, .35)) padding-box,
+  conic-gradient(from var(--dl-a), var(--cyan), #6aa8ff, var(--amber), #ff6ad5, var(--cyan)) border-box; }
+
+/* ---------- diyalog ---------- */
+.dl { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; padding: clamp(.5rem, 2vw, 1.5rem); }
+.dl[hidden] { display: none; }
+.dl-back { position: absolute; inset: 0; background: radial-gradient(ellipse 90% 70% at 50% 40%, rgba(10, 30, 60, .55), rgba(1, 3, 9, .94)); backdrop-filter: blur(10px);
+  animation: dl-fade .5s var(--ease) both; }
+.dl-panel { position: relative; width: min(1120px, 100%); max-height: calc(100svh - 1.5rem); overflow: auto; border-radius: 26px;
+  display: grid; grid-template-columns: 1.05fr 1fr; background: linear-gradient(160deg, #081226 0%, #050913 60%, #0b0c1c 100%);
+  border: 1px solid rgba(25, 230, 210, .22); box-shadow: 0 40px 120px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .03) inset;
+  animation: dl-rise .7s var(--ease) both; }
+.dl-x { position: absolute; top: .8rem; inset-inline-end: .8rem; z-index: 5; width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .18);
+  background: rgba(0, 0, 0, .35); color: var(--ink); font-size: 1.4rem; line-height: 1; cursor: pointer; }
+.dl-x:hover { border-color: var(--cyan); }
+@keyframes dl-fade { from { opacity: 0; } }
+@keyframes dl-rise { from { opacity: 0; transform: translateY(40px) scale(.96); } }
+
+/* sahne: perspektif ızgara + yıldızlar + uçan dron */
+.dl-stage { position: relative; min-height: 520px; overflow: hidden; border-radius: 26px 0 0 26px; isolation: isolate;
+  background: radial-gradient(ellipse 70% 55% at 50% 35%, rgba(255, 150, 70, .22), transparent 65%), linear-gradient(180deg, #02040b 0%, #0a1430 55%, #1b2350 78%, #0b0f22 100%); }
+[dir="rtl"] .dl-stage { border-radius: 0 26px 26px 0; }
+.dl-stars { position: absolute; inset: 0; z-index: -2; opacity: .8;
+  background-image: radial-gradient(1px 1px at 12% 18%, #fff, transparent), radial-gradient(1px 1px at 32% 8%, #cfe, transparent), radial-gradient(1.5px 1.5px at 58% 22%, #fff, transparent),
+    radial-gradient(1px 1px at 78% 12%, #bdf, transparent), radial-gradient(1px 1px at 88% 30%, #fff, transparent), radial-gradient(1px 1px at 22% 36%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 46% 40%, #9ff, transparent), radial-gradient(1px 1px at 68% 44%, #fff, transparent), radial-gradient(1px 1px at 6% 46%, #fff, transparent);
+  animation: dl-twinkle 5s ease-in-out infinite alternate; }
+@keyframes dl-twinkle { from { opacity: .45; } to { opacity: .95; } }
+.dl-floor { position: absolute; left: -50%; right: -50%; bottom: -10%; height: 62%; z-index: -1; transform-origin: 50% 0; transform: perspective(420px) rotateX(64deg);
+  background: repeating-linear-gradient(90deg, rgba(25, 230, 210, .32) 0 1px, transparent 1px 64px), repeating-linear-gradient(0deg, rgba(25, 230, 210, .26) 0 1px, transparent 1px 64px);
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 35%); mask-image: linear-gradient(180deg, transparent, #000 35%);
+  animation: dl-floor 1.6s linear infinite; }
+@keyframes dl-floor { from { background-position: 0 0, 0 0; } to { background-position: 0 0, 0 64px; } }
+.dl-horizon { position: absolute; left: 0; right: 0; top: 44%; height: 2px; z-index: -1; background: linear-gradient(90deg, transparent, rgba(255, 179, 71, .9), transparent);
+  box-shadow: 0 0 24px 4px rgba(255, 150, 60, .45); animation: dl-glow 2.4s ease-in-out infinite alternate; }
+@keyframes dl-glow { from { opacity: .55; } to { opacity: 1; } }
+
+.dl-drone { position: absolute; left: 50%; top: 38%; width: min(300px, 64%); translate: -50% -50%; filter: drop-shadow(0 18px 30px rgba(0, 0, 0, .6)) drop-shadow(0 0 22px rgba(25, 230, 210, .35));
+  animation: dl-fly 1.5s cubic-bezier(.2, .7, .2, 1) .15s both, dl-hover 3.2s ease-in-out 1.65s infinite; }
+.dl-drone svg { display: block; width: 100%; height: auto; overflow: visible; }
+.dl-drone .arm { stroke: #1a2b44; stroke-width: 14; stroke-linecap: round; }
+.dl-drone .arm-hi { stroke: #2f4b70; stroke-width: 4; stroke-linecap: round; }
+.dl-drone .body { fill: #0f1d33; stroke: var(--cyan); stroke-width: 2; }
+.dl-drone .cam { fill: #050a14; stroke: #3a5a80; stroke-width: 2; }
+.dl-drone .lens { fill: var(--cyan); animation: dl-glow 1.2s ease-in-out infinite alternate; }
+.dl-drone .motor { fill: #0a1426; stroke: #3a5a80; stroke-width: 2; }
+.dl-drone .disc { fill: rgba(170, 230, 255, .13); stroke: rgba(170, 230, 255, .35); stroke-width: 1; }
+.dl-drone .blade { fill: rgba(220, 245, 255, .55); transform-box: fill-box; transform-origin: center; animation: dl-rotor .12s linear infinite; }
+.dl-drone .blade.ccw { animation-direction: reverse; }
+.dl-drone .led-f { fill: #2bff9a; animation: dl-blink 1s steps(2) infinite; }
+.dl-drone .led-r { fill: #ff3b5c; animation: dl-blink 1s steps(2) .5s infinite; }
+@keyframes dl-rotor { to { transform: rotate(360deg); } }
+@keyframes dl-blink { 50% { opacity: .15; } }
+@keyframes dl-fly { 0% { opacity: 0; transform: translate(140%, 90%) rotate(-24deg) scale(.35); filter: blur(6px); }
+  55% { opacity: 1; transform: translate(-18%, -10%) rotate(10deg) scale(1.06); filter: blur(0); }
+  100% { transform: none; } }
+@keyframes dl-hover { 0%, 100% { transform: translateY(0) rotate(0); } 30% { transform: translateY(-10px) rotate(-1.5deg); } 70% { transform: translateY(6px) rotate(1.2deg); } }
+.dl-trail { position: absolute; left: 50%; top: 38%; width: 70%; height: 3px; transform-origin: 0 50%; rotate: 28deg; z-index: -1; opacity: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(25, 230, 210, .9), transparent); filter: blur(1px); animation: dl-trail 1.3s ease-out .2s; }
+@keyframes dl-trail { 0% { opacity: 0; transform: scaleX(.2); } 30% { opacity: .9; } 100% { opacity: 0; transform: scaleX(1); } }
+
+/* HUD köşeleri ve tarama */
+.dl-hud { position: absolute; inset: 1.1rem; pointer-events: none; }
+.dl-hud i { position: absolute; width: 26px; height: 26px; border: 2px solid rgba(25, 230, 210, .7); animation: dl-fade .6s ease 1.2s both; }
+.dl-hud i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; }
+.dl-hud i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; }
+.dl-hud i:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; }
+.dl-hud i:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; }
+.dl-hud b { position: absolute; left: 0; bottom: 0; font: 700 .72rem/1.4 ui-monospace, Consolas, monospace; color: rgba(25, 230, 210, .9); letter-spacing: .14em;
+  padding: 0 0 .3rem 2.2rem; animation: dl-fade .6s ease 1.5s both; }
+.dl-scan { position: absolute; left: 0; right: 0; height: 30%; top: -30%; pointer-events: none;
+  background: linear-gradient(180deg, transparent, rgba(25, 230, 210, .08) 70%, rgba(25, 230, 210, .35)); animation: dl-scan 3.4s linear 1.2s infinite; }
+@keyframes dl-scan { to { top: 100%; } }
+.dl-word { position: absolute; left: 50%; bottom: 13%; translate: -50% 0; width: min(260px, 58%); opacity: .95; filter: drop-shadow(0 0 18px rgba(25, 230, 210, .4));
+  animation: dl-wipe 1s var(--ease) 1.05s both; }
+@keyframes dl-wipe { from { clip-path: inset(0 100% 0 0); opacity: 0; } to { clip-path: inset(0 0 0 0); } }
+
+/* bilgi sütunu */
+.dl-info { padding: clamp(1.4rem, 3.4vw, 2.8rem); display: flex; flex-direction: column; gap: 1rem; }
+.dl-info > * { animation: dl-up .7s var(--ease) both; }
+.dl-info > *:nth-child(1) { animation-delay: 1.15s; } .dl-info > *:nth-child(2) { animation-delay: 1.25s; } .dl-info > *:nth-child(3) { animation-delay: 1.35s; }
+.dl-info > *:nth-child(4) { animation-delay: 1.45s; } .dl-info > *:nth-child(5) { animation-delay: 1.6s; } .dl-info > *:nth-child(6) { animation-delay: 1.75s; }
+.dl-info > *:nth-child(7) { animation-delay: 1.9s; } .dl-info > *:nth-child(8) { animation-delay: 2s; }
+@keyframes dl-up { from { opacity: 0; transform: translateY(18px); } }
+.dl-info .kicker { margin: 0; }
+.dl-title { font-size: clamp(1.9rem, 3.6vw, 2.9rem); background: linear-gradient(90deg, #fff, #bff8f2 45%, var(--amber)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.dl-sub { color: var(--muted); font-size: 1.02rem; }
+.dl-feats { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem; }
+.dl-feats li { font-size: .85rem; font-weight: 600; padding: .38rem .8rem; border-radius: 999px; border: 1px solid rgba(25, 230, 210, .3); background: rgba(25, 230, 210, .07); }
+.dl-feats li::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); margin-inline-end: .45rem; vertical-align: .12em; box-shadow: 0 0 8px var(--cyan); }
+
+.dl-main { display: flex; align-items: center; gap: 1.1rem; flex-wrap: wrap; }
+.dl-go { position: relative; display: inline-flex; align-items: center; gap: .8rem; padding: 1rem 1.6rem 1rem 1.2rem; border-radius: 18px; border: 0; cursor: pointer;
+  font: inherit; font-weight: 800; font-size: 1.08rem; color: #03141a; text-decoration: none; overflow: hidden;
+  background: linear-gradient(100deg, var(--cyan), #63f3ff 50%, #8fb7ff); box-shadow: 0 14px 40px rgba(25, 230, 210, .35); transition: transform .25s var(--ease), box-shadow .25s; }
+.dl-go::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .65) 50%, transparent 65%);
+  transform: translateX(-120%); animation: dl-shine 3.2s ease-in-out 2.2s infinite; }
+a.dl-go { text-decoration: none; }
+.dl-go[aria-disabled="true"] { pointer-events: none; opacity: .7; }
+.dl-go:hover { transform: translateY(-2px); box-shadow: 0 18px 50px rgba(25, 230, 210, .5); }
+.dl-go .ring { width: 38px; height: 38px; flex: none; }
+.dl-go .ring circle { fill: none; stroke: rgba(3, 20, 26, .25); stroke-width: 3; }
+.dl-go .ring .run { stroke: #03141a; stroke-dasharray: 30 70; stroke-linecap: round; transform-origin: 50% 50%; animation: dl-ringrun 1.4s linear infinite; }
+.dl-go .ring path { fill: none; stroke: #03141a; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.dl-go small { display: block; font-size: .74rem; font-weight: 600; opacity: .75; }
+@keyframes dl-shine { 0%, 60% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
+@keyframes dl-ringrun { to { transform: rotate(360deg); } }
+.dl-meta { font-size: .85rem; color: var(--muted); display: grid; gap: .15rem; }
+.dl-meta b { color: var(--ink); }
+
+.dl-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; counter-reset: s; }
+.dl-steps li { counter-increment: s; position: relative; padding: .7rem .75rem .7rem 2.6rem; border-radius: 14px; background: rgba(255, 255, 255, .035); border: 1px solid rgba(255, 255, 255, .08); font-size: .84rem; line-height: 1.35; }
+.dl-steps li::before { content: counter(s); position: absolute; left: .7rem; top: .65rem; width: 1.45rem; height: 1.45rem; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 800; font-size: .8rem; color: #03141a; background: var(--amber); }
+[dir="rtl"] .dl-steps li { padding: .7rem 2.6rem .7rem .75rem; } [dir="rtl"] .dl-steps li::before { left: auto; right: .7rem; }
+
+.dl-files { border-radius: 14px; border: 1px solid rgba(255, 255, 255, .1); background: rgba(0, 0, 0, .2); }
+.dl-files summary { cursor: pointer; padding: .7rem .9rem; font-weight: 700; font-size: .9rem; display: flex; justify-content: space-between; gap: .6rem; list-style: none; }
+.dl-files summary::-webkit-details-marker { display: none; }
+.dl-files summary::after { content: "▾"; color: var(--cyan); transition: transform .25s; }
+.dl-files[open] summary::after { transform: rotate(180deg); }
+.dl-list { list-style: none; margin: 0; padding: 0 .9rem .8rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .25rem .8rem; max-height: 210px; overflow: auto; }
+.dl-list a { font: .78rem/1.6 ui-monospace, Consolas, monospace; color: var(--muted); text-decoration: none; display: flex; justify-content: space-between; gap: .5rem; }
+.dl-list a:hover { color: var(--cyan); }
+.dl-list a.done { color: var(--cyan); }
+.dl-row { display: flex; flex-wrap: wrap; gap: .6rem; }
+.dl-progress { height: 4px; border-radius: 4px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.dl-progress i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--cyan), var(--amber)); transition: width .4s var(--ease); }
+.dl-note { font-size: .78rem; color: var(--muted); }
+.dl-note.warn::before { content: "⚠ "; color: var(--amber); }
+
+/* açık tema */
+:root[data-theme="light"] .dl-panel { background: linear-gradient(160deg, #ffffff, #eef4fb); border-color: rgba(10, 60, 90, .15); }
+:root[data-theme="light"] .dl-title { background: linear-gradient(90deg, #0b1a2c, #0f8f86 55%, #c47a08); -webkit-background-clip: text; background-clip: text; }
+:root[data-theme="light"] .dl-steps li, :root[data-theme="light"] .dl-files { background: rgba(10, 30, 60, .04); border-color: rgba(10, 30, 60, .12); }
+:root[data-theme="light"] .dl-x { background: rgba(255, 255, 255, .7); color: #0b1a2c; }
+
+@media (max-width: 860px) {
+  .dl-panel { grid-template-columns: 1fr; border-radius: 20px; }
+  .dl-stage { min-height: 240px; border-radius: 20px 20px 0 0; }
+  [dir="rtl"] .dl-stage { border-radius: 20px 20px 0 0; }
+  .dl-drone { width: min(210px, 56%); top: 42%; }
+  .dl-word { bottom: 8%; width: min(170px, 44%); }
+  .dl-steps { grid-template-columns: 1fr; }
+  .dl-btn { padding: .5rem .8rem; }
+  .dl-btn .dl-os { display: none; }
+}
+@media (max-width: 480px) { .dl-btn .dl-lbl { display: none; } .dl-btn { padding: .5rem .6rem; } }

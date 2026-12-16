@@ -10629,3 +10629,10 @@ html[dir="rtl"] .module-toolbar.filters:has(> .input, > select, > input, > label
 .cand-filters { margin-top: -6px; }
 .cand-filters .ms-btn { min-width: 170px; }
 .cand-filters .ms-panel { min-width: 300px; }
+
+/* İK › CV Yükle penceresi: dosya başına sonuç satırı */
+.cv-up-log { display: grid; gap: 6px; margin-top: 10px; }
+.cv-up-row { display: grid; gap: 2px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border); font-size: 13px; }
+.cv-up-row b { overflow-wrap: anywhere; }
+.cv-up-row.ok { border-color: #b9e2c5; background: #f1faf3; }
+.cv-up-row.err { border-color: #f5c2bd; background: var(--danger-soft); color: var(--danger); }

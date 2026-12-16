@@ -182,7 +182,7 @@ function applicationForm(m) {
 function renderApplications(view, head, list, m) {
   let show = pref('hr.apps', 'BASVURU');
   const apps = list.filter(e => e.status === 'BASVURU' || e.status === 'REDDEDILDI')
-    .sort((a, b) => (b.applied_at || b.created_at).localeCompare(a.applied_at || a.created_at));
+    .sort((a, b) => (b.applied_at || b.created_at).localeCompare(a.applied_at || a.created_at) || b.id - a.id);   // aynı gün: son eklenen üstte
   const q = h('input', { class: 'input', type: 'search', placeholder: 'Ad, başlık, pozisyon ara…', style: { width: '220px' } });
   const src = selectInput(m.sources.map(s => [s, s]), { all: 'Tüm kaynaklar' });
   // Solda aday listesi, sağda seçilen adayın özeti (ayrı sayfa açılmaz). Seçim cihazda hatırlanır.
@@ -253,13 +253,59 @@ function renderApplications(view, head, list, m) {
   extra.addEventListener('change', draw);
   rebuild();
   const add = h('button', { class: 'btn primary', onclick: () => applicationForm(m) }, '＋ Personel Ekle');
-  clear(view, head('İş başvuruları: kabul edilince personel olur', [add]),
+  const cvBtn = h('button', { class: 'btn', type: 'button', title: 'CV dosyasından aday kaydı ve Aday Özeti kendiliğinden oluşturulur', onclick: () => cvUploadModal(m) }, '⭱ CV Yükle');
+  clear(view, head('İş başvuruları: kabul edilince personel olur', [cvBtn, add]),
     h('div', { class: 'filters' }, seg, h('span', { class: 'spacer' }), q, src),
     h('div', { class: 'filters cand-filters' }, gJob.el, gArea.el, gPos.el, extra, h('span', { class: 'spacer' }), count), body);
   draw();
 }
 
 const reload = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
+
+// CV Yükle: seçilen her CV sırayla sunucuya gönderilir; sunucu CV'yi okuyup aday kaydını, Türkçe Aday Özeti'ni ve (varsa)
+// fotoğrafını oluşturur. Yeni aday listenin en başına gelir ve seçili açılır.
+function cvUploadModal(m) {
+  const file = h('input', { class: 'input', type: 'file', multiple: true, accept: '.pdf,.doc,.docx,.odt,.rtf,.txt,.jpg,.jpeg,.png,.webp' });
+  const source = selectInput(m.sources.map(s => [s, s]));
+  source.value = 'Doğrudan başvuru';
+  const position = h('input', { class: 'input', placeholder: 'Boş bırakılırsa CV’de yazan kullanılır' });
+  const log = h('div', { class: 'cv-up-log' });
+  let busy = false, lastId = null, done = 0;
+  const line = (name, text, cls = '') => { const el = h('div', { class: `cv-up-row ${cls}` }, h('b', null, name), h('span', null, text)); log.appendChild(el); return el; };
+  const run = async () => {
+    const files = [...file.files];
+    if (!files.length) throw new Error('En az bir CV dosyası seçin');
+    if (busy) return true;
+    busy = true;
+    clear(log);
+    for (const f of files) {
+      const row = line(f.name, 'Okunuyor… (bir dakikayı bulabilir)');
+      try {
+        const fd = new FormData();
+        fd.append('file', f); fd.append('source', source.value); fd.append('position', position.value);
+        const r = await upload('/api/hr/applications/from-cv', fd);
+        lastId = r.id; done++;
+        row.className = 'cv-up-row ok';
+        row.lastChild.textContent = t('Eklendi: {name}', { name: r.name }) + (r.photo ? ' · fotoğraf alındı' : '') + (r.warnings?.length ? ` · not: ${r.warnings.join(' · ')}` : '');
+      } catch (err) {
+        row.className = 'cv-up-row err';
+        row.lastChild.textContent = err.message || 'Yüklenemedi';
+      }
+    }
+    busy = false;
+    file.value = '';
+    if (lastId) { setPref('hr.app.sel', lastId); setPref('hr.apps', 'BASVURU'); }
+    if (done) { toast(t('{n} aday eklendi', { n: done })); done = 0; reload(); }
+    return true;   // pencere açık kalır: sonuçlar görünsün, yeni dosya eklenebilsin
+  };
+  modal({
+    title: 'CV Yükle',
+    body: h('div', null,
+      h('p', { class: 'small muted', style: { marginTop: 0 } }, 'CV dosyası yapay zekâ ile okunur; aday kaydı, Türkçe Aday Özeti ve varsa fotoğrafı kendiliğinden oluşturulur. CV’de yazmayan bilgi eklenmez; oluşan özeti kontrol edip düzeltebilirsiniz.'),
+      field('CV dosyaları (PDF, Word ya da resim) *', file), field('Başvuru kaynağı', source), field('Başvurduğu pozisyon', position), log),
+    actions: [{ label: 'Kapat' }, { label: 'Yükle ve Oku', class: 'primary', onClick: run }],
+  });
+}
 
 function acceptModal(e) {
   const title = h('input', { class: 'input', value: e.position || '' });

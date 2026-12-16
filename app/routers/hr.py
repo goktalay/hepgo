@@ -385,6 +385,55 @@ def create_application(body: PersonIn, user=Depends(hr_user), conn=db.DB):
     return {'id': eid}
 
 
+@router.post('/applications/from-cv')
+async def application_from_cv(file: UploadFile = File(...), source: str = Form('Doğrudan başvuru'), position: str = Form(''),
+                              user=Depends(hr_user), conn=db.DB):
+    """CV Yükle: yüklenen özgeçmiş Claude ile okunur; aday kaydı, Türkçe Aday Özeti ve (varsa) fotoğrafı kendiliğinden açılır.
+    Aynı e-posta ya da ad-soyadla kayıt varsa yeni kayıt açılmaz (409). Okuma bitene dek veritabanına yazılmaz."""
+    import io
+    from fastapi.concurrency import run_in_threadpool
+    from .. import cv_reader
+    if source not in SOURCES:
+        raise HTTPException(400, 'Başvuru kaynağı geçersiz')
+    if not cv_reader.available():
+        raise HTTPException(503, 'Claude API tanımlı değil (Program Ayarları › Entegrasyonlar).')
+    name = (file.filename or 'cv')[:200]
+    path = await save_upload('hr', file)
+    drop = lambda: (config.UPLOAD_DIR / path).unlink(missing_ok=True)   # noqa: E731
+    try:
+        r = await run_in_threadpool(cv_reader.read, config.UPLOAD_DIR / path)
+    except RuntimeError as e:
+        drop()
+        raise HTTPException(422, f'CV okunamadı: {e}')
+    except Exception as e:   # noqa: BLE001
+        drop()
+        raise HTTPException(422, f'CV okunamadı: {type(e).__name__}')
+    p = r['person']
+    dup = db.row(conn.execute('''SELECT id, first_name, last_name, status FROM employees WHERE (email IS NOT NULL AND ? != '' AND lower(email) = lower(?))
+                                 OR (lower(first_name) = lower(?) AND lower(last_name) = lower(?))''',
+                              (p['email'] or '', p['email'] or '', p['first_name'], p['last_name'])))
+    if dup:
+        drop()
+        raise HTTPException(409, f'Bu aday zaten kayıtlı: {dup["first_name"]} {dup["last_name"]} '
+                                 f'({STATUSES.get(dup["status"], dup["status"])}) #{dup["id"]}')
+    try:
+        eid = create_application(PersonIn(first_name=p['first_name'], last_name=p['last_name'], birth_date=p['birth_date'], phone=p['phone'],
+                                          email=p['email'], position=position.strip() or p['position'], source=source,
+                                          source_note='CV yüklendi, otomatik okundu'), user=user, conn=conn)['id']
+    except HTTPException:
+        drop()
+        raise
+    conn.execute('UPDATE employees SET cv_file = ?, cv_name = ? WHERE id = ?', (path, name, eid))
+    event(conn, eid, user['id'], 'CV yüklendi', name)
+    profile = dict(r['profile'])
+    if r['warnings']:
+        profile['notes'] = ' '.join(filter(None, [profile.get('notes'), 'Otomatik okuma notu: ' + ' · '.join(r['warnings'])]))
+    save_profile(eid, ProfileIn(profile=profile), user=user, conn=conn)
+    if r['photo']:
+        await add_app_file(eid, file=UploadFile(file=io.BytesIO(r['photo']), filename='foto.jpg'), kind='photo', title='Fotoğraf', user=user, conn=conn)
+    return {'id': eid, 'name': f'{p["first_name"]} {p["last_name"]}', 'photo': bool(r['photo']), 'warnings': r['warnings'], 'tokens': r['tokens']}
+
+
 @router.get('/employees/{eid}')
 def get_employee(eid: int, user=Depends(hr_user), conn=db.DB):
     e = _get(conn, eid)

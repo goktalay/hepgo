@@ -89,6 +89,41 @@ def main():
     satir = next(x for x in ok(a.get('/api/hr/employees')) if x['id'] == eid)
     assert satir['photo_app'] == d['photo_app'], satir
 
+    # --- CV Yükle: okuma sonucu aday kaydı + özet + fotoğraf açar; anahtar yoksa 503; okunamayan / mükerrer CV kayıt açmaz ---
+    # (Claude çağrısı testte taklit edilir: cv_reader.read yerine sabit sonuç.)
+    from app import config, cv_reader
+    cv = {'file': ('ozgecmis.pdf', PDF, 'application/pdf')}
+    cv_reader.available = lambda: False
+    ok(a.post('/api/hr/applications/from-cv', files=cv), 503)
+    cv_reader.available = lambda: True
+    sayi = lambda: len(list((config.UPLOAD_DIR / 'hr').iterdir()))   # noqa: E731
+
+    def hata(_p):
+        raise RuntimeError("CV'de adayın adı ve soyadı okunamadı.")
+    cv_reader.read = hata
+    n0 = sayi()
+    assert 'okunamadı' in ok(a.post('/api/hr/applications/from-cv', files=cv), 422)['detail']
+    assert sayi() == n0, 'okunamayan CV dosyası diskte kalmamalı'
+    sonuc = {'person': {'first_name': 'Yeni', 'last_name': 'Aday', 'email': 'yeni@ornek.test', 'phone': '+90 555 000 00 00', 'birth_date': None, 'position': 'Tasarım Mühendisi'},
+             'profile': {'headline': 'Makine Mühendisi / Mekanik Tasarım', 'summary': 'Özet.', 'bilinmeyen': 'x', 'email': 'yeni@ornek.test'},
+             'photo': PNG, 'warnings': ['İkinci sayfa bulanık'], 'tokens': {'in': 1, 'out': 1}, 'model': 'test'}
+    cv_reader.read = lambda _p: sonuc
+    ok(a.post('/api/hr/applications/from-cv', files=cv, data={'source': 'Yok'}), 400)
+    ok(k.post('/api/hr/applications/from-cv', files=cv), 403)
+    r = ok(a.post('/api/hr/applications/from-cv', files=cv, data={'source': 'LinkedIn'}))
+    assert r['name'] == 'Yeni Aday' and r['photo'] is True, r
+    y = ok(a.get(f'/api/hr/employees/{r["id"]}'))
+    assert y['status'] == 'BASVURU' and y['source'] == 'LinkedIn' and y['position'] == 'Tasarım Mühendisi' and y['cv_name'] == 'ozgecmis.pdf', y
+    assert y['profile']['headline'].startswith('Makine') and 'bilinmeyen' not in y['profile'] and 'bulanık' in y['profile']['notes'], y['profile']
+    assert y['photo_app'] and [x['kind'] for x in y['app_files']] == ['photo'], y['app_files']
+    n1 = sayi()
+    assert 'zaten kayıtlı' in ok(a.post('/api/hr/applications/from-cv', files=cv), 409)['detail']
+    assert sayi() == n1, 'mükerrer CV dosyası diskte kalmamalı'
+    # okuma yardımcıları: kimlik numarası özete girmez; kişi alanları biçim denetiminden geçer
+    assert cv_reader._no_id_numbers({'notes': 'TC 12345678901 yazıyor', 'references': [{'phone': '05551234567'}]}) == {'notes': 'TC  yazıyor', 'references': [{'phone': '05551234567'}]}
+    assert cv_reader._person({'first_name': ' A ', 'last_name': 'B', 'email': 'bozuk', 'birth_date': '1999'}) == {
+        'first_name': 'A', 'last_name': 'B', 'email': None, 'phone': None, 'birth_date': None, 'position': None}
+
     # --- temizleme: boş profil kaydı boşaltır ---
     ok(a.put(f'/api/hr/employees/{eid}/profile', json={'profile': {}}))
     assert ok(a.get(f'/api/hr/employees/{eid}'))['profile'] == {}

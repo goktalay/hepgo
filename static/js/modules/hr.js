@@ -7,6 +7,7 @@ import { api, fileUrl, upload } from '../api.js';
 import { personPane } from './finmoves.js';
 import { candidateAvatar, candidateView } from './hr_profile.js';
 import { cvUploadModal, jobPostsView, linkPostModal } from './hr_jobposts.js';
+import { jobCloudView } from './hr_cloud.js';
 import { INTERVIEW_STAGES, cancelInterview, evaluationModal, interviewCalendar, interviewPlanModal, scoreTag, whenText } from './hr_interviews.js';
 export { renderMyInterviews } from './hr_interviews.js';
 import { qrSvg, qrSvgEl } from '../qr.js';
@@ -202,15 +203,16 @@ function renderApplications(view, head, list, m) {
   const planIv = (e, preset = []) => interviewPlanModal({ candidate: e, stages: IV_OPTS, preset, staff, done: reload });
   const ONAY = STAGES.find(([k]) => k === 'ONAY');
   const actionsOf = e => {
-    if (e.status !== 'BASVURU') return [h('button', { class: 'btn sm', type: 'button', onclick: () => reopen(e) }, 'Yeniden Değerlendir')];
+    // Aşama eylemleri “İşlemler” açılır menüsünde toplanır (menu); ilan bağı ayrı düğmedir (side).
+    if (e.status !== 'BASVURU') return { menu: [{ label: 'Yeniden Değerlendir', onClick: () => reopen(e) }], side: [] };
     const next = STAGES[stageIx(e) + 1];
-    const plan = cls => h('button', { class: `btn sm ${cls}`, type: 'button', title: 'Bir ya da birden çok mülakat tipi için mülakat planla',
-      onclick: () => planIv(e, next && INTERVIEW_STAGES.includes(next[0]) ? [next[0]] : []) }, 'Mülakat Planla');
-    const tail = [h('button', { class: 'btn sm', type: 'button', onclick: () => rejectModal(e) }, 'Reddet'),
-      h('button', { class: 'btn sm', type: 'button', title: 'Adayın başvurduğu ilanı seç', onclick: () => linkPostModal(e, reload) }, e.job_post_id ? 'İlan ✓' : 'İlana Bağla')];
-    if (!next) return [h('button', { class: 'btn sm primary', type: 'button', onclick: () => acceptModal(e) }, 'Kabul Et'), ...tail];
-    if (next[0] === 'ONAY') return [h('button', { class: 'btn sm primary', type: 'button', onclick: () => stageModal(e, ONAY, STAGES, staff) }, '→ Onay'), plan(''), ...tail];
-    return [plan('primary'), h('button', { class: 'btn sm', type: 'button', title: 'Mülakata almadan doğrudan Onay aşamasına geçir', onclick: () => stageModal(e, ONAY, STAGES, staff) }, 'Doğrudan Onay'), ...tail];
+    const plan = { label: 'Mülakat Planla', title: 'Bir ya da birden çok mülakat tipi için mülakat planla',
+      onClick: () => planIv(e, next && INTERVIEW_STAGES.includes(next[0]) ? [next[0]] : []) };
+    const reject = { label: 'Reddet', danger: true, onClick: () => rejectModal(e) };
+    const side = [h('button', { class: 'btn sm', type: 'button', title: 'Adayın başvurduğu ilanı seç', onclick: () => linkPostModal(e, reload) }, e.job_post_id ? 'İlan ✓' : 'İlana Bağla')];
+    if (!next) return { menu: [{ label: 'Kabul Et', onClick: () => acceptModal(e) }, reject], side };
+    if (next[0] === 'ONAY') return { menu: [{ label: 'Onay Aşamasına Geçir', onClick: () => stageModal(e, ONAY, STAGES, staff) }, plan, reject], side };
+    return { menu: [plan, { label: 'Doğrudan Onay', title: 'Mülakata almadan doğrudan Onay aşamasına geçir', onClick: () => stageModal(e, ONAY, STAGES, staff) }, reject], side };
   };
   const stageBar = e => {
     const cur = stageIx(e), live = e.status === 'BASVURU';
@@ -249,7 +251,7 @@ function renderApplications(view, head, list, m) {
       const e = await api.get(`/api/hr/employees/${id}`);
       if (my !== token) return;
       clear(panel, stageBar(e), interviewBox(e, reload), e.status === 'REDDEDILDI' && e.reject_reason ? h('div', { class: 'cand-reject' }, h('b', null, 'Ret sebebi: '), e.reject_reason) : null,
-        candidateView(e, { reload: () => open(id), actions: actionsOf(e), full: true }));
+        candidateView(e, { reload: () => open(id), menu: actionsOf(e).menu, actions: actionsOf(e).side, full: true }));
     } catch (err) { if (my === token) clear(panel, h('div', { class: 'cand-empty' }, err.message)); }
   };
   // Grup filtreleri: adın altındaki başlık "Meslek / Alan" olarak ikiye ayrılır; pozisyon ve ek durumu ayrıca süzülür.
@@ -314,8 +316,8 @@ function renderApplications(view, head, list, m) {
     h('option', { value: 'REDDEDILDI' }, t('Durum: Reddedilenler ({n})', { n: apps.filter(e => e.status === 'REDDEDILDI').length })));
   statusSel.value = show;
   statusSel.addEventListener('change', () => { show = statusSel.value; setPref('hr.apps', show); rebuild(); draw(); });
-  const seg = segmented([['pool', 'Aday Havuzu'], ['cal', 'Görüşme Takvimi'], ['posts', 'İlan Yönetimi']], mode, v => { mode = v; setPref('hr.apps.mode', v); paint(); });
-  const calBox = h('div'), postsBox = h('div');
+  const seg = segmented([['pool', 'Aday Havuzu'], ['cal', 'Görüşme Takvimi'], ['posts', 'İlan Yönetimi'], ['cloud', 'İlan Bulutu']], mode, v => { mode = v; setPref('hr.apps.mode', v); paint(); });
+  const calBox = h('div'), postsBox = h('div'), cloudBox = h('div'), cloudBar = h('span', { class: 'jp-bar' });
   // İlan Yönetimi'nin süzgeçleri ve “+ Yeni İlan” düğmesi ayrı satır açmaz: üst satıra, düğme de eylem grubuna girer
   const postsBar = h('span', { class: 'jp-bar' }), postsCount = h('span', { class: 'muted', style: { fontSize: '12.5px' } });
   const postBtn = h('button', { class: 'btn primary', type: 'button' }, '+ Yeni İlan');
@@ -335,18 +337,22 @@ function renderApplications(view, head, list, m) {
     calBox.style.display = mode === 'cal' ? '' : 'none';
     for (const el of [postsBox, postsBar, postsCount, postBtn]) el.style.display = mode === 'posts' ? '' : 'none';
     add.classList.toggle('primary', mode !== 'posts');
-    if (mode === 'posts') { clear(calBox); return clear(postsBox, jobPostsView({ m, people: list, refresh: reload, ui: { bar: postsBar, count: postsCount, addBtn: postBtn },
-      openCandidate: e => {
-        if (e.status !== 'BASVURU' && e.status !== 'REDDEDILDI') { location.hash = `#/hr/${e.id}`; return; }
-        setPref('hr.app.sel', e.id); setPref('hr.app.post', String(e.job_post_id)); setPref('hr.app.stage', ''); setPref('hr.apps', e.status); setPref('hr.apps.mode', 'pool'); reload();
-      } })); }
+    for (const el of [cloudBox, cloudBar]) el.style.display = mode === 'cloud' ? '' : 'none';
+    const openCandidate = e => {
+      if (e.status !== 'BASVURU' && e.status !== 'REDDEDILDI') { location.hash = `#/hr/${e.id}`; return; }
+      setPref('hr.app.sel', e.id); setPref('hr.app.post', e.job_post_id ? String(e.job_post_id) : ''); setPref('hr.app.stage', ''); setPref('hr.apps', e.status); setPref('hr.apps.mode', 'pool'); reload();
+    };
+    if (mode === 'cloud') { clear(calBox); clear(postsBox); return clear(cloudBox, jobCloudView({ m, people: list, openCandidate, ui: { bar: cloudBar },
+      openPost: id => { setPref('hr.jp.sel', id); setPref('hr.apps.mode', 'posts'); reload(); } })); }
+    clear(cloudBox);
+    if (mode === 'posts') { clear(calBox); return clear(postsBox, jobPostsView({ m, people: list, refresh: reload, ui: { bar: postsBar, count: postsCount, addBtn: postBtn }, openCandidate })); }
     clear(postsBox);
     if (mode === 'cal') clear(calBox, interviewCalendar({ stages: STAGES.filter(([k]) => INTERVIEW_STAGES.includes(k)), staff,
       openCandidate: id => { setPref('hr.app.sel', id); setPref('hr.apps', 'BASVURU'); setPref('hr.app.stage', ''); setPref('hr.apps.mode', 'pool'); reload(); } }));
     else { clear(calBox); draw(); }
   };
   clear(view, head('İş başvuruları: kabul edilince personel olur', [h('div', { class: 'pill-group act-group' }, postBtn, cvBtn, add)]),
-    h('div', { class: 'filters' }, seg, postsBar, h('span', { class: 'spacer' }), postsCount, q, src), ...poolEls, calBox, postsBox);
+    h('div', { class: 'filters' }, seg, postsBar, cloudBar, h('span', { class: 'spacer' }), postsCount, q, src), ...poolEls, calBox, postsBox, cloudBox);
   paint();
 }
 

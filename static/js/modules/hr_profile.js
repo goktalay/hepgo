@@ -36,6 +36,24 @@ const langLevel = v => {
 export const candidateAvatar = (e, cls = '') => h('span', { class: `cand-av ${cls}` },
   e.photo_app ? h('img', { src: fileUrl(e.photo_app, cls ? 512 : 160), alt: '', loading: 'lazy' }) : initials(e.name));
 
+// “İşlemler” açılır menüsü: items = [{ label, title, danger, onClick }]
+function actionMenu(items) {
+  const panel = h('div', { class: 'cand-menu', role: 'menu' }, items.map(it => {
+    const b = h('button', { type: 'button', role: 'menuitem', class: `cand-menu-item ${it.danger ? 'danger' : ''}`, onclick: () => { panel.hidden = true; it.onClick(); } }, it.label);
+    if (it.title) b.title = it.title;
+    return b;
+  }));
+  panel.hidden = true;
+  const close = () => { panel.hidden = true; };
+  const btn = h('button', { class: 'btn sm primary', type: 'button', 'aria-haspopup': 'menu', onclick: ev => {
+    ev.stopPropagation();
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) document.addEventListener('click', close, { once: true });
+  } }, 'İşlemler ▾');
+  return h('div', { class: 'cand-menu-wrap' }, btn, panel);
+}
+
+// opts.menu ([İşlemler menüsü öğeleri]) verilirse aşama eylemleri ve Düzenle tek açılır menüde toplanır.
 // e: /api/hr/employees/{id} kaydı. opts: { reload, actions: [düğme…], full: tam kayıt bağlantısı gösterilsin mi }
 const STAGE_LABEL = { BASVURU: 'Başvuru', TEKNIK: 'Teknik Mülakat', IDARI: 'İdari Mülakat', YONETIM: 'Yönetim Mülakatı', ONAY: 'Onay' };
 
@@ -94,8 +112,10 @@ function draw(root, e, S, opts) {
       p.headline ? h('div', { class: 'cand-headline' }, p.headline) : null,
       h('div', { class: 'cand-pills' }, [p.kind, p.position || e.position].filter(Boolean).map(x => h('span', null, x))),
       contact.length ? h('div', { class: 'cand-contact' }, contact) : null),
-    h('div', { class: 'cand-actions' }, opts.actions || null,
-      h('button', { class: 'btn sm ghost', type: 'button', onclick: () => editModal(e, S, reload) }, 'Düzenle'),
+    h('div', { class: 'cand-actions' },
+      opts.menu ? actionMenu([...opts.menu, { label: 'Düzenle', onClick: () => editModal(e, S, reload) }]) : null,
+      opts.actions || null,
+      opts.menu ? null : h('button', { class: 'btn sm ghost', type: 'button', onclick: () => editModal(e, S, reload) }, 'Düzenle'),
       opts.full ? h('a', { class: 'btn sm ghost', href: `#/hr/${e.id}`, title: 'Adresler, geçmiş ve kayıt bilgileri' }, 'Tüm kayıt') : null));
 
   // ---- künye kutucukları

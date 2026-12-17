@@ -10762,6 +10762,29 @@ html[dir="rtl"] .module-toolbar.filters:has(> .input, > select, > input, > label
 .jp-stat { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border); font-size: 12.5px; color: var(--muted); }
 .jp-stat b { color: var(--text); } .jp-stat.ok b { color: var(--success); }
 .jp-bar { display: contents; }
+/* Aday başlığı: “İşlemler” açılır menüsü */
+.cand-menu-wrap { position: relative; display: flex; flex-direction: column; }
+.cand-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 210px; display: flex; flex-direction: column; gap: 2px; padding: 6px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 14px 36px rgba(8, 20, 45, .28); }
+.cand-menu[hidden] { display: none; }
+.cand-menu-item { border: 0; background: transparent; text-align: left; padding: 9px 12px; border-radius: 8px; font: inherit; font-weight: 600; color: var(--text); cursor: pointer; white-space: nowrap; }
+.cand-menu-item:hover { background: var(--surface-2); }
+.cand-menu-item.danger { color: var(--danger, #c0392b); }
+/* İlan Bulutu: koyu sahnede dönen 3B bulut */
+.jc-stage { position: relative; height: calc(100dvh - 290px); min-height: 440px; border-radius: 16px; overflow: hidden; border: 1px solid var(--border);
+  background: radial-gradient(900px 520px at 50% 45%, #1c3f78 0%, #0f2347 55%, #081428 100%); }
+.jc-canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.jc-canvas:active { cursor: grabbing; }
+.jc-tip { position: absolute; z-index: 3; pointer-events: none; max-width: 220px; display: flex; flex-direction: column; gap: 2px; padding: 8px 11px; border-radius: 10px;
+  background: rgba(8, 18, 38, .94); color: #fff; border: 1px solid rgba(255, 255, 255, .18); font-size: 12.5px; box-shadow: 0 8px 22px rgba(0, 0, 0, .4); }
+.jc-tip[hidden] { display: none; }
+.jc-tip small { color: rgba(255, 255, 255, .72); }
+.jc-legend { position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 11.5px; color: rgba(255, 255, 255, .8); pointer-events: none; }
+.jc-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.jc-legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; } .jc-legend i.sq { border-radius: 3px; }
+.jc-legend .jc-help { margin-left: auto; color: rgba(255, 255, 255, .55); }
+.jc-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: rgba(255, 255, 255, .75); }
+.jc-empty[hidden] { display: none; }
 /* Eylem düğmeleri tek kapsülde (grup): üst satırda yan yana, ortak çerçeve içinde */
 .pill-group.act-group { gap: 2px; padding: 3px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 999px; flex: none; }
 .pill-group.act-group > .btn { height: 30px; border: 0 !important; background: transparent; border-radius: 999px; box-shadow: none; }

@@ -4,6 +4,7 @@
 // Şema sunucudan gelir (app/hr_profile.py). Kart süsleyicisine (katlanır başlık) takılmamak için .card / h2-h4 kullanılmaz.
 import { api, fileUrl, upload } from '../api.js';
 import { clear, confirmDialog, field, fmtDate, h, modal, t, toast, toastError } from '../ui.js';
+import { openTerm, termChip } from './hr_terms.js';
 
 let SCHEMA = null;
 const schema = async () => (SCHEMA ??= await api.get('/api/hr/profile-schema'));
@@ -73,7 +74,7 @@ function timeline(rows, map) {
     return h('li', null, h('span', { class: 'cand-tl-dot' }),
       h('div', { class: 'cand-tl-when' }, m.when || '—'),
       h('div', { class: 'cand-tl-body' }, h('b', null, m.title || '—'), m.sub ? h('div', { class: 'cand-tl-sub' }, m.sub) : null,
-        m.tags?.length ? h('div', { class: 'cand-tags sm' }, m.tags.map(x => h('span', null, x))) : null, desc));
+        m.tags?.length ? h('div', { class: 'cand-tags sm' }, m.tags.map(x => termChip(x))) : null, desc));
   }));
 }
 
@@ -132,14 +133,15 @@ function draw(root, e, S, opts) {
   const edu = (p.education || []).length ? sec('Eğitim', timeline(p.education, r => ({ when: range(r.start, r.end), title: r.school, sub: join(r.department, r.degree),
     tags: [r.gpa ? `Ortalama ${r.gpa}` : null].filter(Boolean), desc: r.note })), p.education.length) : null;
   const skills = (p.skills || []).length ? sec('Yetkinlikler', h('div', { class: 'cand-skills' }, p.skills.map(r => h('div', null,
-    r.group ? h('div', { class: 'cand-sub' }, r.group) : null, h('div', { class: 'cand-tags' }, splitItems(r.items).map(x => h('span', null, x))))))) : null;
+    r.group ? h('div', { class: 'cand-sub' }, r.group) : null, h('div', { class: 'cand-tags' }, splitItems(r.items).map(x => termChip(x, r.group || ''))))))) : null;
   const langs = (p.languages || []).length ? sec('Diller', h('div', { class: 'cand-langs' }, p.languages.map(r => {
     const lv = langLevel(r.level);
     return h('div', null, h('b', null, r.name || '—'), h('span', { class: 'cand-lang-lv' }, r.level || ''),
       lv ? h('span', { class: 'cand-meter', title: r.level }, [1, 2, 3, 4, 5, 6].map(i => h('i', { class: i <= lv ? 'on' : '' }))) : null);
   }))) : null;
   const certs = (p.certificates || []).length ? sec('Sertifikalar', h('ul', { class: 'cand-certs' }, p.certificates.map(r => h('li', null,
-    h('b', null, r.name || '—'), join(r.issuer, r.year) ? h('span', null, join(r.issuer, r.year)) : null))), p.certificates.length) : null;
+    r.name ? h('button', { type: 'button', class: 'term-link', title: 'Bu belge hakkında bilgi', onclick: () => openTerm(r.name, 'Sertifikalar') }, r.name) : h('b', null, '—'),
+    join(r.issuer, r.year) ? h('span', null, join(r.issuer, r.year)) : null))), p.certificates.length) : null;
   const refs = (p.references || []).length ? sec('Referanslar', h('div', { class: 'cand-refs' }, p.references.map(r => h('div', { class: 'cand-ref' },
     h('span', { class: 'cand-av sm' }, initials(r.name)),
     h('div', null, h('b', null, r.name || '—'), h('div', { class: 'cand-tl-sub' }, join(r.title, r.company)),

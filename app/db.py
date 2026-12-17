@@ -3450,6 +3450,10 @@ def _migrate(conn):
     conn.execute('''CREATE TABLE IF NOT EXISTS hr_job_post_channels (
         id INTEGER PRIMARY KEY, post_id INTEGER NOT NULL REFERENCES hr_job_posts(id) ON DELETE CASCADE, platform TEXT NOT NULL,
         url TEXT, ref_no TEXT, published_at TEXT, expires_at TEXT, applicants INTEGER, last_import_at TEXT, imported INTEGER NOT NULL DEFAULT 0)''')
+    # Etiket bilgisi (İK › Aday Özeti): bir yetkinlik/belge etiketinin yapay zekâ ile üretilmiş açıklaması; etiket başına bir kez üretilir
+    conn.execute('''CREATE TABLE IF NOT EXISTS hr_term_info (
+        id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, term TEXT NOT NULL, grp TEXT, data TEXT NOT NULL, model TEXT,
+        created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL)''')
     if 'salary' not in {r[1] for r in conn.execute('PRAGMA table_info(hr_job_posts)')}:   # ilanda paylaşılan maaş (serbest metin)
         conn.execute('ALTER TABLE hr_job_posts ADD COLUMN salary TEXT')
     if 'job_post_id' not in emp_cols:   # adayın başvurduğu ilan (İlan Yönetimi)

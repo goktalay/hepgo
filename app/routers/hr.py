@@ -905,6 +905,37 @@ JOB_PLATFORMS = ['Kariyer.net', 'Eleman Online', 'LinkedIn', 'İŞKUR', 'Şirket
 JOB_STATUSES = {'TASLAK': 'Taslak', 'YAYINDA': 'Yayında', 'KAPALI': 'Kapalı'}
 
 
+# ---------- Etiket bilgisi: Aday Özeti'ndeki yetkinlik / belge etiketine tıklanınca açılan panelin içeriği
+class TermInfoIn(BaseModel):
+    term: str
+    group: Optional[str] = None
+    refresh: bool = False
+
+
+@router.post('/term-info')
+async def term_info_get(body: TermInfoIn, user=Depends(hr_user), conn=db.DB):
+    from fastapi.concurrency import run_in_threadpool
+    from .. import term_info
+    key, term, group = term_info.norm(body.term, body.group)
+    if len(term) < 2:
+        raise HTTPException(400, 'Etiket çok kısa')
+    row = db.row(conn.execute('SELECT * FROM hr_term_info WHERE key = ?', (key,)))
+    if row and not body.refresh:
+        return {'term': row['term'], 'group': row['grp'], 'data': json.loads(row['data']), 'created_at': row['created_at'], 'cached': True}
+    if not term_info.available():
+        raise HTTPException(503, 'Etiket açıklaması için Claude API anahtarı tanımlı değil (Program Ayarları › Entegrasyonlar).')
+    try:
+        r = await run_in_threadpool(term_info.explain, term, group)
+    except RuntimeError as e:
+        raise HTTPException(502, str(e)) from None
+    now = db.now()
+    conn.execute('INSERT INTO hr_term_info (key, term, grp, data, model, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) '
+                 'ON CONFLICT(key) DO UPDATE SET term = excluded.term, grp = excluded.grp, data = excluded.data, model = excluded.model, '
+                 'created_by = excluded.created_by, created_at = excluded.created_at',
+                 (key, term, group or None, json.dumps(r['data'], ensure_ascii=False), r['model'], user['id'], now))
+    return {'term': term, 'group': group or None, 'data': r['data'], 'created_at': now, 'cached': False}
+
+
 class JobChannelIn(BaseModel):
     id: Optional[int] = None
     platform: str

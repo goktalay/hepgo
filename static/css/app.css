@@ -10762,6 +10762,30 @@ html[dir="rtl"] .module-toolbar.filters:has(> .input, > select, > input, > label
 .jp-stat { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border); font-size: 12.5px; color: var(--muted); }
 .jp-stat b { color: var(--text); } .jp-stat.ok b { color: var(--success); }
 .jp-bar { display: contents; }
+/* Etiket bilgisi: tıklanabilir etiket + sağdan açılan panel */
+.cand-tags .term-chip { font: inherit; font-size: 12.5px; padding: 4px 10px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); cursor: pointer; text-align: left; }
+.cand-tags .term-chip:hover { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+.cand-tags.sm .term-chip { font-size: 11.5px; padding: 1px 8px; background: var(--success-soft); border-color: transparent; color: var(--success); font-weight: 600; }
+.cand-tags.sm .term-chip:hover { border-color: var(--success); }
+.term-link { font: inherit; font-weight: 700; border: 0; background: none; padding: 0; color: var(--text); cursor: pointer; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; }
+.term-link:hover { color: var(--primary); }
+.term-panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 900; width: min(420px, 100vw); display: flex; flex-direction: column; background: var(--surface);
+  border-left: 1px solid var(--border); box-shadow: -18px 0 44px rgba(8, 20, 45, .22); animation: term-in .18s ease-out; }
+@keyframes term-in { from { transform: translateX(40px); } to { transform: none; } }
+.term-head { display: flex; align-items: flex-start; gap: 10px; padding: 18px 18px 14px; border-bottom: 1px solid var(--border); background: linear-gradient(120deg, #123a6f, #2b6cb8); color: #fff; }
+.term-head-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.term-head-t small { color: rgba(255, 255, 255, .75); font-size: 12px; } .term-head-t b { font-size: 18px; overflow-wrap: anywhere; }
+.term-head .x-btn { color: #fff; }
+.term-body { flex: 1; overflow: auto; padding: 16px 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+.term-body h4 { margin: 0 0 5px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--primary); }
+.term-body p { margin: 0; font-size: 14px; line-height: 1.55; } .term-body ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.55; }
+.term-kind { align-self: flex-start; font-size: 11.5px; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); }
+.term-wait { display: flex; align-items: center; gap: 10px; color: var(--muted); padding: 20px 0; }
+.term-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--primary); animation: term-spin .8s linear infinite; }
+@keyframes term-spin { to { transform: rotate(360deg); } }
+.term-err, .term-unknown { padding: 12px 14px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); font-size: 13.5px; line-height: 1.5; }
+.term-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.term-foot small { color: var(--muted); font-size: 11.5px; line-height: 1.45; }
 /* Aday başlığı: “İşlemler” açılır menüsü */
 .cand-menu-wrap { position: relative; display: flex; flex-direction: column; }
 .cand-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 210px; display: flex; flex-direction: column; gap: 2px; padding: 6px;

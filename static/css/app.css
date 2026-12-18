@@ -10827,7 +10827,43 @@ html[dir="rtl"] .module-toolbar.filters:has(> .input, > select, > input, > label
 .jp-inf.sal { background: var(--primary-soft); border-color: transparent; }
 .jp-desc summary { cursor: pointer; font-weight: 600; font-size: 13px; }
 .jp-desc > div { white-space: pre-wrap; margin-top: 8px; font-size: 13px; line-height: 1.55; color: var(--text); max-height: 360px; overflow: auto; }
-.jp-cands-h { margin-bottom: 8px; font-size: 15px; }
+.jp-cands-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 15px; }
+.jp-cands-h select { width: auto; font-size: 13px; }
+/* Aday puanı (AI ile Puanla) */
+.ai-score { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; font-style: normal; white-space: nowrap; background: #eef0f4; color: #5b6472; }
+.ai-score.hi, .ai-big.hi { background: var(--success-soft); color: var(--success); }
+.ai-score.mid, .ai-big.mid { background: #fdf3d7; color: #9a6a00; }
+.ai-score.lo, .ai-big.lo { background: var(--danger-soft); color: var(--danger); }
+.ai-box { margin-bottom: 10px; border: 1px solid var(--border); border-left: 5px solid #b7bfcc; border-radius: 10px; background: var(--surface); font-size: 13px; }
+.ai-box.hi { border-left-color: var(--success); } .ai-box.mid { border-left-color: #e0a100; } .ai-box.lo { border-left-color: var(--danger); }
+.ai-box.empty { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 12px; }
+.ai-box.empty span { color: var(--muted); flex: 1; min-width: 200px; }
+.ai-box > summary { display: flex; align-items: center; gap: 12px; padding: 8px 12px; cursor: pointer; list-style: none; }
+.ai-box > summary::-webkit-details-marker { display: none; }
+.ai-big { flex: none; min-width: 64px; text-align: center; padding: 6px 10px; border-radius: 10px; font-size: 22px; font-weight: 800; line-height: 1; }
+.ai-big small { font-size: 11px; font-weight: 600; opacity: .75; }
+.ai-sum { display: grid; gap: 2px; flex: 1; min-width: 0; } .ai-sum span { color: var(--muted); }
+.ai-more { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.ai-box[open] .ai-more { visibility: hidden; }
+.ai-body { display: grid; gap: 12px; padding: 4px 12px 12px; border-top: 1px solid var(--border); }
+.ai-crit { display: grid; gap: 4px; margin-top: 10px; }
+.ai-cr { display: grid; grid-template-columns: 22px minmax(140px, 260px) 1fr; gap: 8px; align-items: baseline; }
+.ai-cr i { font-style: normal; font-weight: 800; text-align: center; border-radius: 6px; background: #eef0f4; color: #5b6472; }
+.ai-cr.yes i { background: var(--success-soft); color: var(--success); } .ai-cr.no i { background: var(--danger-soft); color: var(--danger); } .ai-cr.partial i { background: #fdf3d7; color: #9a6a00; }
+.ai-cr span { color: var(--muted); }
+.ai-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.ai-col small { font-weight: 700; text-transform: uppercase; letter-spacing: .04em; font-size: 11px; color: var(--muted); }
+.ai-col.ok small { color: var(--success); } .ai-col.gap small { color: var(--danger); }
+.ai-col ul { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 3px; }
+.ai-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between; }
+.ai-foot small { flex: 1; min-width: 240px; }
+.ai-counts { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.ai-counts span { display: inline-flex; gap: 6px; align-items: center; padding: 4px 10px; border-radius: 999px; background: #eef0f4; font-size: 12.5px; }
+.ai-counts span.warn { background: #fdf3d7; color: #9a6a00; }
+.ai-all { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-bottom: 8px; }
+.ai-prog { font-size: 13px; font-weight: 600; margin: 6px 0 4px; }
+.ai-bar { height: 6px; border-radius: 999px; background: #eef0f4; overflow: hidden; } .ai-bar i { display: block; height: 100%; width: 0; background: var(--primary, #2563eb); transition: width .2s; }
+@media (max-width: 700px) { .ai-cr { grid-template-columns: 22px 1fr; } .ai-cr span { grid-column: 2; } .ai-box > summary { flex-wrap: wrap; } }
 .jp-candlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
 .jp-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 12px; }
 .jp-form > .field:first-child { grid-column: 1 / -1; }

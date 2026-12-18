@@ -4,6 +4,7 @@
 // Aday Havuzu'na eklenir (aynı aday ikinci kez açılmaz; var olan kayıt ilana bağlanır).
 import { api, upload } from '../api.js';
 import { clear, field, fmtDate, h, matches, modal, pref, selectInput, setPref, t, toast } from '../ui.js';
+import { SORTS, aiScoreModal, aiTag, sorter } from './hr_aiscore.js';
 import { scoreTag } from './hr_interviews.js';
 import { candidateAvatar } from './hr_profile.js';
 
@@ -165,8 +166,11 @@ export function jobPostsView({ m, people = [], openCandidate, refresh, ui = null
   const candState = e => e.status === 'BASVURU' ? h('em', { class: `cand-stagetag st-${e.app_stage || 'BASVURU'}` }, (m.app_stages || {})[e.app_stage] || 'Başvuru')
     : e.status === 'REDDEDILDI' ? h('span', { class: 'badge red' }, 'Reddedildi') : h('span', { class: 'badge green' }, 'İşe alındı');
   const rank = e => e.status === 'BASVURU' ? 0 : e.status === 'REDDEDILDI' ? 2 : 1;
+  const stageIx = e => Math.max(0, stages.findIndex(([k]) => k === e.app_stage));
+  const sortSel = selectInput(SORTS, { all: null, value: pref('hr.jp.sort', 'new') });
+  sortSel.addEventListener('change', () => { setPref('hr.jp.sort', sortSel.value); open(sel); });
   const candidatesOf = p => people.filter(e => e.job_post_id === p.id)
-    .sort((a, b) => rank(a) - rank(b) || (b.applied_at || b.created_at || '').localeCompare(a.applied_at || a.created_at || '') || b.id - a.id);
+    .sort((a, b) => rank(a) - rank(b) || sorter(sortSel.value, stageIx)(a, b));   // bekleyenler önce, sonra seçilen sıralama
   const info = (label, value, cls = '') => h('div', { class: `jp-inf ${cls}` }, h('small', null, label), h('b', null, value || '—'));
   const detail = p => {
     const c = p.counts, cands = candidatesOf(p);
@@ -203,12 +207,14 @@ export function jobPostsView({ m, people = [], openCandidate, refresh, ui = null
           gap ? h('span', { class: 'badge yellow', title: 'Platformda görünen başvuru sayısı, buraya alınan adaylardan fazla' }, t('{n} başvuru içeri alınmamış', { n: gap })) : null),
         p.description ? h('details', { class: 'jp-desc' }, h('summary', null, 'İlan metni'), h('div', null, p.description)) : null),
       h('div', { class: 'jp-cands' },
-        h('div', { class: 'jp-cands-h' }, h('b', null, t('Bağlı Adaylar ({n})', { n: cands.length }))),
+        h('div', { class: 'jp-cands-h' }, h('b', null, t('Bağlı Adaylar ({n})', { n: cands.length })), h('span', { class: 'spacer' }), cands.length ? sortSel : null,
+          cands.length ? h('button', { class: 'btn sm primary', type: 'button', title: 'Bu ilana bağlı adayları ilan metnine göre yapay zekâ ile puanla',
+            onclick: () => aiScoreModal(cands, { title: `AI ile Puanla · ${p.title}`, done: () => refresh?.() }) }, '✦ AI ile Puanla') : null),
         cands.length ? h('div', { class: 'jp-candlist' }, cands.map(e => h('button', { type: 'button', class: `cand-item st-${e.app_stage || 'BASVURU'}`, title: e.status === 'BASVURU' || e.status === 'REDDEDILDI' ? 'Aday Havuzu’nda aç' : 'Personel kaydını aç',
           onclick: () => openCandidate?.(e) },
           candidateAvatar(e),
           h('span', { class: 'cand-item-t' }, h('b', null, e.name), h('small', null, e.profile_headline || e.position || e.email || '—'),
-            h('span', { class: 'cand-item-m' }, candState(e), fmtDate(e.applied_at || e.created_at), scoreTag(e.iv_score), e.cv_file ? h('i', null, 'CV') : null,
+            h('span', { class: 'cand-item-m' }, candState(e), fmtDate(e.applied_at || e.created_at), aiTag(e.ai_score), scoreTag(e.iv_score), e.cv_file ? h('i', null, 'CV') : null,
               e.source && e.source !== 'Doğrudan başvuru' ? h('i', null, e.source) : null)))))
           : h('div', { class: 'cand-empty' }, p.status === 'KAPALI' ? 'Bu ilana bağlı aday yok. Aday Havuzu’nda adayı açıp “İlana Bağla” ile bu ilana bağlayabilirsiniz.'
             : 'Bu ilana bağlı aday yok. “İçeri Al” ile platformdan indirdiğiniz CV’leri alın ya da Aday Havuzu’nda adayı “İlana Bağla” ile bağlayın.')));

@@ -3454,6 +3454,11 @@ def _migrate(conn):
     conn.execute('''CREATE TABLE IF NOT EXISTS hr_term_info (
         id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, term TEXT NOT NULL, grp TEXT, data TEXT NOT NULL, model TEXT,
         created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL)''')
+    # Aday puanı (İK › AI ile Puanla): adayın, bağlı olduğu ilana göre yapay zekâ uygunluk puanı (0–100) ve gerekçesi
+    conn.execute('''CREATE TABLE IF NOT EXISTS hr_ai_scores (
+        id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+        job_post_id INTEGER NOT NULL, score INTEGER NOT NULL, data TEXT NOT NULL, sig TEXT, model TEXT,
+        created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL, UNIQUE(employee_id, job_post_id))''')
     if 'salary' not in {r[1] for r in conn.execute('PRAGMA table_info(hr_job_posts)')}:   # ilanda paylaşılan maaş (serbest metin)
         conn.execute('ALTER TABLE hr_job_posts ADD COLUMN salary TEXT')
     if 'job_post_id' not in emp_cols:   # adayın başvurduğu ilan (İlan Yönetimi)

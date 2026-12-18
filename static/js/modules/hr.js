@@ -8,6 +8,7 @@ import { personPane } from './finmoves.js';
 import { candidateAvatar, candidateView } from './hr_profile.js';
 import { cvUploadModal, jobPostsView, linkPostModal } from './hr_jobposts.js';
 import { jobCloudView } from './hr_cloud.js';
+import { SORTS, aiBox, aiScoreModal, aiTag, sorter } from './hr_aiscore.js';
 import { INTERVIEW_STAGES, cancelInterview, evaluationModal, interviewCalendar, interviewPlanModal, scoreTag, whenText } from './hr_interviews.js';
 export { renderMyInterviews } from './hr_interviews.js';
 import { qrSvg, qrSvgEl } from '../qr.js';
@@ -250,7 +251,9 @@ function renderApplications(view, head, list, m) {
     try {
       const e = await api.get(`/api/hr/employees/${id}`);
       if (my !== token) return;
-      clear(panel, stageBar(e), interviewBox(e, reload), e.status === 'REDDEDILDI' && e.reject_reason ? h('div', { class: 'cand-reject' }, h('b', null, 'Ret sebebi: '), e.reject_reason) : null,
+      const l = apps.find(x => x.id === id);   // listedeki rozet ve sıralama, yeni puanla güncel kalsın
+      if (l && e.ai && l.ai_score !== e.ai.score) { l.ai_score = e.ai.score; draw(); return; }
+      clear(panel, stageBar(e), interviewBox(e, reload), aiBox(e, () => open(id)), e.status === 'REDDEDILDI' && e.reject_reason ? h('div', { class: 'cand-reject' }, h('b', null, 'Ret sebebi: '), e.reject_reason) : null,
         candidateView(e, { reload: () => open(id), menu: actionsOf(e).menu, actions: actionsOf(e).side, full: true }));
     } catch (err) { if (my === token) clear(panel, h('div', { class: 'cand-empty' }, err.message)); }
   };
@@ -293,11 +296,17 @@ function renderApplications(view, head, list, m) {
   }).catch(() => {});
   postSel.addEventListener('change', () => { postPick = postSel.value; setPref('hr.app.post', postPick); draw(); });
   const stageCounts = h('div', { class: 'cand-stagecounts' });
+  const sortSel = selectInput(SORTS, { all: null, value: pref('hr.app.sort', 'new') });
+  sortSel.addEventListener('change', () => { setPref('hr.app.sort', sortSel.value); draw(); });
+  let shown = [];
+  const aiBtn = h('button', { class: 'btn sm', type: 'button', title: 'Listelenen adayları bağlı oldukları ilana göre yapay zekâ ile puanla',
+    onclick: () => aiScoreModal(shown, { done: reload }) }, '✦ AI ile Puanla');
   const draw = () => {
     const rows = apps.filter(e => e.status === show && (!src.value || e.source === src.value) && gJob.test(e) && gArea.test(e) && gPos.test(e)
       && (!extra.value || (extra.value === '1') === (e.app_extra_count > 0)) && (!stageSel.value || e.app_stage === stageSel.value)
       && (!postPick || (postPick === '0' ? !e.job_post_id : String(e.job_post_id) === postPick))
-      && matches(q.value, e.name, e.tc_no, e.position, e.source_note, e.profile_headline, e.email));
+      && matches(q.value, e.name, e.tc_no, e.position, e.source_note, e.profile_headline, e.email)).sort(sorter(sortSel.value, stageIx));
+    shown = rows;
     count.textContent = `${rows.length} aday`;
     // aşama özeti: her aşamada kaç aday var (tıklayınca o aşamaya süzer)
     clear(stageCounts, STAGES.map(([k, label]) => h('button', { type: 'button', class: `cand-stagechip st-${k} ${stageSel.value === k ? 'on' : ''}`,
@@ -306,7 +315,7 @@ function renderApplications(view, head, list, m) {
     clear(side, rows.map(e => h('button', { type: 'button', class: `cand-item st-${e.app_stage} ${e.id === sel ? 'on' : ''}`, 'data-id': e.id, onclick: () => { open(e.id); if (window.innerWidth < 1000) panel.scrollIntoView({ behavior: 'smooth' }); } },
       candidateAvatar(e),
       h('span', { class: 'cand-item-t' }, h('b', null, e.name), h('small', null, e.profile_headline || e.position || e.email || '—'),
-        h('span', { class: 'cand-item-m' }, h('em', { class: `cand-stagetag st-${e.app_stage}` }, (m.app_stages || {})[e.app_stage] || 'Başvuru'), e.interview_at && e.status === 'BASVURU' ? h('u', { title: 'Planlı mülakat' }, `${fmtDate(e.interview_at).slice(0, 5)} ${e.interview_at.slice(11, 16)}`) : fmtDate(e.applied_at), scoreTag(e.iv_score), e.cv_file ? h('i', null, 'CV') : null, e.source && e.source !== 'Doğrudan başvuru' ? h('i', null, e.source) : null)))));
+        h('span', { class: 'cand-item-m' }, h('em', { class: `cand-stagetag st-${e.app_stage}` }, (m.app_stages || {})[e.app_stage] || 'Başvuru'), e.interview_at && e.status === 'BASVURU' ? h('u', { title: 'Planlı mülakat' }, `${fmtDate(e.interview_at).slice(0, 5)} ${e.interview_at.slice(11, 16)}`) : fmtDate(e.applied_at), aiTag(e.ai_score), scoreTag(e.iv_score), e.cv_file ? h('i', null, 'CV') : null, e.source && e.source !== 'Doğrudan başvuru' ? h('i', null, e.source) : null)))));
     if (!rows.length) { token++; clear(side, h('div', { class: 'cand-empty' }, show === 'BASVURU' ? 'Bekleyen iş başvurusu yok' : 'Reddedilen başvuru yok')); return clear(panel); }
     if (!rows.some(e => e.id === sel)) sel = rows[0].id;
     open(sel);
@@ -330,7 +339,7 @@ function renderApplications(view, head, list, m) {
   rebuild();
   const add = h('button', { class: 'btn primary', onclick: () => applicationForm(m) }, '＋ Personel Ekle');
   const cvBtn = h('button', { class: 'btn', type: 'button', title: 'CV dosyasından aday kaydı ve Aday Özeti kendiliğinden oluşturulur', onclick: () => cvUploadModal(m, { done: r => { if (r.lastId) { setPref('hr.app.sel', r.lastId); setPref('hr.apps', 'BASVURU'); } if (r.added) reload(); } }) }, '↑ CV Yükle');
-  const poolEls = [h('div', { class: 'filters cand-filters' }, statusSel, stageSel, postSel, gJob.el, gArea.el, gPos.el, extra, h('span', { class: 'spacer' }), count), stageCounts, body];
+  const poolEls = [h('div', { class: 'filters cand-filters' }, statusSel, stageSel, postSel, gJob.el, gArea.el, gPos.el, extra, sortSel, h('span', { class: 'spacer' }), count, aiBtn), stageCounts, body];
   const poolOnly = [q, src];
   const paint = () => {
     for (const el of [...poolEls, ...poolOnly]) el.style.display = mode === 'pool' ? '' : 'none';

@@ -364,6 +364,7 @@ def list_employees(user=Depends(hr_user), conn=db.DB):
     for r in conn.execute("SELECT i.employee_id, f.employee_id, f.score FROM hr_interview_feedback f JOIN hr_interviews i ON i.id = f.interview_id WHERE i.status = 'PLANLANDI'"):
         scores.setdefault(r[0], []).append((r[1], r[2]))
     app_extras = dict(conn.execute("SELECT employee_id, COUNT(*) FROM employee_app_files WHERE kind != 'photo' GROUP BY employee_id").fetchall())
+    ai = {(r[0], r[1]): (r[2], r[3]) for r in conn.execute('SELECT employee_id, job_post_id, score, created_at FROM hr_ai_scores')}
     out = []
     for e in rows:
         _enrich(conn, e, files.get(e['id'], {}))
@@ -372,6 +373,7 @@ def list_employees(user=Depends(hr_user), conn=db.DB):
         e['interview_at'] = next_iv.get(e['id'])
         e['iv_score'] = _score(scores.get(e['id'], []))   # mülakat değerlendirmelerinden 1–5 sistem puanı
         e['iv_score_n'] = len(scores.get(e['id'], []))
+        e['ai_score'], e['ai_score_at'] = ai.get((e['id'], e.get('job_post_id')), (None, None))   # bağlı olduğu ilana göre AI puanı
         prof = e.pop('cv_profile', None)   # ham JSON listeye taşınmaz; yalnız kısa başlık
         e['has_profile'] = bool(prof)
         try:
@@ -474,6 +476,7 @@ def get_employee(eid: int, user=Depends(hr_user), conn=db.DB):
     e['files'] = files
     e['interviews'] = _interviews(conn, "i.employee_id = ? AND i.status = 'PLANLANDI'", (eid,)) if e['status'] in ('BASVURU', 'REDDEDILDI') else []
     e['evaluation'] = _evaluation(conn, eid) if e['interviews'] else None
+    e['ai'] = _ai_score(conn, e)
     e['file_history'] = db.rows(conn.execute(
         '''SELECT f.id, f.kind, f.file_name, f.path, f.created_at, f.approved, f.note, u.full_name AS uploaded_by_name FROM employee_files f
            LEFT JOIN users u ON u.id = f.uploaded_by WHERE f.employee_id = ? ORDER BY f.id DESC''', (eid,)))
@@ -934,6 +937,71 @@ async def term_info_get(body: TermInfoIn, user=Depends(hr_user), conn=db.DB):
                  'created_by = excluded.created_by, created_at = excluded.created_at',
                  (key, term, group or None, json.dumps(r['data'], ensure_ascii=False), r['model'], user['id'], now))
     return {'term': term, 'group': group or None, 'data': r['data'], 'created_at': now, 'cached': False}
+
+
+# ---------- Aday puanı: adayın özeti, bağlı olduğu ilanın metnine göre yapay zekâ ile 0–100 puanlanır (ön eleme yardımcısı)
+class AiScoreIn(BaseModel):
+    refresh: bool = False
+
+
+def _ai_inputs(conn, e):
+    """(ilan, modele gidecek aday bilgisi, imza) — aday ilana bağlı değilse ilan None."""
+    from .. import cand_score
+    post = db.row(conn.execute('SELECT * FROM hr_job_posts WHERE id = ?', (e['job_post_id'],))) if e.get('job_post_id') else None
+    prof = e.get('profile')
+    if prof is None:
+        try:
+            prof = json.loads(e.get('cv_profile') or '{}')
+        except ValueError:
+            prof = {}
+    cand = cand_score.candidate_payload(prof, e.get('position'))
+    return post, cand, (cand_score.signature(post, cand) if post else None)
+
+
+def _ai_score(conn, e):
+    """Adayın bağlı olduğu ilana göre kayıtlı AI puanı (yoksa None). stale: ilan metni ya da özet puandan sonra değişmiş."""
+    if not e.get('job_post_id'):
+        return None
+    r = db.row(conn.execute('SELECT s.*, u.full_name AS by_name FROM hr_ai_scores s LEFT JOIN users u ON u.id = s.created_by '
+                            'WHERE s.employee_id = ? AND s.job_post_id = ?', (e['id'], e['job_post_id'])))
+    if not r:
+        return None
+    post, _cand, sig = _ai_inputs(conn, e)
+    return {'score': r['score'], 'data': json.loads(r['data']), 'created_at': r['created_at'], 'by_name': r['by_name'],
+            'post_title': post['title'] if post else None, 'stale': bool(post and r['sig'] and r['sig'] != sig)}
+
+
+@router.post('/employees/{eid}/ai-score')
+async def ai_score(eid: int, body: AiScoreIn, user=Depends(hr_user), conn=db.DB):
+    """Adayı bağlı olduğu ilana göre puanlar. Kayıtlı puan güncelse (ilan ve özet değişmemişse) yeniden üretilmez; refresh zorlar."""
+    from fastapi.concurrency import run_in_threadpool
+    from .. import cand_score
+    e = _get(conn, eid)
+    if e['status'] not in ('BASVURU', 'REDDEDILDI'):
+        raise HTTPException(400, 'Yalnız iş başvuruları puanlanır')
+    post, cand, sig = _ai_inputs(conn, e)
+    if not post:
+        raise HTTPException(400, 'Aday bir ilana bağlı değil; önce “İlana Bağla” ile ilanını seçin')
+    if not (post['description'] or '').strip():
+        raise HTTPException(400, 'İlanın metni boş; puanlama için ilan metnini girin')
+    if not cand_score.enough(cand):
+        raise HTTPException(400, 'Aday Özeti boş; puanlanacak eğitim / deneyim / yetkinlik bilgisi yok')
+    old = db.row(conn.execute('SELECT * FROM hr_ai_scores WHERE employee_id = ? AND job_post_id = ?', (eid, post['id'])))
+    if old and old['sig'] == sig and not body.refresh:
+        return {'score': old['score'], 'data': json.loads(old['data']), 'created_at': old['created_at'], 'cached': True}
+    if not cand_score.available():
+        raise HTTPException(503, 'Aday puanlaması için Claude API anahtarı tanımlı değil (Program Ayarları › Entegrasyonlar).')
+    try:
+        r = await run_in_threadpool(cand_score.evaluate, post, cand)
+    except RuntimeError as err:
+        raise HTTPException(502, str(err)) from None
+    now, d = db.now(), r['data']
+    conn.execute('INSERT INTO hr_ai_scores (employee_id, job_post_id, score, data, sig, model, created_by, created_at) VALUES (?,?,?,?,?,?,?,?) '
+                 'ON CONFLICT(employee_id, job_post_id) DO UPDATE SET score = excluded.score, data = excluded.data, sig = excluded.sig, '
+                 'model = excluded.model, created_by = excluded.created_by, created_at = excluded.created_at',
+                 (eid, post['id'], d['score'], json.dumps(d, ensure_ascii=False), sig, r['model'], user['id'], now))
+    event(conn, eid, user['id'], 'AI puanı verildi', f'{post["title"]} · {d["score"]}/100')
+    return {'score': d['score'], 'data': d, 'created_at': now, 'cached': False}
 
 
 class JobChannelIn(BaseModel):

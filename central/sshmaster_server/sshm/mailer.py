@@ -17,7 +17,7 @@ from . import settings
 
 BRANDS = {'sm': ('SSH Master', 'sshmasters.com'), 'fm': ('FTP Masters', 'ftpmasters.com'), 'sq': ('SQL Master', 'sqlmaster.app'),
           'np': ('Notepad Master', 'notepadmaster.com'), 'cv': ('Convert Master', 'convertmaster.app'),
-          'mt': ('Mastertool', 'mastertool.download')}
+          'mt': ('Mastertool', 'mastertool.download'), 'hs': ('Skyrex Hesap', 'hesap.skyrex.com.tr')}
 
 if os.environ.get('MT_SMTP_USER', '').strip() and os.environ.get('MT_SMTP_PASS', ''):
     HOST = os.environ.get('MT_SMTP_HOST', 'smtp.zoho.com').strip() or 'smtp.zoho.com'
@@ -42,7 +42,19 @@ def _brand(b):
     return b if b in BRANDS else 'mt'
 
 
+_ONE_HS = ('Tek Skyrex hesabıyla Mastertool, Hürzeka, GÖKTUNGU ve HEPGO\'ya giriş yapabilir, üyeliğinizi ve ödemelerinizi tek yerden '
+           'yönetebilirsiniz.')
+
+
+def _hs(s):
+    """Skyrex üyelik merkezinden (brand hs) giden iletilerde hesap adı Skyrex'tir."""
+    return s and (s.replace(_ONE, _ONE_HS).replace(_h.escape(_ONE), _h.escape(_ONE_HS)).replace('Mastertool hesab', 'Skyrex hesab')
+                  .replace('tüm Mastertool uygulamaları', 'tüm Skyrex ürünleri'))
+
+
 def send(to, subject, text, html=None, brand='mt'):
+    if brand == 'hs':
+        subject, text, html = _hs(subject), _hs(text), _hs(html)
     if os.environ.get('SSHM_MAIL_TEST') == '1':
         OUTBOX.append({'to': to, 'subject': subject, 'text': text, 'html': html, 'brand': brand, 'from_name': BRANDS[_brand(brand)][0]})
         return
@@ -71,12 +83,12 @@ def send(to, subject, text, html=None, brand='mt'):
 def _layout(brand, title, body_html, button_text=None, button_url=None, foot=None):
     """Markalı HTML gövde: üstte marka logosu (PNG; e-posta istemcileri SVG göstermez), başlık, metin, düğme."""
     name, domain = BRANDS[brand]
-    logo = f'{settings.ACCOUNT_URL}/brand/{brand}.png'
+    logo = f"{settings.HESAP_URL if brand == 'hs' else settings.ACCOUNT_URL}/brand/{brand}.png"
     btn = (f'<p style="margin:26px 0"><a href="{_h.escape(button_url)}" style="background:#22d3ee;color:#06101c;text-decoration:none;'
            f'font-weight:700;padding:12px 22px;border-radius:10px;display:inline-block">{_h.escape(button_text)}</a></p>'
            f'<p style="color:#8b98b0;font-size:12px;word-break:break-all">Düğme çalışmazsa bu adresi tarayıcınıza yapıştırın:<br>'
            f'{_h.escape(button_url)}</p>') if button_url else ''
-    acct = '' if brand == 'mt' else ' · Mastertool hesabı'
+    acct = '' if brand in ('mt', 'hs') else ' · Mastertool hesabı'
     return f"""<div style="background:#0b0f17;padding:28px 12px;font-family:Segoe UI,Arial,sans-serif">
   <div style="max-width:520px;margin:auto;background:#131b2b;border:1px solid #1f2a40;border-radius:14px;padding:28px;color:#d6deeb">
     <table role="presentation" style="border-collapse:collapse"><tr>
@@ -142,3 +154,19 @@ def send_ticket_reply(to, name, code, subject_line, url, brand='mt'):
                                     f'Merhaba {_h.escape(name)},<br><b>{_h.escape(code)}</b> numaralı, “{_h.escape(subject_line)}” konulu '
                                     'destek talebinize yanıt verildi.', 'Yanıtı oku', url,
                                     'Bu e-postayı destek talebiniz güncellendiği için aldınız.'), brand)
+
+
+def send_plan(to, name, plan, period, amount, url):
+    """Skyrex üyelik merkezi: ödeme alındı, paket açıldı."""
+    donem = 'yıllık' if period == 'yillik' else 'aylık'
+    tutar = f'{amount:,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+    subject = f'Skyrex Hesap: {plan} paketiniz açıldı'
+    text = (f'Merhaba {name},\n\nÖdemeniz alındı; {plan} paketiniz ({donem}, {tutar} TL, KDV dahil) hesabınıza tanımlandı ve tüm Skyrex '
+            f'ürünlerinde kullanıma açıldı.\nAbonelik, siz iptal edene kadar {donem} olarak kendiliğinden yenilenir. Üyeliğinizi yönetmek ve '
+            f'iptal etmek için: {url}\n\n— Skyrex Hesap')
+    send(to, subject, text, _layout('hs', 'Paketiniz açıldı',
+                                    f'Merhaba {_h.escape(name)},<br>Ödemeniz alındı; <b>{_h.escape(plan)}</b> paketiniz ({donem}, {tutar} TL, KDV dahil) '
+                                    'hesabınıza tanımlandı ve tüm Skyrex ürünlerinde kullanıma açıldı.<br><br>'
+                                    f'<span style="color:#8b98b0">Abonelik, siz iptal edene kadar {donem} olarak kendiliğinden yenilenir. '
+                                    'Dilediğiniz an Üyeliğim sayfasından iptal edebilirsiniz.</span>', 'Üyeliğimi yönet', url,
+                                    'Bu e-postayı Skyrex üyelik ödemeniz alındığı için aldınız.'), 'hs')

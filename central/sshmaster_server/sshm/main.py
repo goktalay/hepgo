@@ -30,7 +30,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFi
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import db, mailer, merkez, mw_catalog, seo, settings
+from . import db, mailer, merkez, mw_catalog, seo, settings, uyelik
 
 VERSION = '2.0.0'
 APPS = {'sm': {'name': 'SSH Master', 'setup': 'SSH Master Setup {v}.exe', 'portable': 'SSH-Master-Portable-{v}.exe'},
@@ -174,7 +174,7 @@ MT_CLIENTS = ('desktop', 'android', 'ios')          # Master Tool istemcileri: /
 MT_APPS_WEB_MIN = (1, 2, 0)                         # /api/mt/apps?v=<istemci sürümü>: kind:'web' (oyun) kayıtları bu sürümden itibaren verilir
 RELEASE_APPS = APPS | {'mt': LAUNCHER}              # sürüm yükleme / indirme: uygulamalar + Master Tool masaüstü (başlatıcı)
 PREFIXES = ('sm', 'fm', 'sq', 'np', 'cv', 'mt') + tuple(TOOLS) + tuple(GAMES)   # mt = Mastertool portalı (web hesabı); kimlik uçları her önekte aynı
-SITES = ('sm', 'fm', 'sq', 'np', 'cv', 'mt')
+SITES = ('sm', 'fm', 'sq', 'np', 'cv', 'mt', 'hs')   # hs = hesap.skyrex.com.tr (Skyrex üyelik merkezi; uyelik_api.py)
 app = FastAPI(title='Mastertool', docs_url=None, redoc_url=None, openapi_url=None)
 COOKIE = 'sm_session'
 EMAIL_RE = re.compile(r'^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,24}$')
@@ -466,13 +466,16 @@ def safe_next(v):
     return v
 
 
-def acct(path):
-    return f'{settings.ACCOUNT_URL}{path}'
+def acct(path, brand=None):
+    """E-postalardaki hesap bağlantısı; kayıt Skyrex üyelik merkezinden geldiyse (brand hs) bağlantı da oraya gider."""
+    return f"{settings.HESAP_URL if brand == 'hs' else settings.ACCOUNT_URL}{path}"
 
 
 @app.on_event('startup')
 def _startup():
     db.init()
+    with db.connect() as conn:
+        uyelik.seed(conn)
     settings.RELEASE_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -514,7 +517,7 @@ async def register(a: str, request: Request):
     with db.connect() as conn:
         u = conn.execute('SELECT * FROM users WHERE email = ?', (email,)).fetchone()
         if u and u['status'] != 'BEKLIYOR':
-            mailer.send_exists(email, u['name'], acct('/giris'), acct('/sifremi-unuttum'), brand)
+            mailer.send_exists(email, u['name'], acct('/giris', brand), acct('/sifremi-unuttum', brand), brand)
             return {'ok': True}
         if u:   # doğrulanmamış kayıt yinelendi: ad/şifre güncellenir, yeni bağlantı gider
             conn.execute('UPDATE users SET name = ?, pw_hash = ?, kdf_salt = ? WHERE id = ?', (name, hash_auth(auth), det_salt(email), u['id']))
@@ -527,7 +530,7 @@ async def register(a: str, request: Request):
         conn.execute("UPDATE tokens SET used_at = ? WHERE user_id = ? AND kind = 'verify' AND used_at IS NULL", (db.now(), uid))
         tok = new_token(conn, uid, 'verify', settings.VERIFY_HOURS * 3600)
         conn.commit()
-    mailer.send_verify(email, name, acct(f'/dogrula/{tok}' + _verify_q(b)), brand)
+    mailer.send_verify(email, name, acct(f'/dogrula/{tok}' + _verify_q(b), brand), brand)
     return {'ok': True}
 
 
@@ -543,7 +546,7 @@ async def resend_verify(a: str, request: Request):
             conn.execute("UPDATE tokens SET used_at = ? WHERE user_id = ? AND kind = 'verify' AND used_at IS NULL", (db.now(), u['id']))
             tok = new_token(conn, u['id'], 'verify', settings.VERIFY_HOURS * 3600)
             conn.commit()
-            mailer.send_verify(email, u['name'], acct(f'/dogrula/{tok}' + _verify_q(b)), brand)
+            mailer.send_verify(email, u['name'], acct(f'/dogrula/{tok}' + _verify_q(b), brand), brand)
     return {'ok': True}
 
 
@@ -557,7 +560,7 @@ def _verify_q(b):
 def to_portal(request):
     """Ürün sitesindeki hesap sayfası isteği → portal (yalnız MT_PORTAL_LIVE=1 iken). Dönüş RedirectResponse | None."""
     site = site_of(request)
-    if not settings.PORTAL_LIVE or site == 'mt':
+    if not settings.PORTAL_LIVE or site in ('mt', 'hs'):   # hs: hesap sayfaları Skyrex üyelik merkezinde yerinde çalışır
         return None
     q = request.url.query
     q = q + ('&' if q else '') + f'app={site}' if 'app=' not in q else q
@@ -708,7 +711,7 @@ async def forgot(a: str, request: Request):
             conn.execute("UPDATE tokens SET used_at = ? WHERE user_id = ? AND kind = 'reset' AND used_at IS NULL", (db.now(), u['id']))
             tok = new_token(conn, u['id'], 'reset', settings.RESET_MINUTES * 60, salt=b64salt())
             conn.commit()
-            mailer.send_reset(email, u['name'], acct(f'/sifre-sifirla/{tok}'), brand)
+            mailer.send_reset(email, u['name'], acct(f'/sifre-sifirla/{tok}', brand), brand)
     return {'ok': True}   # e-posta kayıtlı olsun olmasın aynı yanıt
 
 
@@ -1844,7 +1847,7 @@ def mw_internal_sources(request: Request):
 # ---------------- sayfalar (Host'a göre site) ----------------
 APP_ALIASES = {'sshmaster': 'sm', 'sshmasters': 'sm', 'ftpmasters': 'fm', 'ftpmaster': 'fm', 'sqlmaster': 'sq', 'notepadmaster': 'np',
                'convertmaster': 'cv'}   # uygulamalar ?app=<uzun ad> gönderebilir
-SITE_NAMES = {'sm': 'SSH Master', 'fm': 'FTP Masters', 'sq': 'SQL Master', 'np': 'Notepad Master', 'cv': 'Convert Master', 'mt': 'Mastertool'}
+SITE_NAMES = {'sm': 'SSH Master', 'fm': 'FTP Masters', 'sq': 'SQL Master', 'np': 'Notepad Master', 'cv': 'Convert Master', 'mt': 'Mastertool', 'hs': 'Skyrex Hesap'}
 
 
 def _page_msg(request, title, html):
@@ -1862,6 +1865,8 @@ def _static(path, media=None):
 @app.get('/')
 def page_index(request: Request, lang: str = ''):
     site = site_of(request)
+    if site == 'hs':
+        return uyelik_api.page_home(request)
     page = (settings.STATIC_DIR / site / 'index.html').read_text(encoding='utf-8')
     with db.connect() as conn:
         rel = release_public(latest_release(conn, site)) if site in RELEASE_APPS else None
@@ -1873,6 +1878,8 @@ def page_index(request: Request, lang: str = ''):
 def page_privacy(request: Request):
     """Gizlilik ve çerezler (her ürün sitesinde; site adı ve veri sorumlusu doldurulur, metin kit.js ile 8 dile çevrilir)."""
     site = site_of(request)
+    if site == 'hs':
+        return uyelik_api.legal_page(request, 'gizlilik')
     page = (settings.STATIC_DIR / 'legal' / 'gizlilik.html').read_text(encoding='utf-8')
     for k, v in {'SITE': SITE_NAMES.get(site, 'Mastertool'), 'PROVIDER': settings.LEGAL_PROVIDER, 'DATE': settings.LEGAL_DATE,
                  'PORTAL': settings.PORTAL_URL, 'HOME': seo.base(site) + '/'}.items():
@@ -1988,7 +1995,8 @@ BRAND_FILES = {'sm.png': ('sm', 'logo.png', 'image/png'), 'fm.png': ('fm', 'logo
                'np.png': ('np', 'logo.png', 'image/png'), 'np.svg': ('np', 'favicon.svg', 'image/svg+xml'),
                'cv.png': ('cv', 'logo.png', 'image/png'), 'cv.svg': ('cv', 'favicon.svg', 'image/svg+xml'),
                'sm.svg': ('sm', 'favicon.svg', 'image/svg+xml'), 'fm.svg': ('fm', 'favicon.svg', 'image/svg+xml'),
-               'mt.svg': ('mt', 'favicon.svg', 'image/svg+xml'), 'hepgo.png': ('mt', 'hepgo.png', 'image/png')}
+               'mt.svg': ('mt', 'favicon.svg', 'image/svg+xml'), 'hepgo.png': ('mt', 'hepgo.png', 'image/png'),
+               'hs.png': ('hs', 'logo.png', 'image/png'), 'hs.svg': ('hs', 'favicon.svg', 'image/svg+xml')}
 for _k in TOOLS:   # araç simgeleri: /brand/<kod>.png (128), /brand/<kod>-512.png, /brand/<kod>.svg
     BRAND_FILES |= {f'{_k}.png': ('mt', f'araclar/{_k}.png', 'image/png'), f'{_k}-512.png': ('mt', f'araclar/{_k}-512.png', 'image/png'),
                     f'{_k}.svg': ('mt', f'araclar/{_k}.svg', 'image/svg+xml')}
@@ -2094,10 +2102,14 @@ def page_i18n(name: str, request: Request):
     return FileResponse(path, media_type='application/json', headers={'Cache-Control': 'no-cache'})
 
 
+from . import uyelik_api  # noqa: E402  (Skyrex üyelik merkezi uçları ve sayfaları; aşağıdaki genel /{name} rotasından ÖNCE kaydolmalı)
+
+
 @app.get('/{name}')
 def page_asset(name: str, request: Request):
     shared = {'site.css': 'text/css', 'hesap.js': 'text/javascript', 'kit.js': 'text/javascript', 'kit.css': 'text/css',
-              'mtsite.js': 'text/javascript', 'mtsite.css': 'text/css', 'uygulamalar.js': 'text/javascript', 'uygulamalar.css': 'text/css'}
+              'mtsite.js': 'text/javascript', 'mtsite.css': 'text/css', 'uygulamalar.js': 'text/javascript', 'uygulamalar.css': 'text/css',
+              'uyelik.js': 'text/javascript', 'uyelik.css': 'text/css'}
     per_site = {'favicon.svg': 'image/svg+xml', 'logo.png': 'image/png'}
     if name in shared and (settings.STATIC_DIR / name).is_file():
         return _static(settings.STATIC_DIR / name, shared[name])

@@ -956,7 +956,7 @@ def kur_page(token: str):
 
 # Herkese açık yasal sayfalar (kayıt ekranından linklenir; 7 dil, legal.js kullanıcının dilinde açar).
 import html as _htmlmod   # noqa: E402
-_LEGAL_VALS = {'DATE': '16 Ekim 2026', 'PROVIDER': 'GÖKKUBBE Teknoloji', 'EMAIL': 'destek@gokkubbetech.com', 'HOST': 'HEPGO'}
+_LEGAL_VALS = {'DATE': '16 Ekim 2026', 'PROVIDER': 'SKYREX HAVACILIK TEKNOLOJİ A.Ş.', 'EMAIL': 'info@skyrex.com.tr', 'HOST': 'HEPGO'}
 
 
 def _legal_page(name):

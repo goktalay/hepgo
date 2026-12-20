@@ -84,3 +84,42 @@ VERIFY_HOURS = 24          # e-posta doğrulama bağlantısı
 RESET_MINUTES = 60         # şifre sıfırlama bağlantısı
 LIBRARY_MAX = 5 * 1024 * 1024
 KDF_ITER = 310_000
+
+# ---------------- Skyrex üyelik merkezi (hesap.skyrex.com.tr; site kodu hs) ----------------
+# Dört ürün (Mastertool, Hürzeka, GÖKTUNGU, HEPGO) için tek hesap + iyzico abonelik. Ayrıntı: docs/skyrex-uyelik.md
+HESAP_URL = os.environ.get('HESAP_PUBLIC_URL', 'https://hesap.skyrex.com.tr').rstrip('/')
+SITE_URLS['hs'] = HESAP_URL
+# Satıcı (yasal sayfalar, mesafeli satış sözleşmesi, e-postalar). Telefon boşsa sayfalarda gösterilmez.
+SELLER = {'unvan': os.environ.get('HESAP_SELLER_NAME', 'SKYREX HAVACILIK TEKNOLOJİ ANONİM ŞİRKETİ'),
+          'adres': os.environ.get('HESAP_SELLER_ADDRESS', 'Mustafa Kemal Mah. Dumlupınar Blv. No: 266 A İç Kapı No: 18 Çankaya / Ankara'),
+          'vergi_dairesi': os.environ.get('HESAP_SELLER_TAX_OFFICE', 'Maltepe'),
+          'vkn': os.environ.get('HESAP_SELLER_VKN', '7721766628'),
+          'mersis': os.environ.get('HESAP_SELLER_MERSIS', '0772176662800001'),
+          'sicil': os.environ.get('HESAP_SELLER_SICIL', 'Ankara Ticaret Sicili Müdürlüğü — 551220'),
+          'eposta': os.environ.get('HESAP_SELLER_EMAIL', 'info@skyrex.com.tr'),
+          'telefon': os.environ.get('HESAP_SELLER_PHONE', ''),
+          'web': os.environ.get('HESAP_SELLER_WEB', 'https://skyrex.com.tr')}
+HESAP_LEGAL_DATE = '20 Aralık 2026'
+# iyzico (abonelik v2). Anahtarlar YALNIZ sunucudaki .env'de; kip: sinav (sandbox) | canli
+IYZICO_API_KEY = os.environ.get('IYZICO_API_KEY', '')
+IYZICO_SECRET_KEY = os.environ.get('IYZICO_SECRET_KEY', '')
+IYZICO_MODE = (os.environ.get('IYZICO_MODE', 'sinav') or 'sinav').lower()
+IYZICO_MERCHANT_ID = os.environ.get('IYZICO_MERCHANT_ID', '')     # bildirim imzası (X-IYZ-SIGNATURE-V3) doğrulaması için; boşsa imza denetlenmez
+IYZICO_BASE = os.environ.get('IYZICO_BASE_URL', '').rstrip('/') or (
+    'https://api.iyzipay.com' if IYZICO_MODE == 'canli' else 'https://sandbox-api.iyzipay.com')
+# Ürünler: kod → ad, site, tek giriş dönüş adresleri (tam eşleşme) ve iç uç gizlisi (X-Uyelik-Secret; ürünün sunucusunda aynı değer)
+def _csv(name, default):
+    return tuple(x.strip() for x in os.environ.get(name, default).split(',') if x.strip())
+
+
+PRODUCTS = {
+    'mt': {'ad': 'Mastertool', 'site': PORTAL_URL, 'donus': (), 'secret': ''},   # aynı veritabanı: tek giriş ve iç uç gerekmez
+    'hz': {'ad': 'Hürzeka', 'site': os.environ.get('HURZEKA_PUBLIC_URL', 'https://hurzeka.com').rstrip('/'),
+           'donus': _csv('HURZEKA_SSO_RETURN', 'https://hurzeka.com/api/skyrex/donus'), 'secret': os.environ.get('HURZEKA_UYELIK_SECRET', '')},
+    'gt': {'ad': 'GÖKTUNGU', 'site': os.environ.get('GOKTUNGU_PUBLIC_URL', 'https://goktungu.com').rstrip('/'),
+           'donus': _csv('GOKTUNGU_SSO_RETURN', 'https://goktungu.com/api/genel/skyrex_donus'), 'secret': os.environ.get('GOKTUNGU_UYELIK_SECRET', '')},
+    'hp': {'ad': 'HEPGO', 'site': os.environ.get('HEPGO_PUBLIC_URL', 'https://hepgo.com').rstrip('/'),
+           'donus': _csv('HEPGO_SSO_RETURN', 'https://hepgo.com/api/skyrex/donus'), 'secret': os.environ.get('HEPGO_UYELIK_SECRET', '')},
+}
+SSO_CODE_SECONDS = 60          # tek giriş kodu: tek kullanımlık, bu kadar saniye geçerli
+UNPAID_GRACE_DAYS = 7          # ödeme alınamayınca paket bu kadar gün daha açık kalır (iyzico yeniden dener), sonra Ücretsiz

@@ -1,0 +1,56 @@
+[
+ {
+  "stem": "mu-01-masaustu-gece",
+  "theme": "dark",
+  "title": "Masaüstü",
+  "caption": "Menü çubuğu ve widget'lar, yüzen dock, etkin uygulamanın süreç paneli; pencereler ve ölçümler örnek veridir",
+  "w": 1600,
+  "h": 1000,
+  "en": true
+ },
+ {
+  "stem": "mu-01-masaustu-gunduz",
+  "theme": "light",
+  "title": "Masaüstü",
+  "caption": "Menü çubuğu ve widget'lar, yüzen dock, etkin uygulamanın süreç paneli; pencereler ve ölçümler örnek veridir",
+  "w": 1600,
+  "h": 1000,
+  "en": true
+ },
+ {
+  "stem": "mu-02-widgetlar-gece",
+  "theme": "dark",
+  "title": "Widget'lar",
+  "caption": "Üst çubuktaki widget'a tıklayınca büyük hali açılır: sürüklenir, boyutlanır, üstte tutulur",
+  "w": 1600,
+  "h": 1000,
+  "en": true
+ },
+ {
+  "stem": "mu-03-baslatici-gece",
+  "theme": "dark",
+  "title": "Başlatıcı",
+  "caption": "Yüklü uygulamalar arama kutusuyla; dock'a sabitlenebilir",
+  "w": 1600,
+  "h": 1000,
+  "en": true
+ },
+ {
+  "stem": "mu-04-gorunum-gunduz",
+  "theme": "light",
+  "title": "Görünüm ayarları",
+  "caption": "Tema, vurgu rengi, cam saydamlığı, üst çubuk ve dock için şeffaf bulanık zemin",
+  "w": 1600,
+  "h": 1000,
+  "en": true
+ },
+ {
+  "stem": "mu-05-duvar-kagitlari-gece",
+  "theme": "dark",
+  "title": "Tema ve duvar kâğıtları",
+  "caption": "Altı tema, altı hareketli arka plan; kendi resim ve videonuz da eklenir",
+  "w": 1600,
+  "h": 1000,
+  "en": true
+ }
+]

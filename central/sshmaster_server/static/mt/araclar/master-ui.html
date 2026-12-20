@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Master UI — Windows için masaüstü kabuğu: dock, menü çubuğu, widget'lar (Mastertool)</title>
+<meta name="description" content="Master UI: Windows masaüstünün yerine geçen kabuk. Altta yüzen dock, üstte etkin pencerenin başlığını gösteren menü çubuğu, büyütülüp sürüklenebilen widget'lar, etkin uygulamanın süreç paneli, temalar ve hareketli duvar kâğıtları. Mastertool hesabıyla ücretsiz.">
+<meta property="og:title" content="Master UI — Windows için masaüstü kabuğu">
+<meta property="og:description" content="Yüzen dock, menü çubuğu, widget'lar, temalar ve hareketli duvar kâğıtları. Mastertool uygulaması.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mastertool.download/master-ui">
+<link rel="icon" href="/brand/mu.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/kit.css">
+<script src="/kit.js" data-site="mt" defer></script>
+<style>
+  :root { --bg: #0b0f17; --bg2: #0f1522; --card: #131b2b; --line: #1f2a40; --text: #d6deeb; --head: #ffffff; --muted: #8b98b0; --acc: #22d3ee; --acc2: #6366f1; --ok: #34d399; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: inherit; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+  header.top { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(10px); background: var(--hdr, rgba(11, 15, 23, .75)); border-bottom: 1px solid var(--line); }
+  header.top .wrap { display: flex; align-items: center; gap: 14px; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: .01em; text-decoration: none; font-size: 18px; color: var(--head); }
+  .brand svg { width: 30px; height: 30px; }
+  nav.links { margin-left: auto; display: flex; gap: 22px; font-size: 14px; }
+  nav.links a { text-decoration: none; color: var(--muted); }
+  nav.links a:hover { color: var(--head); }
+  .store { display: inline-flex; align-items: center; gap: 12px; padding: 12px 22px; border-radius: 12px; background: #fff; color: #111; text-decoration: none; font-weight: 700; box-shadow: 0 10px 30px rgba(0,0,0,.35); transition: transform .15s; }
+  .store:hover { transform: translateY(-2px); }
+  .store small { display: block; font-size: 11px; font-weight: 500; color: #444; line-height: 1.1; }
+  .store b { display: block; font-size: 18px; line-height: 1.15; }
+  .store svg { width: 26px; height: 26px; flex: 0 0 auto; }
+  .store.sm { padding: 8px 14px; gap: 8px; border-radius: 10px; box-shadow: none; }
+  .navbtn { color: var(--muted); text-decoration: none; font-size: 14px; margin-right: 4px; } .navbtn:hover { color: var(--head); }
+  .store.sm b { font-size: 14px; } .store.sm small { display: none; } .store.sm svg { width: 18px; height: 18px; }
+  .hero { padding: 88px 0 72px; background: radial-gradient(900px 420px at 85% -10%, rgba(99,102,241,.28), transparent 60%), radial-gradient(700px 380px at 0% 10%, rgba(34,211,238,.16), transparent 60%); }
+  .hero .wrap { display: grid; grid-template-columns: .95fr 1.05fr; gap: 48px; align-items: center; }
+  .eyebrow { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--acc); background: rgba(34,211,238,.1); border: 1px solid rgba(34,211,238,.3); padding: 4px 10px; border-radius: 999px; }
+  h1 { font-size: clamp(36px, 5vw, 56px); line-height: 1.08; margin: 18px 0 16px; letter-spacing: -.02em; color: var(--head); }
+  h1 em { font-style: normal; background: linear-gradient(90deg, var(--acc), var(--acc2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { font-size: 18px; color: var(--muted); max-width: 540px; margin: 0 0 28px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  .note { font-size: 13px; color: var(--muted); }
+  .app { background: #0b0f17; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 30px 80px rgba(0,0,0,.55); overflow: hidden; font-size: 12px; }
+  .app-bar { display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: #10172a; border-bottom: 1px solid var(--line); color: var(--muted); }
+  .app-bar b { color: var(--head); font-weight: 600; }
+  .app-bar .sp { flex: 1; }
+  .chip { padding: 2px 8px; border-radius: 6px; background: #19223a; }
+  .chip.on { background: rgba(34,211,238,.15); color: var(--acc); }
+  .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); }
+  .pane { background: #0b0f17; display: grid; grid-template-columns: 112px 1fr; grid-template-rows: auto 1fr; min-height: 270px; }
+  .side { border-right: 1px solid var(--line); background: #0e1424; padding: 8px; color: var(--muted); }
+  .side h6 { margin: 0 0 4px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #6b7a96; }
+  .side div { padding: 2px 4px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .side .sel { background: rgba(99,102,241,.25); color: var(--head); }
+  .side .grp { margin-bottom: 10px; }
+  .pane-head { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; padding: 5px 8px; border-bottom: 1px solid var(--line); background: #0f1626; color: var(--muted); }
+  .pane-head .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  .pane pre { margin: 0; padding: 10px 12px; font: 11.5px/1.65 ui-monospace, "Cascadia Mono", Consolas, monospace; color: #d6deeb; white-space: pre-wrap; overflow: hidden; }
+  .g { color: #34d399; } .cy { color: #22d3ee; } .y { color: #fbbf24; } .mg { color: #c084fc; }
+  section { padding: 84px 0; }
+  section.alt { background: var(--bg2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  h2 { font-size: clamp(28px, 3.4vw, 38px); margin: 0 0 12px; letter-spacing: -.01em; color: var(--head); }
+  .sub { color: var(--muted); margin: 0 0 40px; max-width: 680px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+  .card .ic { width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; background: rgba(34,211,238,.12); color: var(--acc); margin-bottom: 14px; }
+  .card .ic svg { width: 22px; height: 22px; }
+  .card h3 { margin: 0 0 6px; font-size: 18px; color: var(--head); }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  kbd { font: 12px ui-monospace, Consolas, monospace; background: #1b2438; border: 1px solid #2b3856; border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; color: var(--head); white-space: nowrap; }
+  .themes { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+  .theme { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 13px; }
+  .theme i { width: 22px; height: 22px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,.18); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; }
+  .keys { width: 100%; border-collapse: collapse; font-size: 15px; }
+  .keys td { padding: 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .keys td:first-child { width: 46%; padding-right: 16px; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: s; }
+  .step { position: relative; padding: 22px 22px 22px 70px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+  .step::before { counter-increment: s; content: counter(s); position: absolute; left: 20px; top: 20px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: linear-gradient(135deg, var(--acc), var(--acc2)); color: #06101c; }
+  .step h3 { margin: 0 0 4px; font-size: 17px; color: var(--head); } .step p { margin: 0; color: var(--muted); font-size: 15px; }
+  .final { text-align: center; }
+  .final .cta { justify-content: center; }
+  footer { border-top: 1px solid var(--line); padding: 28px 0; color: var(--muted); font-size: 14px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+  footer .sp { flex: 1; }
+  @media (max-width: 960px) {
+    .hero .wrap, .two { grid-template-columns: 1fr; }
+    .grid, .steps { grid-template-columns: 1fr; }
+    nav.links { display: none; }
+    .hero { padding-top: 56px; }
+    .panes { grid-template-columns: 1fr; }
+    .panes .pane + .pane { display: none; }
+  }
+</style>
+<style>
+  .tool-hero .brand-ic { width: 64px; height: 64px; border-radius: 16px; margin-bottom: 18px; }
+  .crumb { font-size: 13px; color: var(--muted); margin-bottom: 10px; } .crumb a { color: inherit; text-decoration: none; }
+  .fmt-cloud { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .fmt-cloud span { font: 12.5px ui-monospace, "Cascadia Mono", Consolas, monospace; padding: 3px 9px; border-radius: 999px; background: rgba(34,211,238,.08); border: 1px solid rgba(34,211,238,.25); color: var(--head); }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#6366f1"/></linearGradient></defs><rect x="2" y="2" width="28" height="28" rx="7" fill="url(#g)"/><path d="M8 23V10l8 8 8-8v13" fill="none" stroke="#06101c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>Mastertool</a>
+    <nav class="links"><a href="#ozellikler">Özellikler</a><a href="#ekranlar">Ekranlar</a><a href="#nasil">Nasıl çalışır</a><a href="#teknik">Teknik</a><a href="#indir">İndir</a></nav>
+    <span data-kit-controls></span><a class="navbtn" href="/giris">Giriş</a><a class="store sm" href="/hesabim"><span><b>Hesabım</b></span></a>
+  </div>
+</header>
+
+<main>
+  <section class="hero tool-hero" data-globe>
+    <div class="wrap">
+      <div>
+        <div class="crumb"><a href="/">Mastertool</a> › <a href="/#urunler">Ürünler</a> › Master UI</div>
+        <img class="brand-ic" src="/brand/mu-512.png" alt="">
+        <span class="eyebrow">Mastertool uygulaması · Windows</span>
+        <h1>Windows masaüstünüz, <em>yeniden tasarlandı.</em></h1>
+        <p class="lead">Master UI; Windows masaüstünün yerine kendi kabuğunu getirir: altta yüzen bir dock, üstte etkin pencerenin başlığını gösteren menü çubuğu, sistem widget'ları, etkin uygulamanın süreç paneli, temalar ve hareketli duvar kâğıtları. Ayarlarınız Mastertool hesabınızla her bilgisayarınıza gelir.</p>
+        <div class="cta">
+          <a class="store" href="/hesabim"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#06101c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/></svg><span><small>Hesabım › Uygulamalar</small><b>İndirin</b></span></a>
+          <span class="note">Windows 10 / 11 (x64) · ücretsiz · Mastertool hesabıyla</span>
+        </div>
+      </div>
+      <!--HERO--><div class="hero-shot" aria-hidden="false"><img class="hs-dark" data-shot-en src="/shots/mu-01-masaustu-gece.webp" width="1600" height="1000" alt="Masaüstü" fetchpriority="high"><img class="hs-light" data-shot-en src="/shots/mu-01-masaustu-gunduz.webp" width="1600" height="1000" alt="Masaüstü" loading="lazy"></div><!--/HERO-->
+    </div>
+  </section>
+
+  <section id="ozellikler">
+    <div class="wrap">
+      <h2>Dock, menü çubuğu, widget'lar</h2>
+      <p class="sub">Masaüstünü tek bakışta okunur kılan parçalar; hepsi aynı temayı izler, hepsi ayarlardan açılıp kapanır.</p>
+      <div class="grid">
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="15" width="18" height="5" rx="2.5"/><path d="M7 17.5h.01M11 17.5h.01M15 17.5h.01"/><path d="M8 4h8v7H8z"/></svg></div>
+          <h3>Yüzen dock ve başlatıcı</h3><p>Altta yüzen, üzerine gelince büyüyen dock: sabitlediğiniz ve çalışan uygulamalar, açık pencereler arasında geçiş. Başlatıcı yüklü uygulamaları arama kutusuyla listeler.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 12h6"/></svg></div>
+          <h3>Üst menü çubuğu</h3><p>Solda sistem menüsü ve etkin uygulama, ortada etkin pencerenin başlığı, sağda widget'lar, saat, bildirimler ve Master Tool menüsü.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6h5"/></svg></div>
+          <h3>Sekiz widget</h3><p>Ağ (gelen / giden), işlemci, GPU, bellek, disk, saat, hava durumu ve tarih. Üst çubukta yan yana durur; üzerine gelince altında küçük kartı açılır.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="13" height="11" rx="2"/><path d="M8 20h12V9"/></svg></div>
+          <h3>Büyüyen, sürüklenen widget'lar</h3><p>Widget'a tıklayınca büyük hali ekrana çıkar: sürükleyin, boyutlandırın, tüm pencerelerin üstünde tutun, çubuğa geri gönderin ya da kapatın.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg></div>
+          <h3>Etkin uygulama paneli</h3><p>Soldaki panel öndeki programı anlatır: PID, işlemci, bellek, disk G/Ç ve GPU grafikleri, iş parçacığı ve tanıtıcı sayısı, dosya konumu, komut satırı ve açık pencereleri.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18c2 0 2-2 1-3s0-3 2-3h3a3 3 0 0 0 3-3"/><path d="M7.5 11h.01M10 7.5h.01M14.5 7.5h.01"/></svg></div>
+          <h3>Tema altyapısı</h3><p>Altı hazır tema, vurgu rengi, cam saydamlığı, bulanıklık, köşe yuvarlaklığı ve arayüz ölçeği. Üst çubuk ve dock şeffaf, bulanık cam olabilir.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.5"/></svg></div>
+          <h3>Hareketli duvar kâğıtları</h3><p>Altı hareketli arka plan (Akış, Kutup Işığı, Yıldız Alanı, Ağ, Dalgalar, Yağmur) ve düz renk; kütüphaneye kendi resim ve videolarınızı ekleyin.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 8l9 5 9-5z"/><path d="m3 13 9 5 9-5"/></svg></div>
+          <h3>Master Tool menüsü</h3><p>Sağ üstteki simgenin üzerine gelince Mastertool uygulamaları listelenir: yüklüyse açılır, değilse kurulumu başlar; yeni sürümler bildirim olarak görünür.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></div>
+          <h3>Güncelleme bildirimleri</h3><p>Bilgisayardaki uygulamalar arka planda winget ile taranır; güncellemesi olanlar bildirimlere düşer, tıklayınca indirilip kurulur.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></div>
+          <h3>Ayarlar hesabınızla gelir</h3><p>Tema, duvar kâğıdı, dock ve widget düzeni uçtan uca şifreli olarak Mastertool hesabınıza yedeklenir; başka bilgisayarda giriş yapınca aynı masaüstü gelir.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>
+          <h3>İki çalışma kipi</h3><p>Katman kipinde Windows Gezgini çalışmayı sürdürür, yalnız görev çubuğu gizlenir. Tam kabuk kipinde oturum doğrudan Master UI ile açılır; istediğinizde Windows masaüstüne dönersiniz.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt" id="nasil">
+    <div class="wrap">
+      <h2>Nasıl çalışır</h2>
+      <p class="sub">Üç adımda yeni masaüstünüz.</p>
+      <div class="steps">
+        <div class="step"><h3>Kurun ve giriş yapın</h3><p>Hesabım'dan ya da Master Tool'dan kurun; Mastertool hesabınızla oturum açın.</p></div>
+        <div class="step"><h3>Masaüstünüzü kurun</h3><p>Temayı ve duvar kâğıdını seçin, uygulamalarınızı dock'a sabitleyin, üst çubuğa istediğiniz widget'ları ekleyin.</p></div>
+        <div class="step"><h3>Her bilgisayarda aynısı</h3><p>Başka bir bilgisayarda aynı hesapla giriş yapın; tema, duvar kâğıdı, dock ve widget düzeniniz kendiliğinden gelir.</p></div>
+      </div>
+    </div>
+  </section>
+
+<!--SHOTS-->
+  <section class="alt" id="ekranlar">
+    <div class="wrap">
+      <h2>Uygulamadan görüntüler</h2>
+      <p class="sub">Gerçek ekranlar: gece ve gündüz temasıyla. Büyütmek için tıklayın.</p>
+      <div class="shots" data-gallery>
+        <figure class="shot" data-theme-shot="dark"><a href="/shots/mu-01-masaustu-gece.webp" data-lightbox data-shot-en><img data-shot-en src="/shots/mu-01-masaustu-gece-800.webp" srcset="/shots/mu-01-masaustu-gece-800.webp 800w, /shots/mu-01-masaustu-gece.webp 1600w" sizes="(max-width: 960px) 100vw, 380px" width="1600" height="1000" loading="lazy" decoding="async" alt="Masaüstü"></a><figcaption><b>Masaüstü</b><span>Menü çubuğu ve widget&#x27;lar, yüzen dock, etkin uygulamanın süreç paneli; pencereler ve ölçümler örnek veridir</span></figcaption></figure>
+        <figure class="shot" data-theme-shot="light"><a href="/shots/mu-01-masaustu-gunduz.webp" data-lightbox data-shot-en><img data-shot-en src="/shots/mu-01-masaustu-gunduz-800.webp" srcset="/shots/mu-01-masaustu-gunduz-800.webp 800w, /shots/mu-01-masaustu-gunduz.webp 1600w" sizes="(max-width: 960px) 100vw, 380px" width="1600" height="1000" loading="lazy" decoding="async" alt="Masaüstü"></a><figcaption><b>Masaüstü</b><span>Menü çubuğu ve widget&#x27;lar, yüzen dock, etkin uygulamanın süreç paneli; pencereler ve ölçümler örnek veridir</span></figcaption></figure>
+        <figure class="shot" data-theme-shot="dark"><a href="/shots/mu-02-widgetlar-gece.webp" data-lightbox data-shot-en><img data-shot-en src="/shots/mu-02-widgetlar-gece-800.webp" srcset="/shots/mu-02-widgetlar-gece-800.webp 800w, /shots/mu-02-widgetlar-gece.webp 1600w" sizes="(max-width: 960px) 100vw, 380px" width="1600" height="1000" loading="lazy" decoding="async" alt="Widget&#x27;lar"></a><figcaption><b>Widget&#x27;lar</b><span>Üst çubuktaki widget&#x27;a tıklayınca büyük hali açılır: sürüklenir, boyutlanır, üstte tutulur</span></figcaption></figure>
+        <figure class="shot" data-theme-shot="dark"><a href="/shots/mu-03-baslatici-gece.webp" data-lightbox data-shot-en><img data-shot-en src="/shots/mu-03-baslatici-gece-800.webp" srcset="/shots/mu-03-baslatici-gece-800.webp 800w, /shots/mu-03-baslatici-gece.webp 1600w" sizes="(max-width: 960px) 100vw, 380px" width="1600" height="1000" loading="lazy" decoding="async" alt="Başlatıcı"></a><figcaption><b>Başlatıcı</b><span>Yüklü uygulamalar arama kutusuyla; dock&#x27;a sabitlenebilir</span></figcaption></figure>
+        <figure class="shot" data-theme-shot="light"><a href="/shots/mu-04-gorunum-gunduz.webp" data-lightbox data-shot-en><img data-shot-en src="/shots/mu-04-gorunum-gunduz-800.webp" srcset="/shots/mu-04-gorunum-gunduz-800.webp 800w, /shots/mu-04-gorunum-gunduz.webp 1600w" sizes="(max-width: 960px) 100vw, 380px" width="1600" height="1000" loading="lazy" decoding="async" alt="Görünüm ayarları"></a><figcaption><b>Görünüm ayarları</b><span>Tema, vurgu rengi, cam saydamlığı, üst çubuk ve dock için şeffaf bulanık zemin</span></figcaption></figure>
+        <figure class="shot" data-theme-shot="dark"><a href="/shots/mu-05-duvar-kagitlari-gece.webp" data-lightbox data-shot-en><img data-shot-en src="/shots/mu-05-duvar-kagitlari-gece-800.webp" srcset="/shots/mu-05-duvar-kagitlari-gece-800.webp 800w, /shots/mu-05-duvar-kagitlari-gece.webp 1600w" sizes="(max-width: 960px) 100vw, 380px" width="1600" height="1000" loading="lazy" decoding="async" alt="Tema ve duvar kâğıtları"></a><figcaption><b>Tema ve duvar kâğıtları</b><span>Altı tema, altı hareketli arka plan; kendi resim ve videonuz da eklenir</span></figcaption></figure>
+      </div>
+    </div>
+  </section>
+<!--/SHOTS-->
+
+  <section id="teknik">
+    <div class="wrap">
+      <h2>Teknik özellikler</h2>
+      <p class="sub">Sürüm 0.1.0 (ilk sürüm) için bileşenler ve sınırlar.</p>
+      <div class="two">
+        <table class="keys">
+          <tr><td>İşletim sistemi</td><td>Windows 10 ve 11, 64 bit (x64)</td></tr>
+          <tr><td>Paketler</td><td><code>Master-UI-Setup-&lt;sürüm&gt;.exe</code> (kurulum) ve <code>Master-UI-Portable-&lt;sürüm&gt;.exe</code> (taşınabilir)</td></tr>
+          <tr><td>Kurulum klasörü</td><td><code>Program Files\Mastertool\Master UI</code></td></tr>
+          <tr><td>Teknoloji</td><td>Electron 33; pencere ve görev çubuğu işlemleri Windows API'siyle, ölçümler Windows sayaçlarından</td></tr>
+          <tr><td>Hesap</td><td>Mastertool hesabıyla tek giriş; diğer uygulamalarla ortak oturum</td></tr>
+          <tr><td>Arayüz</td><td>Türkçe ve İngilizce; altı tema; %80–%150 arayüz ölçeği</td></tr>
+        </table>
+        <table class="keys">
+          <tr><td>Widget'lar</td><td>Ağ, işlemci, GPU, bellek, disk, saat, hava durumu, tarih</td></tr>
+          <tr><td>Çalışma kipleri</td><td>Katman (Windows Gezgini açık kalır) ve tam kabuk (Windows kabuğunun yerine); tam kabukta art arda açılış hatasında Windows masaüstüne kendiliğinden dönülür</td></tr>
+          <tr><td>Güncelleme taraması</td><td>Windows Paket Yöneticisi (winget) ile; winget yoksa yalnız Mastertool uygulamalarının güncellemeleri görünür</td></tr>
+          <tr><td>Hava durumu</td><td>Open-Meteo açık verisi; şehri siz seçersiniz</td></tr>
+          <tr><td>Senkron</td><td>Ayarlar uçtan uca şifreli olarak hesabınıza yedeklenir; eklediğiniz resim ve videolar bilgisayarınızda kalır</td></tr>
+          <tr><td>Geri dönüş</td><td>Master UI'den çıkınca ya da kaldırınca Windows görev çubuğu ve masaüstü eski haline döner</td></tr>
+        </table>
+      </div>
+      <div class="limits"><h3>Bilinen sınırlar</h3><ul><li>İlk sürümdür; arayüz bu sürümde yalnız Türkçe ve İngilizcedir.</li><li>Yalnız birincil ekranda çalışır; ikinci ekranlarda dock ve menü çubuğu görünmez.</li><li>Tam kabuk kipinde Windows sistem tepsisi (saatin yanındaki simgeler) yoktur.</li><li>Bulanık cam, Master UI'nin kendi duvar kâğıdını bulanıklaştırır; arkadaki başka pencereleri bulanıklaştırmayabilir.</li><li>GPU ölçümü ekran kartı sürücüsünün Windows'a bildirdiği sayaçlara bağlıdır; bazı sistemlerde boş kalır.</li></ul></div>
+    </div>
+  </section>
+
+  <section class="final" id="indir">
+    <div class="wrap">
+      <h2>Master UI'yi edinin</h2>
+      <p class="sub" style="margin: 0 auto 28px">Mastertool hesabınızla Hesabım sayfasından indirin ya da Master Tool'da "Uygulamalar" bölümünden tek tıkla kurun.</p>
+      <div class="cta"><a class="store" href="/hesabim"><span><small>Hesabım › Uygulamalar</small><b>İndirin</b></span></a><a class="navbtn" href="/#master-tool">Master Tool nedir? →</a></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© <span id="yil"></span> Mastertool</span>
+    <span class="sp"></span>
+    <a href="/">Mastertool</a> · <a href="/#master-tool">Master Tool</a> · <a href="/giris">Giriş</a> · <a href="/kayit">Hesap oluştur</a>
+  </div>
+</footer>
+<script>
+  document.getElementById('yil').textContent = new Date().getFullYear();
+</script>
+</body>
+</html>

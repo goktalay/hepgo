@@ -25,6 +25,11 @@ Testler: `cd central/sshmaster_server && ../../.venv/bin/python -m tests.test_ss
   uygulamalarla aynı (`/api/vm/auth/*`, `/api/vm/me`, `/api/vm/library`, `/api/vm/releases/*`); kütüphane öğe türleri `connection`, `folder`, `settings`
   (uçtan uca şifreli, sunucu içeriği görmez). Ortam: `VIDEOMASTER_RELEASE_KEY` (GitHub'da goktalay/videomaster secret'ı `VIDEOM_RELEASE_KEY` ile aynı değer).
   Görüntüleri yenileme: `../../.venv/bin/python -I tools/shots.py mt:vm <videomaster>/docs/screenshots vm-04-akis-penceresi-gece,vm-04-akis-penceresi-gunduz <videomaster>/docs/screenshots/en video-master`.
+- Master UI (`mu`, goktalay/masterui): Windows masaüstü kabuğu. `main.TOOLS['mu']` (`group:'apps'`, tanıtım kökte `/master-ui`,
+  dosya `static/mt/araclar/master-ui.html`, simgeler `araclar/mu.{svg,png}` + `mu-512.png`, görüntüler `static/mt/shots/mu-*`). Uçlar diğer
+  uygulamalarla aynı (`/api/mu/...`); ayarlar `/api/mu/library` ile uçtan uca şifreli yedeklenir. Ortam: `MASTERUI_RELEASE_KEY`
+  (GitHub'da goktalay/masterui secret'ı ile aynı değer). Görüntüleri yenileme:
+  `../../.venv/bin/python -I tools/shots.py mt:mu <masterui>/docs/screenshots mu-01-masaustu-gece,mu-01-masaustu-gunduz <masterui>/docs/screenshots/en master-ui`.
 - Mail Masters (`mm`, docs/mailmasters.md): kendi sitesinde çalışan web uygulaması (`GAMES['mm']`, `group:'apps'`, `mm_profiles`); tarayıcı
   mailmasters.app'ten `/api/mm/auth/*` ile giriş yapar (CORS yalnız o köken), Mail Masters sunucusu belirteci `/api/mm/me` ile doğrular.
   Web paketi `/api/mm/web-releases` (`MAILMASTERS_RELEASE_KEY`, `run-mailmasters.sh`). Ortam: `MAILMASTERS_PUBLIC_URL` (vars. https://mailmasters.app).

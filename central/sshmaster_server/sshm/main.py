@@ -52,7 +52,10 @@ TOOLS = {'ip': {'name': 'IP Tools', 'slug': 'ip-tools', 'setup': 'IP-Tools-Setup
                 'setup': 'Master-Download-Setup-{v}.exe', 'portable': 'Master-Download-Portable-{v}.exe'},
          # Video Master: ağ video akışı görüntüleyici (goktalay/videomaster) — md gibi kendi sitesi olmayan bir uygulama
          'vm': {'name': 'Video Master', 'slug': 'video-master', 'group': 'apps', 'path': '/video-master',
-                'setup': 'Video-Master-Setup-{v}.exe', 'portable': 'Video-Master-Portable-{v}.exe'}}
+                'setup': 'Video-Master-Setup-{v}.exe', 'portable': 'Video-Master-Portable-{v}.exe'},
+         # Master UI: Windows masaüstü kabuğu (goktalay/masterui) — vm gibi kendi sitesi olmayan bir uygulama
+         'mu': {'name': 'Master UI', 'slug': 'master-ui', 'group': 'apps', 'path': '/master-ui',
+                'setup': 'Master-UI-Setup-{v}.exe', 'portable': 'Master-UI-Portable-{v}.exe'}}
 TOOLS['ip']['desc'] = {'tr': 'Ağdaki cihazları, açık portları ve servisleri tarar', 'en': 'Scans your network for devices, open ports and services',
                        'fr': 'Analyse le réseau : appareils, ports ouverts et services', 'de': 'Durchsucht das Netzwerk nach Geräten, offenen Ports und Diensten',
                        'es': 'Escanea la red en busca de dispositivos, puertos abiertos y servicios', 'ar': 'يفحص الشبكة بحثًا عن الأجهزة والمنافذ المفتوحة والخدمات',
@@ -105,6 +108,14 @@ TOOLS['vm']['desc'] = {'tr': 'Ağ video akışı görüntüleyici, çözümleyic
                        'ar': 'عارض ومحلّل ومسجّل لبثّ الفيديو عبر الشبكة (RTSP، RTP، SRT…)',
                        'zh': '网络视频流查看、分析与录制工具（RTSP、RTP、SRT…）',
                        'ru': 'Просмотр, анализ и запись сетевых видеопотоков (RTSP, RTP, SRT…)'}
+TOOLS['mu']['desc'] = {'tr': 'Windows masaüstü kabuğu: yüzen dock, üst menü çubuğu, widget\'lar, temalar ve hareketli duvar kâğıtları',
+                       'en': 'Windows desktop shell: floating dock, top menu bar, widgets, themes and animated wallpapers',
+                       'fr': 'Interface de bureau pour Windows : dock flottant, barre de menus, widgets, thèmes et fonds d\'écran animés',
+                       'de': 'Desktop-Oberfläche für Windows: schwebendes Dock, Menüleiste, Widgets, Designs und animierte Hintergründe',
+                       'es': 'Entorno de escritorio para Windows: dock flotante, barra de menús, widgets, temas y fondos animados',
+                       'ar': 'واجهة سطح مكتب لويندوز: شريط تطبيقات عائم، شريط قوائم علوي، أدوات مصغّرة، سمات وخلفيات متحركة',
+                       'zh': 'Windows 桌面外壳：浮动程序坞、顶部菜单栏、小组件、主题和动态壁纸',
+                       'ru': 'Оболочка рабочего стола Windows: плавающий док, строка меню, виджеты, темы и анимированные обои'}
 APPS |= TOOLS                                          # lisans, oturum, senkron, sürüm ve indirme araçlarda da aynı
 # Oyunlar: mastertool.download altında sunulan web (HTML5) oyunları — kurulum, lisans ve sürüm yok; Mastertool hesabıyla giriş ve
 # kullanıcı başına tek profil JSON'u (/api/<kod>/profile). Dosyalar depoda DEĞİLDİR: dağıtımda static/mt/oyunlar/<slug>/ altına
@@ -2063,6 +2074,12 @@ def page_md(request: Request, lang: str = ''):
 def page_vm(request: Request, lang: str = ''):
     """Video Master tanıtım sayfası: kökte (TOOLS['vm']['path']); içerik araç sayfasıyla aynı yoldan."""
     return page_tool('video-master', request, lang, _path=True)
+
+
+@app.get('/master-ui')
+def page_mu(request: Request, lang: str = ''):
+    """Master UI tanıtım sayfası: kökte (TOOLS['mu']['path']); içerik araç sayfasıyla aynı yoldan."""
+    return page_tool('master-ui', request, lang, _path=True)
 
 
 @app.get('/araclar/{slug}')

@@ -60,6 +60,7 @@ RELEASE_KEYS = {'sm': os.environ.get('SSHM_RELEASE_KEY', ''), 'fm': os.environ.g
                 'mp': os.environ.get('MASTERPROCESS_RELEASE_KEY', '') or os.environ.get('MP_RELEASE_KEY', ''),
                 'md': os.environ.get('MASTERDOWNLOAD_RELEASE_KEY', '') or os.environ.get('MD_RELEASE_KEY', ''),
                 'vm': os.environ.get('VIDEOMASTER_RELEASE_KEY', '') or os.environ.get('VIDEOM_RELEASE_KEY', ''),
+                'mu': os.environ.get('MASTERUI_RELEASE_KEY', ''),
                 'sv': os.environ.get('SIMUMAV_RELEASE_KEY', ''),   # mt = Master Tool masaüstü (başlatıcı); sv = SIMUMAV web paketi (/api/sv/web-releases)
                 'mw': os.environ.get('MASTERWORLD_RELEASE_KEY', ''),
                 'mm': os.environ.get('MAILMASTERS_RELEASE_KEY', '')}   # mw = MASTERWORLD web paketi (/api/mw/web-releases)

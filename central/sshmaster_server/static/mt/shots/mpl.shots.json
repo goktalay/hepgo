@@ -1,0 +1,74 @@
+[
+ {
+  "stem": "mpl-01-ana-ekran-gece",
+  "theme": "dark",
+  "title": "Bağlantılar",
+  "caption": "Seri, TCP, UDP ve UDPCI bağlantıları kart olarak; tıklayınca planner ayrı pencerede açılır",
+  "w": 1600,
+  "h": 1031,
+  "en": true
+ },
+ {
+  "stem": "mpl-02-baglanti-ekle-gunduz",
+  "theme": "light",
+  "title": "Bağlantı ekleme",
+  "caption": "Türü seçin, portu ya da adresi girin; kaydedip hemen açın",
+  "w": 1600,
+  "h": 1031,
+  "en": true
+ },
+ {
+  "stem": "mpl-03-ucus-verisi-gece",
+  "theme": "dark",
+  "title": "Uçuş verisi ekranı",
+  "caption": "Uçuş göstergesi, harita ve hızlı değerler; görüntü simülatörden alınmıştır",
+  "w": 1600,
+  "h": 973,
+  "en": true
+ },
+ {
+  "stem": "mpl-04-ucus-plani-gece",
+  "theme": "dark",
+  "title": "Uçuş planı ekranı",
+  "caption": "Görev noktaları haritada ve tabloda; yükseklik profili altta",
+  "w": 1600,
+  "h": 973,
+  "en": true
+ },
+ {
+  "stem": "mpl-05-pusula-gece",
+  "theme": "dark",
+  "title": "Pusula kurulumu",
+  "caption": "Algılanan pusulalar, öncelik sırası ve araç üstünde kalibrasyon",
+  "w": 1600,
+  "h": 973,
+  "en": true
+ },
+ {
+  "stem": "mpl-06-parametreler-gunduz",
+  "theme": "light",
+  "title": "Parametre listesi",
+  "caption": "Açıklama, birim ve aralıkla; arama, karşılaştırma ve toplu yazma",
+  "w": 1600,
+  "h": 973,
+  "en": true
+ },
+ {
+  "stem": "mpl-07-kayit-gece",
+  "theme": "dark",
+  "title": "Kayıt inceleyici",
+  "caption": "Kaydın alanları grafikte, uçuş izi haritada; örnek kayıt",
+  "w": 1600,
+  "h": 973,
+  "en": true
+ },
+ {
+  "stem": "mpl-08-simulator-gece",
+  "theme": "dark",
+  "title": "Simülatör",
+  "caption": "ArduPilot SITL ya da yerleşik deneme aracı; konum, hız ve rüzgâr seçimi",
+  "w": 1600,
+  "h": 973,
+  "en": true
+ }
+]

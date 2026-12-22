@@ -30,6 +30,11 @@ Testler: `cd central/sshmaster_server && ../../.venv/bin/python -m tests.test_ss
   uygulamalarla aynı (`/api/mu/...`); ayarlar `/api/mu/library` ile uçtan uca şifreli yedeklenir. Ortam: `MASTERUI_RELEASE_KEY`
   (GitHub'da goktalay/masterui secret'ı ile aynı değer). Görüntüleri yenileme:
   `../../.venv/bin/python -I tools/shots.py mt:mu <masterui>/docs/screenshots mu-01-masaustu-gece,mu-01-masaustu-gunduz <masterui>/docs/screenshots/en master-ui`.
+- Master Planner (`mpl`, goktalay/masterplanner): ArduPilot / PX4 yer istasyonu. `main.TOOLS['mpl']` (`group:'apps'`, tanıtım kökte
+  `/master-planner`, dosya `static/mt/araclar/master-planner.html`, simgeler `araclar/mpl.{svg,png}` + `mpl-512.png`, görüntüler
+  `static/mt/shots/mpl-*`). Uçlar diğer uygulamalarla aynı (`/api/mpl/...`); bağlantı kütüphanesi `/api/mpl/library` ile uçtan uca şifreli
+  yedeklenir. Ortam: `MASTERPLANNER_RELEASE_KEY` (GitHub'da goktalay/masterplanner secret'ı ile aynı değer). Görüntüleri yenileme:
+  `../../.venv/bin/python -I tools/shots.py mt:mpl <masterplanner>/docs/screenshots mpl-03-ucus-verisi-gece,mpl-06-parametreler-gunduz <masterplanner>/docs/screenshots/en master-planner`.
 - Mail Masters (`mm`, docs/mailmasters.md): kendi sitesinde çalışan web uygulaması (`GAMES['mm']`, `group:'apps'`, `mm_profiles`); tarayıcı
   mailmasters.app'ten `/api/mm/auth/*` ile giriş yapar (CORS yalnız o köken), Mail Masters sunucusu belirteci `/api/mm/me` ile doğrular.
   Web paketi `/api/mm/web-releases` (`MAILMASTERS_RELEASE_KEY`, `run-mailmasters.sh`). Ortam: `MAILMASTERS_PUBLIC_URL` (vars. https://mailmasters.app).

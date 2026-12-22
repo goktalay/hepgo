@@ -34,9 +34,10 @@ TOOL_PAGES = {
     'master-process': ('mp', 'Master Process', 'DeveloperApplication'),
     'master-download': ('md', 'Master Download', 'UtilitiesApplication'),
     'video-master': ('vm', 'Video Master', 'DeveloperApplication'),
+    'master-planner': ('mpl', 'Master Planner', 'UtilitiesApplication'),
 }
 TOOL_CATS = {k: c for k, _, c in TOOL_PAGES.values()}
-TOOL_PATHS = {'master-download': '/master-download', 'video-master': '/video-master', 'master-ui': '/master-ui'}   # kökte yayımlanan araç sayfaları (main.TOOLS[..]['path'])
+TOOL_PATHS = {'master-download': '/master-download', 'video-master': '/video-master', 'master-ui': '/master-ui', 'master-planner': '/master-planner'}   # kökte yayımlanan araç sayfaları (main.TOOLS[..]['path'])
 # Karşılaştırma sayfaları (mastertool.download/alternatif/<slug>): slug → (adı geçen ürün, bizim ürün: site kodu ya da araç slug'ı)
 ALT_PAGES = {
     'process-explorer': ('Process Explorer', 'master-process'),
@@ -432,7 +433,7 @@ def _lang_links(page, lang):
     if lang == 'tr':
         return page
     hosts = '|'.join(re.escape(base(k)) for k in ('mt', *PRODUCTS))
-    rx = re.compile(r'(<a\b[^>]*?\shref=")((?:(?:' + hosts + r')/?|/)(?:araclar(?:/[a-z0-9-]+)?|alternatif/[a-z0-9-]+|master-download|video-master'
+    rx = re.compile(r'(<a\b[^>]*?\shref=")((?:(?:' + hosts + r')/?|/)(?:araclar(?:/[a-z0-9-]+)?|alternatif/[a-z0-9-]+|master-download|video-master|master-planner'
                     r'|oyunlar/[a-z0-9-]+/tanitim/)?)(#[^"]*)?"')
 
     def sub(m):

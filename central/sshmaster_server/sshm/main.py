@@ -55,7 +55,10 @@ TOOLS = {'ip': {'name': 'IP Tools', 'slug': 'ip-tools', 'setup': 'IP-Tools-Setup
                 'setup': 'Video-Master-Setup-{v}.exe', 'portable': 'Video-Master-Portable-{v}.exe'},
          # Master UI: Windows masaüstü kabuğu (goktalay/masterui) — vm gibi kendi sitesi olmayan bir uygulama
          'mu': {'name': 'Master UI', 'slug': 'master-ui', 'group': 'apps', 'path': '/master-ui',
-                'setup': 'Master-UI-Setup-{v}.exe', 'portable': 'Master-UI-Portable-{v}.exe'}}
+                'setup': 'Master-UI-Setup-{v}.exe', 'portable': 'Master-UI-Portable-{v}.exe'},
+         # Master Planner: ArduPilot / PX4 yer istasyonu (goktalay/masterplanner) — vm gibi kendi sitesi olmayan bir uygulama
+         'mpl': {'name': 'Master Planner', 'slug': 'master-planner', 'group': 'apps', 'path': '/master-planner',
+                 'setup': 'Master-Planner-Setup-{v}.exe', 'portable': 'Master-Planner-Portable-{v}.exe'}}
 TOOLS['ip']['desc'] = {'tr': 'Ağdaki cihazları, açık portları ve servisleri tarar', 'en': 'Scans your network for devices, open ports and services',
                        'fr': 'Analyse le réseau : appareils, ports ouverts et services', 'de': 'Durchsucht das Netzwerk nach Geräten, offenen Ports und Diensten',
                        'es': 'Escanea la red en busca de dispositivos, puertos abiertos y servicios', 'ar': 'يفحص الشبكة بحثًا عن الأجهزة والمنافذ المفتوحة والخدمات',
@@ -116,6 +119,14 @@ TOOLS['mu']['desc'] = {'tr': 'Windows masaüstü kabuğu: yüzen dock, üst men�
                        'ar': 'واجهة سطح مكتب لويندوز: شريط تطبيقات عائم، شريط قوائم علوي، أدوات مصغّرة، سمات وخلفيات متحركة',
                        'zh': 'Windows 桌面外壳：浮动程序坞、顶部菜单栏、小组件、主题和动态壁纸',
                        'ru': 'Оболочка рабочего стола Windows: плавающий док, строка меню, виджеты, темы и анимированные обои'}
+TOOLS['mpl']['desc'] = {'tr': 'ArduPilot ve PX4 yer istasyonu: uçuş verisi, görev planı, kurulum, ayar ve kayıt inceleme',
+                        'en': 'Ground station for ArduPilot and PX4: flight data, mission planning, setup, tuning and log review',
+                        'fr': 'Station sol pour ArduPilot et PX4 : données de vol, missions, configuration, réglages et journaux',
+                        'de': 'Bodenstation für ArduPilot und PX4: Flugdaten, Missionsplanung, Einrichtung, Abstimmung und Logauswertung',
+                        'es': 'Estación de tierra para ArduPilot y PX4: datos de vuelo, misiones, configuración, ajuste y registros',
+                        'ar': 'محطة أرضية لـ ArduPilot وPX4: بيانات الطيران، تخطيط المهام، الإعداد، الضبط ومراجعة السجلات',
+                        'zh': 'ArduPilot 与 PX4 地面站：飞行数据、任务规划、设置、调参和日志分析',
+                        'ru': 'Наземная станция для ArduPilot и PX4: полётные данные, миссии, настройка, подбор PID и анализ логов'}
 APPS |= TOOLS                                          # lisans, oturum, senkron, sürüm ve indirme araçlarda da aynı
 # Oyunlar: mastertool.download altında sunulan web (HTML5) oyunları — kurulum, lisans ve sürüm yok; Mastertool hesabıyla giriş ve
 # kullanıcı başına tek profil JSON'u (/api/<kod>/profile). Dosyalar depoda DEĞİLDİR: dağıtımda static/mt/oyunlar/<slug>/ altına
@@ -2109,6 +2120,12 @@ def page_vm(request: Request, lang: str = ''):
 def page_mu(request: Request, lang: str = ''):
     """Master UI tanıtım sayfası: kökte (TOOLS['mu']['path']); içerik araç sayfasıyla aynı yoldan."""
     return page_tool('master-ui', request, lang, _path=True)
+
+
+@app.get('/master-planner')
+def page_mpl(request: Request, lang: str = ''):
+    """Master Planner tanıtım sayfası: kökte (TOOLS['mpl']['path']); içerik araç sayfasıyla aynı yoldan."""
+    return page_tool('master-planner', request, lang, _path=True)
 
 
 @app.get('/araclar/{slug}')

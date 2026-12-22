@@ -24,7 +24,7 @@ items = json.loads((src / 'manifest.json').read_text(encoding='utf-8'))
 out = ROOT / site / 'shots'
 out.mkdir(parents=True, exist_ok=True)
 for f in out.glob(f'{prefix}*' if tool else '*'):
-    if tool or not re.match(r'^[a-z]{2}-', f.name):   # araç kipinde yalnız kendi öneki; site kipinde araç görüntülerine dokunma
+    if tool or not re.match(r'^[a-z]{2,3}-', f.name):   # araç kipinde yalnız kendi öneki; site kipinde araç görüntülerine dokunma
         f.unlink()
 shots = []
 for it in items:

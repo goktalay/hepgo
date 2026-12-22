@@ -286,7 +286,7 @@ async function boot() {
   ctx.meta = await pMeta;
   ctx.user = await pUser;
   // Beyaz etiket: sekme başlığı firma adı (HEPGO görünmez); değilse ürün adı
-  try { document.title = ctx.meta?.white_label ? (ctx.meta.company || '') : 'HEPGO ERP'; } catch { /* */ }
+  try { document.title = ctx.meta?.white_label ? (ctx.meta.company || '') : 'Hepgo ERP'; } catch { /* */ }
   initLang(ctx.user?.prefs?.settings?.lang);   // dil: kullanıcı tercihi → yoksa localStorage → Türkçe
   ctx.user ? enterApp() : renderLogin();
   requestAnimationFrame(() => window.__splashDone?.());   // ilk ekran çizildi → açılış ekranı kalkar
@@ -325,7 +325,7 @@ function renderLogin() {
   const body = h('div', { class: 'login-body' });
   const wl = ctx.meta?.white_label;
   const brandSrc = ctx.meta?.logo_url || '/static/img/hepgo-logo.png';
-  const brandTitle = wl ? (ctx.meta.company || '') : 'HEPGO ERP';
+  const brandTitle = wl ? (ctx.meta.company || '') : 'Hepgo ERP';
   const logoImg = h('img', { src: brandSrc, alt: ctx.meta?.company || '' });
   const titleEl = h('h1', null, brandTitle);
   const homeLink = wl ? null : h('a', { class: 'login-home', href: 'https://hepgo.com', target: '_blank', rel: 'noopener' }, 'hepgo.com');
@@ -335,13 +335,15 @@ function renderLogin() {
   const showForm = () => {
     logoImg.src = brandSrc; logoImg.alt = ctx.meta?.company || ''; titleEl.textContent = brandTitle;
     if (homeLink) homeLink.style.display = ''; switchLink.style.display = '';
-    clear(body, field('Kullanıcı adı', username), field('Şifre', password), submit);
+    // Skyrex hesabıyla giriş: sunucu yalnız kendi adresinde ve yapılandırılmışsa adres verir (merkez kipinde / beyaz etikette yok)
+    const skyrex = ctx.meta?.skyrex_login ? h('a', { class: 'btn lg login-skyrex', href: ctx.meta.skyrex_login, rel: 'nofollow' }, 'Skyrex hesabıyla giriş') : null;
+    clear(body, field('Kullanıcı adı', username), field('Şifre', password), submit, skyrex);
     username.focus();
     accountChooser(body, { onLogin: done, onOther: showForm }).catch(() => {});
   };
   // Firma değiştirici: HEPGO markalı başlık + hatırlanan firmalar / adresle giriş
   const showSwitcher = () => {
-    logoImg.src = '/static/img/hepgo-logo.png'; logoImg.alt = 'HEPGO'; titleEl.textContent = 'Şirket değiştir';
+    logoImg.src = '/static/img/hepgo-logo.png'; logoImg.alt = 'Hepgo'; titleEl.textContent = 'Şirket değiştir';
     if (homeLink) homeLink.style.display = 'none'; switchLink.style.display = 'none';
     companySwitcher(body, { onBack: showForm });
   };
@@ -1063,7 +1065,7 @@ function renderShell() {
         h('img', { src: ctx.meta?.logo_url || '/static/img/hepgo-logo.png', alt: ctx.meta?.company || '' }),
         ctx.meta?.white_label   // firma kendi markası: HEPGO yerine firma adı
           ? h('span', { class: 'product wl' }, h('b', null, ctx.meta.company || ''))
-          : h('span', { class: 'product' }, h('b', null, 'HEPGO'), 'ERP')),
+          : h('span', { class: 'product' }, h('b', null, 'Hepgo'), 'ERP')),
       h('div', { class: 'must-pills' }),
       spotifyStrip(),
       h('div', { class: 'header-right' }, searchButton(),

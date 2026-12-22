@@ -287,7 +287,7 @@ function sitlParamsCard(d, m) {
           await api.del(`/api/drone/drones/${d.id}/sitl-params/${encodeURIComponent(p.name)}`); toast(tr('{name} silindi', { name: p.name })); load();
         } }, 'Sil') : null))))))
       : h('div', { class: 'small muted' }, items.length ? 'Aramaya uyan parametre yok'
-        : 'Henüz kayıtlı parametre yok. Sanal dronla uçarken HEPGO panelinden ya da Mission Planner\'dan değiştirilen her parametre burada kalıcı olur; aynı dronla SITL yeniden açılınca geri yüklenir.'));
+        : 'Henüz kayıtlı parametre yok. Sanal dronla uçarken Hepgo panelinden ya da Mission Planner\'dan değiştirilen her parametre burada kalıcı olur; aynı dronla SITL yeniden açılınca geri yüklenir.'));
   };
   const load = async () => {
     const r = await api.get(`/api/drone/drones/${d.id}/sitl-params`);
@@ -325,8 +325,8 @@ function sitlParamsCard(d, m) {
   const card = h('div', { class: 'card card-pad dr-params', style: { marginTop: '14px' } },
     h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' } }, title, tools),
     h('p', { class: 'small muted' }, d.protocol === 'sanal'
-      ? 'Sanal dronla uçuşta HEPGO panelinden ya da Mission Planner\'dan değiştirilen parametreler kalıcıdır: aynı dronla SITL yeniden başlatılınca varsayilan.parm ile ve ilk kalp atışında PARAM_SET ile geri yüklenir.'
-      : 'Canlı Uçuş\'ta Mission Planner aktarımı açıkken Mission Planner\'dan (ve HEPGO panelinden) değiştirilen parametreler, dron değişikliği onaylayınca (PARAM_VALUE yankısı) burada kayıt altına alınır.'),
+      ? 'Sanal dronla uçuşta Hepgo panelinden ya da Mission Planner\'dan değiştirilen parametreler kalıcıdır: aynı dronla SITL yeniden başlatılınca varsayilan.parm ile ve ilk kalp atışında PARAM_SET ile geri yüklenir.'
+      : 'Canlı Uçuş\'ta Mission Planner aktarımı açıkken Mission Planner\'dan (ve Hepgo panelinden) değiştirilen parametreler, dron değişikliği onaylayınca (PARAM_VALUE yankısı) burada kayıt altına alınır.'),
     body, excl, mountNote);
   load().catch(e => clear(body, h('div', { class: 'small muted' }, e.message || 'Yüklenemedi')));
   return card;
@@ -379,7 +379,7 @@ function mpRelayCard(f) {
       hint ? h('div', { class: 'small muted' }, hint) : null,
       btns,
       h('p', { class: 'small muted', style: { marginTop: '8px' } },
-        'Mission Planner: sağ üstte bağlantı türü UDPCl → Connect → adres ve port. İlk bağlanan bilgisayarın IP\'si kilitlenir. HEPGO ve Mission Planner aynı anda komut verebilir; MP komutları Canlı Uçuş konsolunda "Mission Planner:" satırıyla görünür.'));
+        'Mission Planner: sağ üstte bağlantı türü UDPCl → Connect → adres ve port. İlk bağlanan bilgisayarın IP\'si kilitlenir. Hepgo ve Mission Planner aynı anda komut verebilir; MP komutları Canlı Uçuş konsolunda "Mission Planner:" satırıyla görünür.'));
   };
   const load = () => api.get(url).then(draw).catch(e => clear(body, h('div', { class: 'small muted' }, e.message || 'Yüklenemedi')));
   const card = h('div', { class: 'card card-pad', style: { marginTop: '14px' } },
@@ -520,7 +520,7 @@ async function renderBridges(view, ctx, m, head) {
       h('div', { style: { flex: '1 1 320px' } },
         h('b', null, 'Linux / Jetson (arm64)'), lin[0] ? h('span', { class: 'badge blue', style: { marginLeft: '8px' } }, `sürüm ${lin[0].version}`) : null,
         h('div', { class: 'small muted', style: { marginTop: '4px' } },
-          'NVIDIA Jetson Nano / Orin (ya da herhangi bir Ubuntu) üzerinde başsız servis: telemetri köprüsü (UART /dev/ttyTHS1, USB, UDP, TCP) + görüntü köprüsü (RTSP/RTP gimbal kamera → HEPGO). Yalnız dışa doğru bağlanır; 4G / NAT arkasında çalışır.'),
+          'NVIDIA Jetson Nano / Orin (ya da herhangi bir Ubuntu) üzerinde başsız servis: telemetri köprüsü (UART /dev/ttyTHS1, USB, UDP, TCP) + görüntü köprüsü (RTSP/RTP gimbal kamera → Hepgo). Yalnız dışa doğru bağlanır; 4G / NAT arkasında çalışır.'),
         h('ol', { class: 'small', style: { margin: '6px 0 0', paddingLeft: '18px', lineHeight: 1.9 } },
           h('li', null, 'İndirin ve Jetson\'a kopyalayın'),
           h('li', null, cmd(`tar xzf ${linName}`), ' ', cmd(`cd ${linDir}`)),

@@ -5,9 +5,9 @@
 
   /* ---------- Brand / data config ---------- */
   var GSHOTS = [
-    { src:'/static/img/landing/shots/randevu.webp?v=2', alt:'HEPGO Randevu Takvimi ekranı' },
-    { src:'/static/img/landing/shots/field.webp?v=2', alt:'HEPGO Saha Yönetimi ekranı' },
-    { src:'/static/img/landing/shots/dashboard.webp?v=2', alt:'HEPGO Müşteri / Firma Kartı ekranı' }
+    { src:'/static/img/landing/shots/randevu.webp?v=2', alt:'Hepgo Randevu Takvimi ekranı' },
+    { src:'/static/img/landing/shots/field.webp?v=2', alt:'Hepgo Saha Yönetimi ekranı' },
+    { src:'/static/img/landing/shots/dashboard.webp?v=2', alt:'Hepgo Müşteri / Firma Kartı ekranı' }
   ];
   function renderGShot(i){
     var s = GSHOTS[i] || GSHOTS[0];

@@ -1,11 +1,15 @@
-"""Ürün siteleri için SEO: dile göre sunucu tarafı başlık/açıklama, canonical + hreflang (8 dil), Open Graph / Twitter kartı,
-schema.org yapılandırılmış verisi, robots.txt ve sitemap.xml.
+"""Ürün siteleri için SEO: dile göre sunucu tarafı başlık/açıklama ve gövde çevirisi, canonical + hreflang (8 dil), Open Graph /
+Twitter kartı, schema.org yapılandırılmış verisi (SoftwareApplication, BreadcrumbList, FAQPage …), robots.txt ve sitemap.xml.
 
-Sayfa metinleri tarayıcıda kit.js ile çevrilir; arama motorları için ?lang=<dil> adresinde <html lang/dir>, <title>, açıklama ve
-sosyal etiketler sunucuda aynı sözlükten (static/i18n/<site>.<dil>.json) doldurulur. Türkçe kaynak dildir (parametresiz adres)."""
+Türkçe kaynak dildir (parametresiz adres); o sayfada metinler tarayıcıda kit.js ile çevrilir. ?lang=<dil> adresinde <html lang/dir>,
+<title>, açıklama, sosyal etiketler VE gövde metni sunucuda aynı sözlükten (static/i18n/<site>.<dil>.json) çevrilir; arama motorları
+betik çalıştırmadan çevrilmiş sayfayı görür. Bu sayfalar <html data-ssr-lang="<dil>"> taşır: kit.js gövdeyi yeniden çevirmez, dil
+değişince ?lang=<dil> adresine gider."""
 import html as _h
 import json
 import re
+import time
+from html.parser import HTMLParser
 
 from . import settings
 
@@ -19,8 +23,38 @@ PRODUCTS = {   # site → (ad, schema.org applicationCategory)
     'np': ('Notepad Master', 'DeveloperApplication'),
     'cv': ('Convert Master', 'MultimediaApplication'),
 }
+LEGAL_NAME = 'Skyrex Havacılık Teknoloji Anonim Şirketi'
+# Araç tanıtım sayfaları (mastertool.download): slug → (kod, ad, schema.org applicationCategory); main.TOOLS ile aynı küme
+TOOL_PAGES = {
+    'ip-tools': ('ip', 'IP Tools', 'DeveloperApplication'),
+    'file-search': ('fs', 'File Search', 'UtilitiesApplication'),
+    'quick-preview': ('qp', 'Quick Preview', 'UtilitiesApplication'),
+    'master-3d': ('m3', 'Master 3D', 'DesignApplication'),
+    'social-download': ('sd', 'Social Download', 'MultimediaApplication'),
+    'master-process': ('mp', 'Master Process', 'DeveloperApplication'),
+    'master-download': ('md', 'Master Download', 'UtilitiesApplication'),
+    'video-master': ('vm', 'Video Master', 'DeveloperApplication'),
+}
+TOOL_CATS = {k: c for k, _, c in TOOL_PAGES.values()}
+TOOL_PATHS = {'master-download': '/master-download', 'video-master': '/video-master', 'master-ui': '/master-ui'}   # kökte yayımlanan araç sayfaları (main.TOOLS[..]['path'])
+# Karşılaştırma sayfaları (mastertool.download/alternatif/<slug>): slug → (adı geçen ürün, bizim ürün: site kodu ya da araç slug'ı)
+ALT_PAGES = {
+    'process-explorer': ('Process Explorer', 'master-process'),
+    'putty': ('PuTTY', 'sm'),
+    'filezilla': ('FileZilla', 'fm'),
+    'dbeaver': ('DBeaver', 'sq'),
+    'everything': ('Everything', 'file-search'),
+    'quicklook': ('QuickLook', 'quick-preview'),
+    'idm': ('IDM', 'master-download'),
+    'advanced-ip-scanner': ('Advanced IP Scanner', 'ip-tools'),
+    'handbrake': ('HandBrake', 'cv'),
+    'notepad-plus-plus': ('Notepad++', 'np'),
+}
 _norm = lambda s: re.sub(r'\s+', ' ', s).strip()   # noqa: E731
 _cache = {}
+
+
+_YIL_RE = re.compile(r'(<span id="yil">)\d+(</span>)')
 
 
 def _dict(site, lang):
@@ -29,7 +63,11 @@ def _dict(site, lang):
     key = (site, lang)
     if key not in _cache:
         try:
-            _cache[key] = json.loads((settings.STATIC_DIR / 'i18n' / f'{site}.{lang}.json').read_text(encoding='utf-8'))
+            d = json.loads((settings.STATIC_DIR / 'i18n' / f'{site}.{lang}.json').read_text(encoding='utf-8'))
+            # alt bilgideki yıl tarayıcıda betikle dolar (sözlük anahtarı yıllı); sunucudaki kaynakta boş → yılsız eş anahtar
+            for k in [k for k in d if _YIL_RE.search(k)]:
+                d.setdefault(_YIL_RE.sub(r'\1\2', k), _YIL_RE.sub(r'\1\2', d[k]))
+            _cache[key] = d
         except (OSError, ValueError):
             _cache[key] = {}
     return _cache[key]
@@ -53,9 +91,261 @@ def _t(d, s):
 def base(site):
     return settings.SITE_URLS[site].rstrip('/')
 
+# ---------------- gövde çevirisi (sunucuda; kit.js'in walk / unitKey / translate kuralının birebir karşılığı) ----------------
+# Metin birimi: doğrudan metin taşıyan ve yalnız satır içi öğeler içeren en dış öğe — anahtar, tarayıcının innerHTML'i gibi
+# serileştirilip boşlukları sadeleştirilmiş içeriktir; diğer öğelerde tek tek metin düğümleri. SKIP etiketleri, data-noi18n ve
+# translate="no" atlanır. title / alt / placeholder / aria-label öznitelikleri de aynı sözlükten çevrilir.
+_INLINE = {'a', 'b', 'strong', 'em', 'i', 'kbd', 'code', 'span', 'br', 'small', 'sup', 'sub', 'u', 'mark', 'abbr', 'time', 's', 'q'}
+_SKIP = {'script', 'style', 'svg', 'canvas', 'textarea', 'input', 'select', 'option', 'noscript', 'template', 'pre', 'iframe'}
+_ATTRS = ('title', 'alt', 'placeholder', 'aria-label')
+_VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'}
+_PCLOSE = {'address', 'article', 'aside', 'blockquote', 'details', 'div', 'dl', 'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2',
+           'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'main', 'nav', 'ol', 'p', 'pre', 'section', 'table', 'ul'}
+_IMPLIED = {'li': ('li',), 'dt': ('dt', 'dd'), 'dd': ('dt', 'dd'), 'tr': ('tr', 'td', 'th'), 'td': ('td', 'th'), 'th': ('td', 'th'),
+            'option': ('option',), 'tbody': ('tr', 'td', 'th', 'thead', 'tbody'), 'thead': ('tr', 'td', 'th', 'tbody')}
+_IMPLIED_STOP = {'li': ('ul', 'ol'), 'dt': ('dl',), 'dd': ('dl',), 'tr': ('table', 'thead', 'tbody', 'tfoot'), 'td': ('tr', 'table'),
+                 'th': ('tr', 'table'), 'option': ('select',), 'tbody': ('table',), 'thead': ('table',)}
+_ATTR_RE = re.compile(r"""([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?""")
+_esc_text = lambda s: s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('\xa0', '&nbsp;')   # noqa: E731
+_esc_attr = lambda s: s.replace('&', '&amp;').replace('"', '&quot;').replace('\xa0', '&nbsp;')   # noqa: E731
+
+
+class _El:
+    __slots__ = ('tag', 'attrs', 'kids', 'tag_at', 'tag_text', 'in_at', 'in_end', 'parent')
+
+    def __init__(self, tag, attrs, tag_at, tag_text, parent):
+        self.tag, self.attrs, self.kids, self.tag_at, self.tag_text, self.parent = tag, attrs, [], tag_at, tag_text, parent
+        self.in_at = tag_at + len(tag_text)
+        self.in_end = None
+
+
+class _Tree(HTMLParser):
+    """Kaynak konumlarını saklayan küçük ağaç kurucu (standart kütüphane; yalnız çeviri birimlerini bulmak için).
+    Metin düğümü: [başlangıç, bitiş, çözülmüş metin]."""
+
+    def __init__(self, src):
+        super().__init__(convert_charrefs=False)
+        self.ls = [0] + [m.end() for m in re.finditer('\n', src)]
+        self.root = _El('#root', {}, 0, '', None)
+        self.cur = self.root
+        self.feed(src)
+        self.close()
+        e = self.cur
+        while e:
+            if e.in_end is None:
+                e.in_end = len(src)
+            e = e.parent
+
+    def _at(self):
+        ln, col = self.getpos()
+        return self.ls[ln - 1] + col
+
+    def _close(self, at):
+        self.cur.in_end = at
+        self.cur = self.cur.parent or self.root
+
+    def _close_to(self, e, at):
+        while self.cur is not e:
+            self._close(at)
+        self._close(at)
+
+    def _open(self, tag, attrs, leaf):
+        at = self._at()
+        if tag in _PCLOSE:   # açık <p>, blok başlayınca kapanır
+            e = self.cur
+            while e is not self.root and e.tag in _INLINE:
+                e = e.parent
+            if e.tag == 'p':
+                self._close_to(e, at)
+        if tag in _IMPLIED:   # <li>, <td> … kapanış etiketi yazılmamışsa
+            e, hit = self.cur, None
+            while e is not self.root and e.tag not in _IMPLIED_STOP[tag]:
+                if e.tag in _IMPLIED[tag]:
+                    hit = e
+                e = e.parent
+            if hit:
+                self._close_to(hit, at)
+        el = _El(tag, dict(attrs), at, self.get_starttag_text() or '', self.cur)
+        self.cur.kids.append(el)
+        if leaf or tag in _VOID:
+            el.in_end = el.in_at
+        else:
+            self.cur = el
+
+    def handle_starttag(self, tag, attrs):
+        self._open(tag, attrs, False)
+
+    def handle_startendtag(self, tag, attrs):
+        self._open(tag, attrs, True)
+
+    def handle_endtag(self, tag):
+        e = self.cur
+        while e is not self.root and e.tag != tag:
+            e = e.parent
+        if e is not self.root:   # eşi olmayan kapanış yok sayılır
+            self._close_to(e, self._at())
+
+    def _text(self, raw, value):
+        at = self._at()
+        k = self.cur.kids
+        if k and isinstance(k[-1], list) and k[-1][1] == at:   # bitişik parçalar (metin + karakter başvurusu) tek düğüm
+            k[-1][1] = at + len(raw)
+            k[-1][2] += value
+        else:
+            k.append([at, at + len(raw), value])
+
+    def handle_data(self, data):
+        self._text(data, data)
+
+    def handle_entityref(self, name):
+        raw = f'&{name};' if self.rawdata[self._at() + len(name) + 1:self._at() + len(name) + 2] == ';' else f'&{name}'
+        self._text(raw, _h.unescape(raw))
+
+    def handle_charref(self, name):
+        raw = f'&#{name};' if self.rawdata[self._at() + len(name) + 2:self._at() + len(name) + 3] == ';' else f'&#{name}'
+        self._text(raw, _h.unescape(raw))
+
+
+def _inner(el):
+    """Tarayıcının innerHTML serileştirmesi (anahtarlar sözlüğe tarayıcıdan çıkarıldığı için aynı biçim)."""
+    out = []
+    for k in el.kids:
+        if isinstance(k, list):
+            out.append(_esc_text(k[2]))
+        else:
+            out.append('<' + k.tag + ''.join(f' {a}="{_esc_attr(v or "")}"' for a, v in k.attrs.items()) + '>')
+            if k.tag not in _VOID:
+                out.append(_inner(k) + f'</{k.tag}>')
+    return ''.join(out)
+
+
+def _all_inline(el):
+    return all(not isinstance(k, _El) or (k.tag in _INLINE and _all_inline(k)) for k in el.kids)
+
+
+def _off(el):
+    return 'data-noi18n' in el.attrs or el.attrs.get('translate') == 'no'
+
+
+def _walk(el, units, texts):
+    if el.tag in _SKIP or _off(el):
+        return
+    if any(isinstance(k, list) and k[2].strip() for k in el.kids) and _all_inline(el):
+        units.append(el)
+        return
+    for k in el.kids:
+        if isinstance(k, list):
+            if k[2].strip():
+                texts.append(k)
+        else:
+            _walk(k, units, texts)
+
+
+def _attr_els(el, out, off=False):
+    off = off or _off(el)
+    if not off:
+        out.extend((el, a) for a in _ATTRS if (el.attrs.get(a) or '').strip())
+    for k in el.kids:
+        if isinstance(k, _El):
+            _attr_els(k, out, off)
+
+
+def _find(el, tag):
+    for k in el.kids:
+        if isinstance(k, _El):
+            if k.tag == tag:
+                return k
+            r = _find(k, tag)
+            if r is not None:
+                return r
+    return None
+
+
+def _collect(page):
+    """Sayfanın <body> ağacı → (birim öğeleri, metin düğümleri, (öğe, öznitelik) çiftleri)."""
+    body = _find(_Tree(page).root, 'body')
+    units, texts, attrs = [], [], []
+    if body is not None:
+        _walk(body, units, texts)
+        _attr_els(body, attrs)
+    return units, texts, attrs
+
+
+def page_keys(page):
+    """Sayfa gövdesindeki çeviri anahtarları (kit.js collect ile aynı küme; başlık / açıklama hariç)."""
+    units, texts, attrs = _collect(page)
+    keys = [_norm(_inner(e)) for e in units] + [_norm(t[2]) for t in texts] + [_norm(e.attrs[a]) for e, a in attrs]
+    return [k for k in dict.fromkeys(keys) if k]
+
+
+def translate_body(page, d):
+    """Gövde metnini ve title / alt / placeholder / aria-label özniteliklerini sözlükle çevirir; sözlükte olmayan birim Türkçe kalır.
+    Dönüş (html, çevrilen birim sayısı, toplam birim sayısı)."""
+    if not d:
+        return page, 0, 0
+    units, texts, attrs = _collect(page)
+    edits, hit = [], 0
+    for e in units:
+        v = d.get(_norm(_inner(e)))
+        if v is not None:
+            hit += 1
+            edits.append((e.in_at, e.in_end, v))
+    for t in texts:
+        k = _norm(t[2])
+        v = d.get(k)
+        if v is not None:
+            hit += 1
+            edits.append((t[0], t[1], _esc_text(t[2].replace(k, v) if k in t[2] else t[2].replace(t[2].strip(), v))))
+    by_el = {}
+    for e, a in attrs:
+        v = d.get(_norm(e.attrs[a]))
+        if v is not None:
+            hit += 1
+            by_el.setdefault(id(e), (e, {}))[1][a] = v
+    for e, repl in by_el.values():
+        m0 = re.match(r'<[^\s/>]+', e.tag_text)
+        rest, out, pos = e.tag_text[m0.end():], [], 0
+        for m in _ATTR_RE.finditer(rest):
+            if m.group(1).lower() in repl:
+                out.append(rest[pos:m.start()] + f'{m.group(1)}="{_esc_attr(repl.pop(m.group(1).lower()))}"')
+                pos = m.end()
+        edits.append((e.tag_at, e.in_at, m0.group(0) + ''.join(out) + rest[pos:]))
+    edits.sort(key=lambda x: x[0])
+    out, pos = [], 0
+    for a, b, v in edits:
+        if a >= pos:   # çevrilmiş bir birimin içindeki öznitelik düzenlemesi atlanır (birim bütün olarak değişti)
+            out += [page[pos:a], v]
+            pos = b
+    out.append(page[pos:])
+    return ''.join(out), hit, len(units) + len(texts) + len(attrs)
+
+
+def coverage(site, page, lang):
+    """(çevrilen birim, toplam birim) — rapor ve testler için."""
+    _, hit, total = translate_body(page, _dict(site, lang))
+    return hit, total
+
+
 
 def _url(site, lang):
     return f'{base(site)}/' if lang == 'tr' else f'{base(site)}/?lang={lang}'
+
+
+def tool_url(slug):
+    return base('mt') + TOOL_PATHS.get(slug, f'/araclar/{slug}')
+
+
+def product_url(key):
+    """Ürün adresi: site kodu (sm, fm …) kendi alan adı, araç slug'ı portal yolu."""
+    return tool_url(key) if key in TOOL_PAGES else f'{base(key)}/'
+
+
+def product_name(key):
+    return TOOL_PAGES[key][1] if key in TOOL_PAGES else PRODUCTS[key][0]
+
+
+def _org():
+    return {'@type': 'Organization', 'name': 'Mastertool', 'legalName': LEGAL_NAME, 'url': f'{base("mt")}/'}
 
 
 def _app_ld(name, cat, url, desc, image, rel, lang):
@@ -63,7 +353,7 @@ def _app_ld(name, cat, url, desc, image, rel, lang):
          'operatingSystem': 'Windows 10, Windows 11', 'applicationCategory': cat, 'inLanguage': list(LANGS),
          'softwareRequirements': 'Windows 10 / 11 (x64)', 'isAccessibleForFree': True,
          'offers': {'@type': 'Offer', 'price': '0', 'priceCurrency': 'TRY', 'availability': 'https://schema.org/InStock', 'url': url},
-         'publisher': {'@type': 'Organization', 'name': 'Mastertool', 'url': f'{base("mt")}/'}}
+         'publisher': _org()}
     if rel and rel.get('version'):
         d['softwareVersion'] = rel['version']
         if rel.get('size'):
@@ -73,16 +363,43 @@ def _app_ld(name, cat, url, desc, image, rel, lang):
     return d
 
 
-def _jsonld(site, title, desc, lang, rel=None):
+def _crumbs(items):
+    """BreadcrumbList: [(ad, adres), …]."""
+    return {'@context': 'https://schema.org', '@type': 'BreadcrumbList',
+            'itemListElement': [{'@type': 'ListItem', 'position': i + 1, 'name': n, 'item': u} for i, (n, u) in enumerate(items)]}
+
+
+_QA_RE = re.compile(r'<div class="qa">\s*<h3>(.*?)</h3>\s*<p>(.*?)</p>\s*</div>', re.S)
+_plain = lambda s: _norm(_h.unescape(re.sub(r'<[^>]+>', '', s)))   # noqa: E731
+
+
+def _faq_ld(page):
+    """Sayfadaki SSS bölümü (<div class="qa"><h3>soru</h3><p>yanıt</p></div>) → FAQPage; metin görünür metnin aynısıdır
+    (çevrilmiş sayfada çevrilmiş hâli). Soru yoksa None."""
+    qa = [(_plain(q), _plain(a)) for q, a in _QA_RE.findall(page)]
+    if not qa:
+        return None
+    return {'@context': 'https://schema.org', '@type': 'FAQPage',
+            'mainEntity': [{'@type': 'Question', 'name': q, 'acceptedAnswer': {'@type': 'Answer', 'text': a}} for q, a in qa]}
+
+
+def _ld_tag(data):
+    return '<script type="application/ld+json">' + json.dumps(data, ensure_ascii=False).replace('</', '<\\/') + '</script>'
+
+
+def _jsonld(site, title, desc, lang, rel=None, page=''):
+    faq = _faq_ld(page)
     if site == 'mt':
-        data = [{'@context': 'https://schema.org', '@type': 'Organization', 'name': 'Mastertool', 'url': f'{base("mt")}/',
+        items = [(n, f'{base(k)}/') for k, (n, _) in PRODUCTS.items()] + [(n, tool_url(s)) for s, (_, n, _) in TOOL_PAGES.items()] \
+            + [('Master Tool', f'{base("mt")}/#master-tool')]
+        data = [{'@context': 'https://schema.org', '@type': 'Organization', 'name': 'Mastertool', 'legalName': LEGAL_NAME, 'url': f'{base("mt")}/',
                  'logo': f'{base("mt")}/brand/mt.png'},
                 {'@context': 'https://schema.org', '@type': 'WebSite', 'name': 'Mastertool', 'url': f'{base("mt")}/', 'inLanguage': list(LANGS)},
                 {'@context': 'https://schema.org', '@type': 'ItemList', 'name': title,
-                 'itemListElement': [{'@type': 'ListItem', 'position': i + 1, 'name': n, 'url': f'{base(k)}/'}
-                                     for i, (k, (n, _)) in enumerate(PRODUCTS.items())]
-                 + [{'@type': 'ListItem', 'position': len(PRODUCTS) + 1, 'name': 'Master Tool', 'url': f'{base("mt")}/#master-tool'}]},
+                 'itemListElement': [{'@type': 'ListItem', 'position': i + 1, 'name': n, 'url': u} for i, (n, u) in enumerate(items)]},
                 _app_ld('Master Tool', 'UtilitiesApplication', f'{base("mt")}/#master-tool', desc, f'{base("mt")}/og.png', rel, lang)]
+        if faq:
+            data.append(faq)
     else:
         name, cat = PRODUCTS[site]
         data = _app_ld(name, cat, _url(site, lang), desc, f'{base(site)}/og.png', rel, lang)
@@ -91,13 +408,49 @@ def _jsonld(site, title, desc, lang, rel=None):
             d = _dict(site, lang)
             data['screenshot'] = [{'@type': 'ImageObject', 'url': f'{base(site)}/shots/{x["stem"]}{"-en" if lang != "tr" and x.get("en") else ""}.webp', 'width': x['w'], 'height': x['h'],
                                    'caption': _t(d, x['title'])} for x in shots]
-    return '<script type="application/ld+json">' + json.dumps(data, ensure_ascii=False).replace('</', '<\\/') + '</script>'
+        if faq:
+            data = [data, faq]
+    return _ld_tag(data)
 
 
-def render_index(site, page, lang, rel=None):
-    """index.html → dile göre SEO etiketleriyle. lang geçersizse Türkçe."""
+_body_cache = {}
+
+
+def _body(site, page, lang):
+    """Gövdesi çevrilmiş sayfa (içerik değişmedikçe önbellekten)."""
+    key = (site, lang, hash(page))
+    if key not in _body_cache:
+        if len(_body_cache) > 400:
+            _body_cache.clear()
+        _body_cache[key] = translate_body(page, _dict(site, lang))[0]
+    return _body_cache[key]
+
+
+def _lang_links(page, lang):
+    """Çevrilmiş sayfada site içi tanıtım bağlantıları aynı dilde kalır (?lang=<dil>): ana sayfa, araç / karşılaştırma sayfaları ve
+    diğer ürün sitelerinin kökleri. Hesap sayfaları (giriş, Hesabım …) dokunulmaz."""
+    if lang == 'tr':
+        return page
+    hosts = '|'.join(re.escape(base(k)) for k in ('mt', *PRODUCTS))
+    rx = re.compile(r'(<a\b[^>]*?\shref=")((?:(?:' + hosts + r')/?|/)(?:araclar(?:/[a-z0-9-]+)?|alternatif/[a-z0-9-]+|master-download|video-master'
+                    r'|oyunlar/[a-z0-9-]+/tanitim/)?)(#[^"]*)?"')
+
+    def sub(m):
+        u = m[2]
+        if u.startswith('http') and u.count('/') == 2:
+            u += '/'
+        return f'{m[1]}{u}?lang={lang}{m[3] or ""}"'
+    i = page.find('<body')
+    return page if i < 0 else page[:i] + rx.sub(sub, page[i:])
+
+
+def render_index(site, page, lang, rel=None, links=True):
+    """index.html → dile göre SEO etiketleriyle; Türkçe dışı dillerde gövde de sunucuda çevrilir (kit.js yeniden çevirmez:
+    <html data-ssr-lang>). lang geçersizse Türkçe."""
     lang = lang if lang in LANGS else 'tr'
     d = _dict(site, lang)
+    if lang != 'tr':
+        page = _body(site, page, lang)
     m = re.search(r'<title>(.*?)</title>', page, re.S)
     title = _t(d, m.group(1)) if m else PRODUCTS.get(site, ('Mastertool',))[0]
     m = re.search(r'<meta name="description" content="([^"]*)">', page)
@@ -107,11 +460,12 @@ def render_index(site, page, lang, rel=None):
     m = re.search(r'<meta property="og:description" content="([^"]*)">', page)
     og_desc = _t(d, m.group(1)) if m else desc
     esc = _h.escape
-    page = re.sub(r'<html lang="[^"]*"', f'<html lang="{lang}" dir="{"rtl" if lang == "ar" else "ltr"}"', page, count=1)
-    page = re.sub(r'<title>.*?</title>', f'<title>{esc(title, False)}</title>', page, count=1, flags=re.S)
-    page = re.sub(r'<meta name="description" content="[^"]*">', f'<meta name="description" content="{esc(desc)}">', page, count=1)
-    page = re.sub(r'<meta property="og:title" content="[^"]*">', f'<meta property="og:title" content="{esc(og_title)}">', page, count=1)
-    page = re.sub(r'<meta property="og:description" content="[^"]*">', f'<meta property="og:description" content="{esc(og_desc)}">', page, count=1)
+    ssr = f' data-ssr-lang="{lang}"' if lang != 'tr' else ''
+    page = re.sub(r'<html lang="[^"]*"', f'<html lang="{lang}" dir="{"rtl" if lang == "ar" else "ltr"}"{ssr}', page, count=1)
+    page = re.sub(r'<title>.*?</title>', lambda _: f'<title>{esc(title, False)}</title>', page, count=1, flags=re.S)
+    page = re.sub(r'<meta name="description" content="[^"]*">', lambda _: f'<meta name="description" content="{esc(desc)}">', page, count=1)
+    page = re.sub(r'<meta property="og:title" content="[^"]*">', lambda _: f'<meta property="og:title" content="{esc(og_title)}">', page, count=1)
+    page = re.sub(r'<meta property="og:description" content="[^"]*">', lambda _: f'<meta property="og:description" content="{esc(og_desc)}">', page, count=1)
     page = re.sub(r'<meta property="og:url" content="[^"]*">', f'<meta property="og:url" content="{esc(_url(site, lang))}">', page, count=1)
     alts = ''.join(f'<link rel="alternate" hreflang="{HREFLANG.get(l, l)}" href="{esc(_url(site, l))}">' for l in LANGS)
     name = PRODUCTS.get(site, ('Mastertool',))[0]
@@ -132,27 +486,31 @@ def render_index(site, page, lang, rel=None):
                 if settings.GA_IDS.get(site) else '')
              + f'\n<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{esc(og_title)}">'
              f'<meta name="twitter:description" content="{esc(og_desc)}"><meta name="twitter:image" content="{base(site)}/og.png">'
-             f'\n{_jsonld(site, title, desc, lang, rel)}\n')
+             f'\n{_jsonld(site, title, desc, lang, rel, page)}\n')
     if lang != 'tr':   # İngilizce arayüz görüntüsü olanlar sunucuda da değiştirilir (kit.js aynı kuralı tarayıcıda uygular)
         en = {x['stem'] for x in _shots(site) if x.get('en')}
         page = re.sub(r'/shots/([0-9a-z._-]+?)(-800)?\.webp', lambda m: f'/shots/{m[1]}-en{m[2] or ""}.webp' if m[1] in en else m[0], page)
-    return page.replace('</head>', extra + '</head>', 1)
+    page = page.replace('</head>', extra + '</head>', 1)
+    return _lang_links(page, lang) if links else page
 
 
 def _subpage(page, lang, turl, rel=None):
-    """Portal alt sayfası (araç / oyun tanıtımı): ana sayfa SEO'su, canonical / hreflang / og:url alt sayfanın adresine çevrilir.
-    Dönüş (html, url_fn, description)."""
-    out = render_index('mt', page, lang, rel)
+    """Portal alt sayfası (araç / oyun tanıtımı, karşılaştırma): ana sayfa SEO'su, canonical / hreflang / og:url alt sayfanın adresine
+    çevrilir. Dönüş (html, url_fn, description)."""
+    out = render_index('mt', page, lang, rel, links=False)
     u = lambda l: turl if l == 'tr' else f'{turl}?lang={l}'   # noqa: E731
     out = re.sub(r'(href|content)="' + re.escape(base('mt')) + r'/(\?lang=([a-z]{2}))?"', lambda m: f'{m[1]}="{u(m[3] or "tr")}"', out)
     m = re.search(r'<meta name="description" content="([^"]*)">', out)
-    return out, u, (_h.unescape(m.group(1)) if m else '')
+    return _lang_links(out, lang), u, (_h.unescape(m.group(1)) if m else '')
 
 
 def _put_ld(out, ld):
-    return re.sub(r'<script type="application/ld\+json">.*?</script>',
-                  lambda _: '<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace('</', '<\\/') + '</script>',
-                  out, count=1, flags=re.S)
+    return re.sub(r'<script type="application/ld\+json">.*?</script>', lambda _: _ld_tag(ld), out, count=1, flags=re.S)
+
+
+def _page_title(out):
+    m = re.search(r'<title>(.*?)</title>', out, re.S)
+    return _h.unescape(m.group(1)) if m else ''
 
 
 def render_game(k, meta, page, lang):
@@ -164,34 +522,75 @@ def render_game(k, meta, page, lang):
           'image': f'{base("mt")}/brand/{k}-512.png', 'gamePlatform': ['Web browser', 'Android', 'iOS'], 'applicationCategory': 'Game',
           'operatingSystem': 'Any', 'genre': 'Arcade', 'playMode': 'SinglePlayer', 'inLanguage': list(LANGS), 'isAccessibleForFree': True,
           'offers': {'@type': 'Offer', 'price': '0', 'priceCurrency': 'TRY', 'availability': 'https://schema.org/InStock', 'url': play},
-          'publisher': {'@type': 'Organization', 'name': 'Mastertool', 'url': f'{base("mt")}/'}}
+          'publisher': _org()}
     return _put_ld(out, ld)
 
 
+def _index_url(lang):
+    return f'{base("mt")}/araclar' + ('' if lang == 'tr' else f'?lang={lang}')
+
+
 def render_tool(k, meta, page, lang, rel=None):
-    """Araç tanıtım sayfası (mastertool.download/araclar/<slug>): ana sayfa SEO'su + adresler ve yapılandırılmış veri araca göre."""
+    """Araç tanıtım sayfası (mastertool.download/araclar/<slug>): ana sayfa SEO'su + adresler ve yapılandırılmış veri araca göre
+    (SoftwareApplication + BreadcrumbList + varsa FAQPage)."""
     lang = lang if lang in LANGS else 'tr'
     out, u, desc = _subpage(page, lang, base("mt") + (meta.get('path') or f'/araclar/{meta["slug"]}'), rel)
-    ld = _app_ld(meta['name'], 'UtilitiesApplication', u(lang), desc, f'{base("mt")}/brand/{k}-512.png', rel, lang)
+    d = _dict('mt', lang)
+    ld = _app_ld(meta['name'], TOOL_CATS.get(k, 'UtilitiesApplication'), u(lang), desc, f'{base("mt")}/brand/{k}-512.png', rel, lang)
     ld['isPartOf'] = {'@type': 'SoftwareApplication', 'name': 'Master Tool', 'url': f'{base("mt")}/#master-tool'}
     shots = _shots('mt', k)
     if shots:
-        d = _dict('mt', lang)
         ld['screenshot'] = [{'@type': 'ImageObject', 'url': f'{base("mt")}/shots/{x["stem"]}{"-en" if lang != "tr" and x.get("en") else ""}.webp',
                              'width': x['w'], 'height': x['h'], 'caption': _t(d, x['title'])} for x in shots]
     if lang != 'tr':   # araç görüntülerinin İngilizce sürümleri (ana sayfa işlevi yalnız portalın kendi listesine bakar)
         en = {x['stem'] for x in shots if x.get('en')}
         out = re.sub(r'/shots/([0-9a-z._-]+?)(-800)?\.webp', lambda m: f'/shots/{m[1]}-en{m[2] or ""}.webp' if m[1] in en and '-en' not in m[1] else m[0], out)
-    return _put_ld(out, ld)
+    data = [ld, _crumbs([('Mastertool', _url('mt', lang)), (_t(d, 'Araçlar'), _index_url(lang)), (meta['name'], u(lang))])]
+    faq = _faq_ld(out)
+    return _put_ld(out, data + [faq] if faq else data)
 
 
-TOOL_PATHS = {'master-download': '/master-download', 'video-master': '/video-master', 'master-ui': '/master-ui'}   # kökte yayımlanan araç sayfaları (main.TOOLS[..]['path'])
+def render_alt(slug, page, lang):
+    """Karşılaştırma sayfası (mastertool.download/alternatif/<slug>): WebPage (about: bizim ürün) + BreadcrumbList (+ FAQPage)."""
+    lang = lang if lang in LANGS else 'tr'
+    rival, key = ALT_PAGES[slug]
+    out, u, desc = _subpage(page, lang, f'{base("mt")}/alternatif/{slug}')
+    d = _dict('mt', lang)
+    title = _page_title(out)
+    ld = {'@context': 'https://schema.org', '@type': 'WebPage', 'name': title, 'description': desc, 'url': u(lang), 'inLanguage': lang,
+          'isPartOf': {'@type': 'WebSite', 'name': 'Mastertool', 'url': f'{base("mt")}/'},
+          'about': {'@type': 'SoftwareApplication', 'name': product_name(key), 'url': product_url(key), 'operatingSystem': 'Windows 10, Windows 11',
+                    'applicationCategory': TOOL_PAGES[key][2] if key in TOOL_PAGES else PRODUCTS[key][1]},
+          'mentions': {'@type': 'SoftwareApplication', 'name': rival}, 'publisher': _org()}
+    data = [ld, _crumbs([('Mastertool', _url('mt', lang)), (_t(d, 'Araçlar'), _index_url(lang)), (title, u(lang))])]
+    faq = _faq_ld(out)
+    return _put_ld(out, data + [faq] if faq else data)
+
+
+def render_tools_index(page, lang):
+    """Araç dizini (mastertool.download/araclar): CollectionPage + 13 ürünün ItemList'i + BreadcrumbList."""
+    lang = lang if lang in LANGS else 'tr'
+    out, u, desc = _subpage(page, lang, f'{base("mt")}/araclar')
+    d = _dict('mt', lang)
+    title = _page_title(out)
+    items = [(n, f'{base(k)}/') for k, (n, _) in PRODUCTS.items()] + [(n, tool_url(s)) for s, (_, n, _) in TOOL_PAGES.items()]
+    ld = {'@context': 'https://schema.org', '@type': 'CollectionPage', 'name': title, 'description': desc, 'url': u(lang), 'inLanguage': lang,
+          'isPartOf': {'@type': 'WebSite', 'name': 'Mastertool', 'url': f'{base("mt")}/'}, 'publisher': _org(),
+          'mainEntity': {'@type': 'ItemList', 'itemListElement': [{'@type': 'ListItem', 'position': i + 1, 'name': n, 'url': x}
+                                                                  for i, (n, x) in enumerate(items)]}}
+    return _put_ld(out, [ld, _crumbs([('Mastertool', _url('mt', lang)), (_t(d, 'Araçlar'), u(lang))])])
 
 
 def tool_pages():
     """Yayındaki araç sayfaları (site haritası için): static/mt/araclar/<slug>.html var olanlar."""
     d = settings.STATIC_DIR / 'mt' / 'araclar'
-    return sorted(f.stem for f in d.glob('*.html')) if d.is_dir() else []
+    return sorted(f.stem for f in d.glob('*.html') if f.stem != 'index') if d.is_dir() else []
+
+
+def alt_pages():
+    """Yayındaki karşılaştırma sayfaları: static/mt/alternatif/<slug>.html var olan ve ALT_PAGES'te tanımlı olanlar."""
+    d = settings.STATIC_DIR / 'mt' / 'alternatif'
+    return sorted(f.stem for f in d.glob('*.html') if f.stem in ALT_PAGES) if d.is_dir() else []
 
 
 def game_pages():
@@ -207,20 +606,45 @@ def robots(site):
             + f'\nSitemap: {base(site)}/sitemap.xml\n')
 
 
-def sitemap(site):
-    """8 dil (hreflang), Türkçe adreste ekran görüntüleri (Google Görseller için image:image) ve gizlilik sayfası."""
+def _lastmod(date, path):
+    """<lastmod>: sürüm tarihi (YYYY-AA-GG ile başlıyorsa), yoksa sayfa dosyasının değişim tarihi."""
+    v = str(date or '')[:10]
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', v):
+        try:
+            v = time.strftime('%Y-%m-%d', time.gmtime(path.stat().st_mtime))
+        except OSError:
+            return ''
+    return f'<lastmod>{v}</lastmod>'
+
+
+def sitemap(site, dates=None):
+    """8 dil (hreflang), lastmod (sürüm tarihi; yoksa dosya tarihi), Türkçe adreste ekran görüntüleri (Google Görseller için
+    image:image) ve gizlilik sayfası. dates: {uygulama kodu: son sürüm tarihi} (main.py veritabanından verir)."""
     e = _h.escape
-    alts = ''.join(f'<xhtml:link rel="alternate" hreflang="{HREFLANG.get(l, l)}" href="{e(_url(site, l))}"/>' for l in LANGS)
-    imgs = ''.join(f'<image:image><image:loc>{base(site)}/shots/{x["stem"]}.webp</image:loc></image:image>' for x in _shots(site))
-    urls = ''.join(f'<url><loc>{e(_url(site, l))}</loc>{alts}{imgs if l == "tr" else ""}<changefreq>weekly</changefreq>'
-                   f'<priority>{"1.0" if l == "tr" else "0.8"}</priority></url>' for l in LANGS)
-    urls += f'<url><loc>{base(site)}/gizlilik</loc><changefreq>yearly</changefreq><priority>0.2</priority></url>'
-    if site == 'mt':   # araç ve oyun tanıtım sayfaları (8 dil)
-        subs = [base("mt") + TOOL_PATHS.get(s, f'/araclar/{s}') for s in tool_pages()] + [f'{base("mt")}/oyunlar/{s}/tanitim/' for s in game_pages()]
-        for t in subs:
-            ta = ''.join(f'<xhtml:link rel="alternate" hreflang="{HREFLANG.get(l, l)}" href="{e(t if l == "tr" else t + "?lang=" + l)}"/>' for l in LANGS)
-            urls += ''.join(f'<url><loc>{e(t if l == "tr" else t + "?lang=" + l)}</loc>{ta}<changefreq>weekly</changefreq>'
-                            f'<priority>{"0.9" if l == "tr" else "0.7"}</priority></url>' for l in LANGS)
+    dates = dates or {}
+    st = settings.STATIC_DIR
+
+    def block(turl, prio, lastmod, imgs=''):
+        u = lambda l: turl if l == 'tr' else f'{turl}?lang={l}'   # noqa: E731
+        ta = ''.join(f'<xhtml:link rel="alternate" hreflang="{HREFLANG.get(l, l)}" href="{e(u(l))}"/>' for l in LANGS)
+        ta += f'<xhtml:link rel="alternate" hreflang="x-default" href="{e(u("tr"))}"/>'
+        return ''.join(f'<url><loc>{e(u(l))}</loc>{ta}{imgs if l == "tr" else ""}{lastmod}<changefreq>weekly</changefreq>'
+                       f'<priority>{prio[0] if l == "tr" else prio[1]}</priority></url>' for l in LANGS)
+
+    img = lambda b, shots: ''.join(f'<image:image><image:loc>{b}/shots/{x["stem"]}.webp</image:loc></image:image>' for x in shots)   # noqa: E731
+    urls = block(f'{base(site)}/', ('1.0', '0.8'), _lastmod(dates.get(site), st / site / 'index.html'), img(base(site), _shots(site)))
+    urls += f'<url><loc>{base(site)}/gizlilik</loc>{_lastmod(None, st / "legal" / "gizlilik.html")}<changefreq>yearly</changefreq><priority>0.2</priority></url>'
+    if site == 'mt':   # araç dizini, araç, karşılaştırma ve oyun tanıtım sayfaları (8 dil)
+        b = base('mt')
+        if (st / 'mt' / 'araclar' / 'index.html').is_file():
+            urls += block(f'{b}/araclar', ('0.9', '0.7'), _lastmod(None, st / 'mt' / 'araclar' / 'index.html'))
+        for s in tool_pages():
+            k = TOOL_PAGES.get(s, ('',))[0]
+            urls += block(tool_url(s), ('0.9', '0.7'), _lastmod(dates.get(k), st / 'mt' / 'araclar' / f'{s}.html'), img(b, _shots('mt', k) if k else []))
+        for s in alt_pages():
+            urls += block(f'{b}/alternatif/{s}', ('0.8', '0.6'), _lastmod(None, st / 'mt' / 'alternatif' / f'{s}.html'))
+        for s in game_pages():
+            urls += block(f'{b}/oyunlar/{s}/tanitim/', ('0.9', '0.7'), _lastmod(None, st / 'mt' / 'oyunlar' / s / 'tanitim' / 'index.html'))
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
             'xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'
             f'{urls}</urlset>\n')

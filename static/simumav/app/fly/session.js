@@ -449,7 +449,7 @@ export async function openSession(view, start, picked, ctx = {}) {
       : m === 'hand' ? tr('Geri sayım sonunda pilot uçağı elden atar; motor ARM edilir ve uçak tırmanır.')
       : m === 'handheld' ? tr('launcher.takeoff_hand')
       : isIcept ? tr('launcher.takeoff_pod')
-      : launch ? tr('Uçak TAKEOFF moduna alınır ve ARM edilir; pist boyunca hızlanır.') : tr('GÖKTUNGU akışı: GUIDED → ARM → NAV_TAKEOFF; dron hedef irtifaya yükselir.');
+      : launch ? tr('Uçak TAKEOFF moduna alınır ve ARM edilir; pist boyunca hızlanır.') : tr('Göktungu akışı: GUIDED → ARM → NAV_TAKEOFF; dron hedef irtifaya yükselir.');
     const label = LAUNCH_BTN[m] || 'Kalkış';
     modal({ title: label, body: h('div', null, h('label', { class: 'field' }, h('span', null, tr('Hedef irtifa (m, AGL)')), alt), h('p', { class: 'small muted' }, hint)),
       actions: [{ label: tr('Vazgeç') }, { label, class: 'primary', onClick: () => { const a = Math.min(500, Math.max(1, Number(alt.value) || 30)); if (launch) cmdSim('takeoff', { alt: a }); else cmd('takeoff', { alt_rel_m: a }); } }] });

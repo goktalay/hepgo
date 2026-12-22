@@ -35,7 +35,7 @@ function showScreen(name) {
 // HEPGO kullanıcısı: başlık ekranındaki çip (avatar + ad); oturum okunamadıysa uyarı
 function renderTitleUser() {
   const el = $('title-user'); el.textContent = '';
-  if (!account.isLoggedIn) { el.textContent = account.syncState === 'idle' ? 'HEPGO…' : 'HEPGO oturumu bulunamadı'; return; }
+  if (!account.isLoggedIn) { el.textContent = account.syncState === 'idle' ? 'Hepgo…' : 'Hepgo oturumu bulunamadı'; return; }
   const av = account.avatarUrl;
   if (av) { const img = document.createElement('img'); img.src = av; img.alt = ''; img.className = 'user-avatar'; el.appendChild(img); }
   el.appendChild(document.createTextNode(`${av ? '' : '👤 '}${account.user.name}`));
@@ -305,9 +305,9 @@ function renderSettings() {
   const info = $('acct-info'); info.textContent = '';
   if (account.isLoggedIn) {
     const b = document.createElement('b'); b.textContent = `👤 ${account.user.name}`;
-    info.append(b, ' olarak HEPGO oturumundasın. İlerlemen HEPGO hesabında saklanır', account.syncState === 'error' ? ' (son eşitleme başarısız)' : '', '.');
+    info.append(b, ' olarak Hepgo oturumundasın. İlerlemen Hepgo hesabında saklanır', account.syncState === 'error' ? ' (son eşitleme başarısız)' : '', '.');
   } else {
-    info.textContent = account.syncState === 'idle' ? 'HEPGO oturumu okunuyor…' : 'HEPGO oturumu bulunamadı; ilerlemen yalnız bu cihazda saklanır. Sayfayı yenileyip HEPGO\'ya giriş yap.';
+    info.textContent = account.syncState === 'idle' ? 'Hepgo oturumu okunuyor…' : 'Hepgo oturumu bulunamadı; ilerlemen yalnız bu cihazda saklanır. Sayfayı yenileyip Hepgo\'ya giriş yap.';
   }
   renderLeaderboard();
   // görünüm

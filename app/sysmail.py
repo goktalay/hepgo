@@ -22,7 +22,7 @@ PORT = int(os.environ.get('SYSMAIL_PORT', '465') or 465)
 USER = os.environ.get('SYSMAIL_USER', '').strip()
 PASS = os.environ.get('SYSMAIL_PASS', '')
 FROM = os.environ.get('SYSMAIL_FROM', '').strip() or USER
-FROM_NAME = os.environ.get('SYSMAIL_FROM_NAME', 'HEPGO').strip() or 'HEPGO'
+FROM_NAME = os.environ.get('SYSMAIL_FROM_NAME', 'Hepgo').strip() or 'Hepgo'
 
 
 def enabled():
@@ -55,19 +55,19 @@ def send(to, subject, text, html=None):
 
 def send_reset_code(to, code, username=''):
     """Şifre sıfırlama kodunu gönderir."""
-    subject = f'HEPGO şifre sıfırlama kodunuz: {code}'
+    subject = f'Hepgo şifre sıfırlama kodunuz: {code}'
     who = f' ({username})' if username else ''
-    text = (f'HEPGO hesabınız{who} için şifre sıfırlama kodunuz: {code}\n\n'
+    text = (f'Hepgo hesabınız{who} için şifre sıfırlama kodunuz: {code}\n\n'
             f'Bu kodu şifre sıfırlama ekranına girip yeni şifrenizi belirleyin. Kod 15 dakika geçerlidir.\n'
-            f'Bu isteği siz yapmadıysanız bu e-postayı yok sayın; şifreniz değişmez.\n\n— HEPGO')
+            f'Bu isteği siz yapmadıysanız bu e-postayı yok sayın; şifreniz değişmez.\n\n— Hepgo')
     html = f"""<div style="font-family:Segoe UI,Arial,sans-serif;max-width:480px;margin:auto;color:#0f1d3d">
-      <h2 style="margin:0 0 8px">HEPGO şifre sıfırlama</h2>
+      <h2 style="margin:0 0 8px">Hepgo şifre sıfırlama</h2>
       <p style="color:#555">Hesabınız{html_escape(who)} için şifre sıfırlama kodu:</p>
       <div style="font-size:32px;font-weight:700;letter-spacing:8px;background:#f1f5fb;border-radius:12px;
                   padding:18px;text-align:center;margin:16px 0">{code}</div>
       <p style="color:#888;font-size:13px">Kodu sıfırlama ekranına girip yeni şifrenizi belirleyin. Kod 15 dakika geçerlidir.
       Bu isteği siz yapmadıysanız yok sayın; şifreniz değişmez.</p>
-      <p style="color:#aaa;font-size:12px">— HEPGO</p>
+      <p style="color:#aaa;font-size:12px">— Hepgo</p>
     </div>"""
     send(to, subject, text, html)
 

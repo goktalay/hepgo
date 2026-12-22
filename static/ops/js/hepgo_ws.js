@@ -370,7 +370,7 @@ function gorevKoprusuMu(bridgeId){
 function gorevBilgiAyarla(task){
   GOREV_BILGI = Object.assign({}, GOREV_BILGI || {}, task || {});
   const kod = GOREV_BILGI.code || ("#" + (GOREV_BILGI.id || GOREV_ID));
-  try { document.title = IZLE ? kod : "HEPGO HAREKÂT · " + kod; } catch (e) {}
+  try { document.title = IZLE ? kod : "Hepgo Harekât · " + kod; } catch (e) {}
   const rozet = document.getElementById("hepgoGorevRozet"), metin = document.getElementById("hepgoGorevRozetMetin");
   if (rozet && metin){
     metin.textContent = kod;
@@ -1378,7 +1378,7 @@ async function rotaKaydet(m){
     const hizlar = new Set(noktalar.map(n => n.hiz).filter(h => typeof h === "number"));
     if ((hizlar.size > 1 || noktalar.some(n => n.aci !== undefined && n.aci !== null && Number(n.aci) >= 0)) && !hizUyarildi){
       hizUyarildi = true;
-      hwToast(hwT("Nokta başına hız/açı HEPGO rota şemasında saklanmaz; rota geneli hız ve irtifa kaydedildi", "Per-waypoint speed/angle is not stored in HEPGO routes; route-wide speed/altitude saved"), "uyari", "ROTA");
+      hwToast(hwT("Nokta başına hız/açı Hepgo rota şemasında saklanmaz; rota geneli hız ve irtifa kaydedildi", "Per-waypoint speed/angle is not stored in Hepgo routes; route-wide speed/altitude saved"), "uyari", "ROTA");
     }
     const govde = {name: r.name, center_id: r.center_id, kind: r.kind || "line",
       cruise_alt: (typeof m.irtifa === "number") ? m.irtifa : r.cruise_alt,

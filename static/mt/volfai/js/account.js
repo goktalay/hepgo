@@ -16,7 +16,7 @@ function lsGet(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e
 function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* özel mod */ } }
 
 const ERR_TR = {
-  401: 'HEPGO oturumun kapanmış; sayfayı yenileyip tekrar giriş yap.',
+  401: 'Hepgo oturumun kapanmış; sayfayı yenileyip tekrar giriş yap.',
   403: 'Araçlar modülüne erişim yetkin yok.',
   413: 'Profil çok büyük, sunucuya kaydedilemedi.',
 };
@@ -44,7 +44,7 @@ export class Account {
     try {
       const me = await this.api(HEPGO.ME_URL);
       const id = String(me.id);
-      this.session = { user: { id, name: me.full_name || me.username || 'HEPGO', photo: me.photo || null } };
+      this.session = { user: { id, name: me.full_name || me.username || 'Hepgo', photo: me.photo || null } };
       if (lsGet(LS_UID) !== id) { lsSet(LS_UID, id); this.profile = normalizeProfile(lsGet(lsKey(id))); }   // başka kullanıcı: onun yerel kopyası
       await this.pullProfile();
     } catch (e) {
@@ -78,7 +78,7 @@ export class Account {
   }
 
   /** HEPGO'da ayrı giriş yok; oturum HEPGO'nun kendisinden gelir. */
-  async login() { throw new Error('Giriş HEPGO üzerinden yapılır.'); }
+  async login() { throw new Error('Giriş Hepgo üzerinden yapılır.'); }
   async logout() { window.location.href = HEPGO.HOME_URL; }
 
   async pullProfile() {

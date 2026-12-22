@@ -241,8 +241,26 @@ const REG2 = {
   ru: { firmType: 'Тип компании', kobiT: 'МСБ и выше', kobiD: 'Выберите нужные модули', esnafT: 'Малый бизнес', esnafD: 'Магазин · Парикмахер · Кафе', soon: 'Скоро', modH: 'Ваши модули', modP: 'Обязательные модули всегда включены. Отметьте необязательные; позже измените в Настройках.', modReq: 'Обязательный', modOpt: 'Необязательный', pkgH: 'Ваш пакет для бизнеса', pkgP: 'Выберите подходящий пакет; модули установятся автоматически.', p_bakkalT: 'Магазин · Маркет', p_bakkalD: 'Сенсорная касса, штрихкод, склад', p_berberT: 'Парикмахер · Салон', p_berberD: 'Зоны, услуги, календарь записи', p_lokantaT: 'Ресторан · Фастфуд', p_lokantaD: 'План столов, официант, счета', dronT: 'Дроны', dronD: 'Операции дронов · Онлайн-полёт · Маршруты', dronH: 'Ваш пакет для дронов', dronP: 'Управление дронами (парк, онлайн-полёт, маршруты, мосты), полевые задачи, клиенты, финансы и документы устанавливаются автоматически.' },
 };
 const r2 = () => REG2[lang] || REG2.en;
+// Skyrex hesabıyla giriş (tek hesap): düğme + dönüş adımları (firma seçimi / firma adresi) ve durum iletileri. Eksik dil İngilizce'ye düşer.
+const SKX = {
+  tr: { btn: 'Skyrex hesabıyla giriş', or: 'ya da', pickH: 'Hangi firmaya gireceksiniz?', pickP: e => `${e} hesabı birden çok firmanın yöneticisi. Girmek istediğiniz firmayı seçin.`,
+    addrH: 'Firma adresinizi yazın', addrP: e => `${e} hesabı bir firmanın yöneticisi olarak kayıtlı değil. Çalışanı olduğunuz firmanın adresini yazın; firmanız yoksa ücretsiz kaydedebilirsiniz.`,
+    enter: 'Giriş yap', expired: 'Giriş oturumunun süresi doldu. Lütfen yeniden deneyin.',
+    msg: { kapali: 'Skyrex hesabıyla giriş şu an kullanılamıyor. Firma adresinizle giriş yapabilirsiniz.', hata: 'Skyrex hesabıyla giriş tamamlanamadı. Lütfen yeniden deneyin.',
+      cok: 'Çok fazla deneme yapıldı. Lütfen biraz sonra yeniden deneyin.', firma_yok: 'Bu adreste kayıtlı bir firma bulunamadı.',
+      bekliyor: 'Firmanızın kurulumu henüz tamamlanmadı. Kurulum bitince giriş yapabileceksiniz.', kullanilamiyor: 'Bu firma hesabı şu an kullanılamıyor. Lütfen destek ekibimizle iletişime geçin.' } },
+  en: { btn: 'Sign in with Skyrex account', or: 'or', pickH: 'Which company?', pickP: e => `${e} is the admin of more than one company. Choose the one to sign in to.`,
+    addrH: 'Enter your company address', addrP: e => `${e} is not registered as a company admin. Enter the address of the company you work for, or register a company for free.`,
+    enter: 'Sign in', expired: 'The sign-in session expired. Please try again.',
+    msg: { kapali: 'Skyrex sign-in is unavailable right now. You can sign in with your company address.', hata: 'Skyrex sign-in could not be completed. Please try again.',
+      cok: 'Too many attempts. Please try again later.', firma_yok: 'No company is registered at this address.',
+      bekliyor: 'Your company setup is not finished yet. You can sign in once it is ready.', kullanilamiyor: 'This company account is unavailable right now. Please contact support.' } },
+};
+const skx = () => SKX[lang] || SKX.en;
 const qs = new URLSearchParams(location.search);
-const state = { tab: location.hash === '#kayit' ? 'reg' : 'login', step: 0, pkg: qs.get('paket') || '', pkgs: [], form: { firm_type: 'kobi', modules: [], esnaf_pkg: 'bakkal' }, result: null, emailVerify: false, codeSentOnce: false, openBeta: false, emailVerified: false, submitting: false, mods: [] };
+const skxStep = qs.get('skyrex') || '';   // Skyrex dönüşü: sec | adres | durum kodu (adres çubuğundan hemen silinir)
+if (skxStep) { try { history.replaceState(null, '', location.pathname + location.hash); } catch { /* */ } }
+const state = { tab: location.hash === '#kayit' ? 'reg' : 'login', step: 0, pkg: qs.get('paket') || '', pkgs: [], form: { firm_type: 'kobi', modules: [], esnaf_pkg: 'bakkal' }, result: null, emailVerify: false, codeSentOnce: false, openBeta: false, emailVerified: false, submitting: false, mods: [], skyrex: false };
 // Açık betada "Paket" adımı yok → ilk adım doğrudan Firma (adım 1). Adım numaraları sabit kalır (1=Firma,2=Yönetici,3=Tamam).
 const firstStep = () => state.openBeta ? 1 : 0;
 const recent = () => { try { return JSON.parse(localStorage.getItem('hepgo.firms') || '[]'); } catch { return []; } };
@@ -259,7 +277,7 @@ function shell() {
   const sun = svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4 12H2M22 12h-2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/>');
   const moon = svg('<path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/>');
   return `<header class="nav scrolled"><div class="wrap nav-in">
-      <a class="brand" href="/"><img src="/static/img/hepgo-mark.png" alt="" class="brand-logo"><span class="brand-txt"><b>HEPGO</b><span>ERP</span></span></a>
+      <a class="brand" href="/"><img src="/static/img/hepgo-mark.png" alt="" class="brand-logo"><span class="brand-txt"><b>Hepgo</b><span>ERP</span></span></a>
       <div class="nav-ctl gx-navctl"><a class="btn btn-ghost" href="/">← ${esc(L.back)}</a>
         <div class="lang-wrap"><button class="icon-btn lang-btn" id="langBtn" title="Dil / Language" aria-haspopup="true">${lang.toUpperCase()}</button>
           <div class="lang-menu" id="langMenu" hidden>${LANGS.map(([c, name]) => `<button class="lang-opt${c === lang ? ' on' : ''}" data-lang="${c}">${esc(name)}</button>`).join('')}</div></div>
@@ -267,7 +285,7 @@ function shell() {
     </div></header>
     <main class="gx-main"><div class="wrap gx-grid">
       <aside class="gx-side"><div class="gx-side-in">
-        <span class="pill"><i></i> HEPGO ERP</span>
+        <span class="pill"><i></i> Hepgo ERP</span>
         <h1>${esc(L.sideH)}</h1><p>${esc(L.sideP)}</p>
         <ul class="gx-ticks">${L.sideList.map(x => `<li>${svg('<path d="M5 12l4 4 10-10"/>')}<span>${esc(x)}</span></li>`).join('')}</ul>
         <div class="gx-shot"><img class="shot" src="/static/img/landing/shots/dashboard.webp?v=2" alt=""></div>
@@ -280,8 +298,8 @@ function shell() {
         <div id="gxBody"></div>
       </section>
     </div></main>
-    <footer class="foot"><div class="wrap foot-in"><div class="foot-brand"><img src="/static/img/hepgo-mark.png" alt=""><span>HEPGO</span></div>
-      <div class="foot-meta">© ${new Date().getFullYear()} · HEPGO ERP</div></div></footer>`;
+    <footer class="foot"><div class="wrap foot-in"><div class="foot-brand"><img src="/static/img/hepgo-mark.png" alt=""><span>Hepgo</span></div>
+      <div class="foot-meta">© ${new Date().getFullYear()} · Hepgo ERP</div></div></footer>`;
 }
 
 // ---------------- Panelime gir ----------------
@@ -290,6 +308,7 @@ function loginView() {
   const rec = recent();
   $('#gxBody').innerHTML = `<div class="gx-pane">
     <h2>${esc(L.loginH)}</h2><p class="gx-sub">${esc(L.loginP)}</p>
+    <div id="skxBox"></div>
     <form id="lookForm" class="gx-form" autocomplete="on">
       <label class="vx-field"><span>${esc(L.addr)}</span>
         <div class="gx-addr"><input class="vx-input" name="addr" autocomplete="organization" placeholder="${esc(L.addrPh)}" required autofocus><b>.${esc(base)}</b></div></label>
@@ -297,6 +316,7 @@ function loginView() {
       <div class="gx-msg" id="lookMsg" hidden></div>
       <button class="btn btn-primary btn-lg gx-full" type="submit">${esc(L.go)} →</button>
     </form>
+    ${state.skyrex ? `<p class="gx-alt">${esc(skx().or)}</p><a class="btn btn-ghost btn-lg gx-full" id="skxBtn" href="/api/skyrex/giris" rel="nofollow">${esc(skx().btn)}</a>` : ''}
     ${rec.length ? `<div class="gx-recent"><small>${esc(L.recent)}</small>${rec.map((r, i) => `<a class="gx-rec" href="${esc(r.url)}" data-i="${i}">${svg('<path d="M4 20V5l8-2v17M12 8h8v12M3 20h18"/>')}<span>${esc(r.addr)}</span><i>→</i></a>`).join('')}</div>` : ''}
     <button type="button" class="gx-link" id="forgotBtn">${esc(L.forgot)}</button>
     <form id="findForm" class="gx-form gx-find" hidden>
@@ -309,6 +329,7 @@ function loginView() {
     </form>
     <p class="gx-alt">${esc(L.noAcc)} <button type="button" class="gx-link" data-tab="reg">${esc(L.regNow)} →</button></p>
   </div>`;
+  skyrexReturn();
   const form = $('#lookForm'), err = $('#lookErr'), msg = $('#lookMsg');
   form.addEventListener('submit', async e => {
     e.preventDefault(); err.textContent = ''; msg.hidden = true;
@@ -335,6 +356,36 @@ function loginView() {
     } catch (ex) { $('#findErr').textContent = ex.message; }
     btn.disabled = false;
   });
+}
+
+// Skyrex hesabıyla giriş dönüşü: firma seçimi (birden çok firmanın yöneticisi), firma adresi (çalışan) ya da durum iletisi.
+async function skyrexReturn() {
+  const box = $('#skxBox'), S = skx();
+  if (!box || !skxStep) return;
+  const note = (text, cls) => { box.innerHTML = `<div class="gx-msg ${cls}">${esc(text)}</div>`; };
+  if (skxStep !== 'sec' && skxStep !== 'adres') { note(S.msg[skxStep] || S.msg.hata, skxStep === 'bekliyor' ? 'pending' : 'unavailable'); return; }
+  let d;
+  try { const r = await fetch('/api/skyrex/durum'); if (!r.ok) throw new Error(); d = await r.json(); } catch { note(S.expired, 'unavailable'); return; }
+  const go = async (firma, errEl, btn) => {
+    errEl.textContent = ''; if (btn) btn.disabled = true;
+    try { const r = await post('/api/skyrex/sec', { firma }); location.href = r.url; return; } catch (ex) { errEl.textContent = ex.message; }
+    if (btn) btn.disabled = false;
+  };
+  if (d.adim === 'sec') {
+    box.innerHTML = `<div class="gx-form gx-find"><h3>${esc(S.pickH)}</h3><p class="gx-sub">${esc(S.pickP(d.email))}</p>
+      <div class="gx-firms">${d.firmalar.map(f => `<div class="gx-firm active"><div><b>${esc(f.ad)}</b><small>${esc(f.adres)}</small></div>
+        <button type="button" class="btn btn-primary" data-skx="${esc(f.slug)}">${esc(S.enter)} →</button></div>`).join('')}</div>
+      <div class="vx-err" id="skxErr"></div></div>`;
+    box.querySelectorAll('[data-skx]').forEach(b => b.addEventListener('click', () => go(b.dataset.skx, $('#skxErr'), b)));
+    return;
+  }
+  box.innerHTML = `<form class="gx-form gx-find" id="skxForm"><h3>${esc(S.addrH)}</h3><p class="gx-sub">${esc(S.addrP(d.email))}</p>
+    <label class="vx-field"><span>${esc(t().addr)}</span>
+      <div class="gx-addr"><input class="vx-input" name="addr" autocomplete="organization" placeholder="${esc(t().addrPh)}" required><b>.${esc(base)}</b></div></label>
+    <div class="vx-err" id="skxErr"></div>
+    <button class="btn btn-primary gx-full" type="submit">${esc(S.enter)} →</button></form>`;
+  const f = $('#skxForm');
+  f.addEventListener('submit', e => { e.preventDefault(); go(f.addr.value.trim(), $('#skxErr'), f.querySelector('button[type=submit]')); });
 }
 
 // ---------------- Yeni firma kaydı ----------------
@@ -693,7 +744,7 @@ function draw() {
 }
 
 (async () => {
-  try { const s = await (await fetch('/api/public/site')).json(); base = s.firm_base || base; state.emailVerify = !!s.email_verify; state.openBeta = !!s.open_beta; } catch { /* */ }
+  try { const s = await (await fetch('/api/public/site')).json(); base = s.firm_base || base; state.emailVerify = !!s.email_verify; state.openBeta = !!s.open_beta; state.skyrex = !!s.skyrex; } catch { /* */ }
   try { state.mods = (await (await fetch('/api/modules')).json()).filter(m => m.tier !== 'central'); } catch { state.mods = []; }   // KOBİ modül seçimi: merkez modülleri hariç
   if (state.openBeta && state.step === 0) state.step = firstStep();   // Paket adımı betada yok
   draw();

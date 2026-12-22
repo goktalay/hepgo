@@ -325,7 +325,7 @@ const DILLER = {
     bagDuzenleDji: "DJI BAĞLANTIYI DÜZENLE",
     bagDuzenleBaslik: "Bağlantıyı düzenle",
     lblBagDjiPort: "Köprü Dinleme Portu (TCP)",
-    bagDjiAciklama: "DJI dronları GÖKTUNGU Android köprü uygulaması (Mobile SDK) veya OSDK adaptörü üzerinden bu porta bağlanır.",
+    bagDjiAciklama: "DJI dronları Göktungu Android köprü uygulaması (Mobile SDK) veya OSDK adaptörü üzerinden bu porta bağlanır.",
     lblBagAd: "Bağlantı Adı",
     lblBagUcusYazilimi: "Uçuş Yazılımı",
     bagUcusOtomatik: "Otomatik algıla (RFD900 / seri)",
@@ -1580,7 +1580,7 @@ const DILLER = {
     // --- Video duvari (/video) ---
     vpKamerayiDuzenle: "KAMERAYI D\u00dcZENLE",
     vpKomuta: "KOMUTA",
-    vpBaslik: "G\u00d6KTUNGU V\u0130DEO",
+    vpBaslik: "G\u00f6ktungu Video",
     vpTekKamera: "Tek kamera",
     vpIkiKamera: "2 kamera",
     vpDortKamera: "4 kamera",
@@ -1919,7 +1919,7 @@ const DILLER = {
     jaKalibreHata: "Kalibrasyon yapılamadı.",
     // --- v2.4.51: PostgreSQL ilk kurulum / göç sihirbazı ---
     pgBaslik: "VERİTABANI KURULUMU",
-    pgAltBaslik: "GÖKTUNGU verilerini saklayacak PostgreSQL sunucusunu tanımlayın.",
+    pgAltBaslik: "Göktungu verilerini saklayacak PostgreSQL sunucusunu tanımlayın.",
     pgAdim: "Adım",
     pgAdim1: "Sunucu Bilgileri",
     pgAdim2: "Doğrulama",
@@ -2625,7 +2625,7 @@ const DILLER = {
     bagDuzenleDji: "EDIT DJI CONNECTION",
     bagDuzenleBaslik: "Edit connection",
     lblBagDjiPort: "Bridge Listen Port (TCP)",
-    bagDjiAciklama: "DJI drones connect to this port via the GOKTUNGU Android bridge app (Mobile SDK) or the OSDK adaptor.",
+    bagDjiAciklama: "DJI drones connect to this port via the Göktungu Android bridge app (Mobile SDK) or the OSDK adaptor.",
     lblBagAd: "Connection Name",
     lblBagUcusYazilimi: "Flight Software",
     bagUcusOtomatik: "Detect automatically (RFD900 / serial)",
@@ -3836,7 +3836,7 @@ const DILLER = {
     // --- Video wall (/video) ---
     vpKamerayiDuzenle: "EDIT CAMERA",
     vpKomuta: "COMMAND",
-    vpBaslik: "GOKTUNGU VIDEO",
+    vpBaslik: "Göktungu Video",
     vpTekKamera: "Single camera",
     vpIkiKamera: "2 cameras",
     vpDortKamera: "4 cameras",
@@ -4088,7 +4088,7 @@ const DILLER = {
   // v2.4.45 - GCCDUAL (Yer Kontrol Istasyonu Dual)
   mbIstasyon2: "Ground control station Dual",
   progAyarIst2: "Ground Control Station Dual",
-  progAyarIst2Acik: "GCCDUAL enabled (shown in the G\u00d6KTUNGU menu)",
+  progAyarIst2Acik: "GCCDUAL enabled (shown in the G\u00f6ktungu menu)",
   progAyarIst2Kapali: "GCCDUAL disabled (hidden from the menu)",
   progAyarIst2Port: "GCCDUAL serial port",
   progAyarIst2PortAcik: "For example COM7 on Windows, /dev/ttyACM0 on Linux. Connected automatically at startup.",
@@ -4175,7 +4175,7 @@ const DILLER = {
     jaKalibreHata: "Calibration failed.",
     // --- v2.4.51: PostgreSQL first-run / migration wizard ---
     pgBaslik: "DATABASE SETUP",
-    pgAltBaslik: "Define the PostgreSQL server that will store GOKTUNGU data.",
+    pgAltBaslik: "Define the PostgreSQL server that will store Göktungu data.",
     pgAdim: "Step",
     pgAdim1: "Server Details",
     pgAdim2: "Verification",

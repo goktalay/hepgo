@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hesabım — Skyrex Hesap</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/panel/panel.css">
+<script src="/panel/ortak.js"></script>
+</head>
+<body data-panel="hesap" data-name="{{NAME}}" data-role="{{ROLE}}" data-email="{{EMAIL}}">
+<a class="atla" href="#ic">İçeriğe geç</a>
+<header class="ust">
+  <button type="button" class="simge-dugme" id="cekmece-ac" aria-controls="yan" aria-expanded="false" aria-label="Menüyü aç" data-ikon="menu"></button>
+  <a class="marka" href="/hesabim"><img src="/logo.png" alt="" width="26" height="26"><span>Skyrex Hesap</span></a>
+  <button type="button" class="simge-dugme" data-tema-dugme></button>
+</header>
+<div id="perde"></div>
+<aside class="yan" id="yan" aria-label="Hesabım menüsü">
+  <a class="marka" href="/hesabim"><img src="/logo.png" alt="" width="30" height="30"><span>Skyrex Hesap</span></a>
+  <nav aria-label="Bölümler">
+    <ul>
+      <li><a href="/hesabim" data-ikon="genel">Genel bakış</a></li>
+    </ul>
+    <h2 id="yan-urun">Ürünlerim</h2>
+    <ul aria-labelledby="yan-urun" class="yan-urun">
+      <li><a href="/hesabim/urun/hz" data-urun="hz"><i></i>Hürzeka</a></li>
+      <li><a href="/hesabim/urun/hp" data-urun="hp"><i></i>Hepgo</a></li>
+      <li><a href="/hesabim/urun/gt" data-urun="gt"><i></i>Göktungu</a></li>
+      <li><a href="/hesabim/urun/mt" data-urun="mt"><i></i>Mastertool</a></li>
+    </ul>
+    <h2 id="yan-hesap">Hesap</h2>
+    <ul aria-labelledby="yan-hesap">
+      <li><a href="/hesabim/kullanim" data-ikon="kullanim">Kullanım</a></li>
+      <li><a href="/hesabim/guvenlik" data-ikon="guvenlik">Güvenlik</a></li>
+      <li><a href="/hesabim/indirmeler" data-ikon="indir">İndirmeler</a></li>
+      <li><a href="/hesabim/uyelik" data-ikon="uyelik">Üyelik ve ödeme</a></li>
+      <li><a href="/hesabim/destek" data-ikon="destek">Destek</a></li>
+      <li><a href="/hesabim/ayarlar" data-ikon="ayar">Ayarlar</a></li>
+    </ul>
+    <ul id="yan-yonetim" hidden>
+      <li><a href="/yonetim" target="_self" data-ikon="kalkan">Yönetim paneli</a></li>
+    </ul>
+  </nav>
+  <div class="yan-alt">
+    <div class="kisi"><span class="kisi-h" data-bas-harf aria-hidden="true"></span><span class="kisi-m"><b data-ad></b><small data-eposta></small></span></div>
+    <div class="yan-dugme">
+      <button type="button" class="simge-dugme" data-tema-dugme></button>
+      <button type="button" class="dugme kucuk" data-cikis data-ikon="cikis"><span>Çıkış</span></button>
+    </div>
+  </div>
+</aside>
+<main id="ic" tabindex="-1"></main>
+<div id="bildirimler" aria-live="polite"></div>
+<noscript><p class="js-yok">Bu sayfa için tarayıcınızda JavaScript açık olmalı.</p></noscript>
+<script src="/panel/grafik.js"></script>
+<script src="/panel/panel.js"></script>
+</body>
+</html>

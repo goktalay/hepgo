@@ -40,7 +40,7 @@ BUILTIN = {
     'delta': {'name': 'Delta kanat', 'types': ('sabit_kanat', 'vtol'), 'format': 'procedural', 'has_prop': True, 'layout': 'elevon', 'desc': 'Prosedürel delta uçan kanat (2,2 m, arkadan itişli); elevonlar'},
     'talon': {'name': 'Talon V-kuyruk', 'types': ('sabit_kanat',), 'format': 'glb', 'glb': 'models/talon-vtail.glb', 'has_prop': True, 'layout': 'vtail',
               'orient': {'forward': '+x', 'up': '+y', 'scale': 1.0, 'offset': [0.0, 0.0, 0.0], 'prop': {'mode': 'none', 'pos': [0.0, 0.0, 0.0], 'r': 0.3}},
-              'desc': 'X-UAV Talon tarzı prosedürel uçak (1,72 m, tek itici pervane, V-kuyruk ruddervator); HEPGO üretimi'},
+              'desc': 'X-UAV Talon tarzı prosedürel uçak (1,72 m, tek itici pervane, V-kuyruk ruddervator); Hepgo üretimi'},
     'quad': {'name': 'Quad', 'types': ('multirotor',), 'format': 'procedural', 'has_prop': True, 'desc': 'Prosedürel dört rotor (60 cm)'},
     'hexa': {'name': 'Hexa', 'types': ('hexarotor',), 'format': 'procedural', 'has_prop': True, 'desc': 'Prosedürel altı rotor (90 cm)'},
     'heli': {'name': 'Heli', 'types': ('helikopter',), 'format': 'procedural', 'has_prop': True, 'desc': 'Prosedürel helikopter (1,5 m)'},

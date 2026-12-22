@@ -165,9 +165,9 @@ CHANGELOG = [
          'Tam ekranda iki parmakla yakınlaştırma, çift dokunuşla büyütme / küçültme, büyükken sürükleyerek gezme.',
          'Ayarlar: Dil ve Metin biçimi seçimleri telefonda üst üste binmeden ızgara olarak görünür.',
      ]},
-    {'version': '2.101.2', 'date': '2026-10-03', 'title': 'Bağlantı önizlemesinde firma adı (HEPGO görünmez)',
+    {'version': '2.101.2', 'date': '2026-10-03', 'title': 'Bağlantı önizlemesinde firma adı (Hepgo görünmez)',
      'changes': [
-         'Firma adresi (ör. caymaz.app) WhatsApp / iMessage / Slack vb. ile paylaşılınca önizlemede firmanın adı ve simgesi görünür; beyaz etikette HEPGO hiç görünmez.',
+         'Firma adresi (ör. caymaz.app) WhatsApp / iMessage / Slack vb. ile paylaşılınca önizlemede firmanın adı ve simgesi görünür; beyaz etikette Hepgo hiç görünmez.',
          'Toplantı daveti ve ekran paylaşımı linkleri de “… · Firma adı” başlığıyla önizlenir.',
      ]},
     {'version': '2.101.1', 'date': '2026-10-03', 'title': 'Finans: cariler = firmalar; Mikro yalnız Entegrasyonlar’da',
@@ -176,7 +176,7 @@ CHANGELOG = [
          'Firmanın cari hesabı ilk ekstre/harekette otomatik açılır; ekstreden “Firma kartı”na geçilir.',
          'Finans içindeki “Mikro’dan Getir” kaldırıldı — Mikro aktarımı yalnızca Program Ayarları › Entegrasyonlar altında.',
      ]},
-    {'version': '2.101.0', 'date': '2026-10-03', 'title': 'Veilox Merkez (HEPGO standardında) + Üyeliğim & Destek',
+    {'version': '2.101.0', 'date': '2026-10-03', 'title': 'Veilox Merkez (Hepgo standardında) + Üyeliğim & Destek',
      'changes': [
          'Yeni Merkez (merkez.veilox.app): Üyelik Yönetimi — firmalar (onay, kurulum, kurulum linki, pasife al / aktif et, düzenle, sil), paketler, aylık ödeme takibi ve tahsilat grafiği.',
          'Destek Talepleri: firmalardan gelen talepler, canlı yazışma, durum / öncelik / atama; yeni talep ve yanıtlar zilde ve anlık bildirimde.',
@@ -441,13 +441,13 @@ CHANGELOG = [
      ]},
     {'version': '2.62.0', 'date': '2026-10-02', 'title': 'Beyaz etiket (firmanın kendi markası)',
      'changes': [
-         'Pakete “Beyaz etiket” seçeneği eklendi: firma kendi domaini/markasıyla kullanırsa arayüzde HEPGO görünmez.',
+         'Pakete “Beyaz etiket” seçeneği eklendi: firma kendi domaini/markasıyla kullanırsa arayüzde Hepgo görünmez.',
          'Beyaz etikette başlık, giriş ekranı, sekme adı ve uygulama (PWA) adı firmanın adı; logo/ikon firmanın (BRAND_DIR).',
      ]},
-    {'version': '2.61.0', 'date': '2026-10-02', 'title': 'HEPGO markası',
+    {'version': '2.61.0', 'date': '2026-10-02', 'title': 'Hepgo markası',
      'changes': [
-         'Ürün adı “HEPGO ERP” olarak güncellendi (başlık, uygulama simgeleri, bildirimler, favicon).',
-         'Merkez platformu ve tanıtım sayfası HEPGO markasıyla; alan adı hepgo.com’a taşınıyor.',
+         'Ürün adı “Hepgo ERP” olarak güncellendi (başlık, uygulama simgeleri, bildirimler, favicon).',
+         'Merkez platformu ve tanıtım sayfası Hepgo markasıyla; alan adı hepgo.com’a taşınıyor.',
      ]},
     {'version': '2.60.0', 'date': '2026-10-02', 'title': 'Dağıtık entegrasyon altyapısı (fabrika ajanı) — temel',
      'changes': [

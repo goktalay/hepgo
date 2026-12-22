@@ -535,7 +535,7 @@ class Relay:
             return
         if t == 'MISSION_COUNT' and int(getattr(m, 'mission_type', 0) or 0) == 0:
             if self._once(('mc', int(m.count)), 10):
-                self._command_event(f'görev yükleniyor ({max(0, int(m.count) - 1)} öğe + ev) — HEPGO rotasından farklı olabilir', True)
+                self._command_event(f'görev yükleniyor ({max(0, int(m.count) - 1)} öğe + ev) — Hepgo rotasından farklı olabilir', True)
             return
         if t == 'MISSION_CLEAR_ALL':
             if self._once(('mclr',), 5):
@@ -554,7 +554,7 @@ class Relay:
         sysid = self._target_sysid()
         akis = (self.bridge_id, int(sysid)) in hub._FLOWS
         if akis:
-            text += ' — DİKKAT: HEPGO kalkış/görev akışı sürüyor, komutlar çakışabilir'
+            text += ' — DİKKAT: Hepgo kalkış/görev akışı sürüyor, komutlar çakışabilir'
         self._event(f'Mission Planner: {text}', 'uyari' if (important or akis) else 'bilgi', genel=important or akis)
 
     def _event(self, text, sev='bilgi', genel=False):

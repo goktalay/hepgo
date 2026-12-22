@@ -27,12 +27,12 @@ async function render() {
     if (!r.ok) throw new Error(info?.detail || 'Bağlantı geçersiz');
   } catch (ex) {
     $.replaceChildren(h('div', { class: 'kur-wrap' }, h('div', { class: 'kur-box glass' },
-      h('div', { class: 'brand' }, h('span', { class: 'mark' }), h('b', null, 'VEILOX')),
+      h('div', { class: 'brand' }, h('span', { class: 'mark' }), h('b', null, 'Veilox')),
       h('h2', null, 'Bağlantı geçersiz'), h('p', { class: 'muted' }, ex.message))));
     return;
   }
   $.replaceChildren(h('div', { class: 'kur-wrap' }, h('div', { class: 'kur-box glass' },
-    h('div', { class: 'brand' }, h('span', { class: 'mark' }), h('b', null, 'VEILOX')),
+    h('div', { class: 'brand' }, h('span', { class: 'mark' }), h('b', null, 'Veilox')),
     h('h2', null, info.company),
     h('p', { class: 'muted' }, 'Fabrika Yönetim Sistemi — kurulum paketi (boş, verisiz).'),
     h('div', { class: 'kv' }, h('span', null, 'Kurulum türü'), h('b', null, MODE[info.mode] || info.mode)),

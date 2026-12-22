@@ -83,7 +83,7 @@ SIM_SRV_REV_PTYPE = 6             # MAV_PARAM_TYPE_INT32
 # set_output_scaled ile yazılır → REVERSED etkili → dışlama yok. Uçak gazı (70) da scaled → etkili.
 MOTOR_FONKSIYONLARI = frozenset(range(33, 41)) | frozenset(range(82, 86)) | frozenset(range(120, 140))   # motor1..8, motor9..12, motor13..32
 VARSAYILAN_MOTOR_KANALLARI = {'multirotor': frozenset(range(1, 9)), 'hexarotor': frozenset(range(1, 9)), 'vtol': frozenset(range(5, 9))}
-KAYNAKLAR = {'hepgo': 'HEPGO', 'mp': 'Mission Planner', 'sitl': 'SITL (araç)'}
+KAYNAKLAR = {'hepgo': 'Hepgo', 'mp': 'Mission Planner', 'sitl': 'SITL (araç)'}
 MAX_PARAM = 2000          # dron başına kayıt üst sınırı (içe aktarma)
 _oturum_cache = None
 _cache_kilit = threading.Lock()

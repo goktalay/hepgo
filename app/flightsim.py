@@ -1373,7 +1373,7 @@ class SimSession:
             except Exception:   # noqa: BLE001
                 pass
         try:
-            gonder(enc.statustext_encode(5, b'HEPGO: SITL yeniden baslatiliyor (Sifirla)'))
+            gonder(enc.statustext_encode(5, b'Hepgo: SITL yeniden baslatiliyor (Sifirla)'))
             while self.state != 'KAPANDI' and not self._heartbeat_alindi:
                 gonder(enc.heartbeat_encode(vt, d.MAV_AUTOPILOT_ARDUPILOTMEGA, d.MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, custom, d.MAV_STATE_BOOT))
                 await asyncio.sleep(1.0)
@@ -2677,7 +2677,7 @@ class SimSession:
         self.route = list(points or [])
         self.gorev.rota(self.route, source, total)
         self._yay({'t': 'route', 'points': self.route, **self.gorev.yayin_alanlari()})
-        kaynak = "Mission Planner'dan" if source == 'mp' else 'HEPGO panelinden'
+        kaynak = "Mission Planner'dan" if source == 'mp' else 'Hepgo panelinden'
         if self.route:
             self._olay(f'{kaynak} görev yüklendi: {len(self.route)} nokta', 6)
         elif onceki:

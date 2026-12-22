@@ -16,11 +16,6 @@
     try {
       var s = localStorage.getItem('veilox.lang');
       if (s && CODES.indexOf(s) >= 0) return s;
-      var navs = navigator.languages || [navigator.language || ''];
-      for (var i = 0; i < navs.length; i++) {
-        var c = (navs[i] || '').slice(0, 2).toLowerCase();
-        if (CODES.indexOf(c) >= 0) return c;
-      }
     } catch (e) { /* */ }
     return 'tr';
   }
@@ -45,7 +40,7 @@
     if (lbl && UPDATED[l]) lbl.textContent = UPDATED[l];
     var btns = document.querySelectorAll('.lang-sw [data-lang]');
     for (var j = 0; j < btns.length; j++) btns[j].classList.toggle('on', btns[j].getAttribute('data-lang') === l);
-    document.title = (title || document.title.split('—')[0]) + ' — HEPGO';
+    document.title = (title || document.title.split('—')[0]) + ' — Hepgo';
   }
 
   function build() {

@@ -263,7 +263,7 @@ function title() {
   let name = flight ? flightName(flight) : `#${droneId}`;
   if (pinned && flight && flight.sysid == null && flight.sim_bridge_id == null) name += ` · SYS${pinned.split(':')[1]}`;   // uçuşa sysid atanmamış: pencereler ayırt edilsin
   $('b-name').textContent = name; $('b-name').title = name;
-  document.title = `${name} · ${t('Dron izleme')} · HEPGO`;
+  document.title = `${name} · ${t('Dron izleme')} · Hepgo`;
 }
 
 async function main() {
@@ -272,7 +272,7 @@ async function main() {
     const live = await getJson(`/api/field/tasks/${taskId}/live`);
     flights = live.flights || [];
   } catch (e) {
-    return fail(['401', '403'].includes(e.message) ? t('Oturum yok ya da yetkiniz yok; HEPGO\'ya giriş yapın.') : t('Görev bilgisi alınamadı.'));
+    return fail(['401', '403'].includes(e.message) ? t('Oturum yok ya da yetkiniz yok; Hepgo\'ya giriş yapın.') : t('Görev bilgisi alınamadı.'));
   }
   pickFlight();
   if (!flight) return fail(t('Bu görevde dron yok.'));

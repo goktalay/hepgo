@@ -85,7 +85,7 @@ async def lifespan(app):
     await flightsim.MANAGER.kapat_hepsi()   # Uçuş Simülatörü: açık oturumlar (SITL süreçleri, UDP portları) kapanır
 
 
-app = FastAPI(title='HEPGO ERP', lifespan=lifespan)
+app = FastAPI(title='Hepgo ERP', lifespan=lifespan)
 
 
 class _AssetGZip:
@@ -223,6 +223,8 @@ for r in (admin.router, auth_routes.router, faceauth_router.router, users.router
           central.router, central.fed_router, sshmaster_admin.router, sshmaster_admin.fed, support_router.router, support_router.fed, membership.router, factory.router, mobile.router, worktime_router.router, kvkk_router.router, search_router.router,
           robot_router.router, robot_router.admin_router):
     app.include_router(r)
+from .routers import skyrex as skyrex_router  # noqa: E402 — Skyrex hesabıyla giriş + hesap merkezi için firma özeti (docs/skyrex-uyelik.md)
+app.include_router(skyrex_router.router)
 from .routers import flightsim_presets as flightsim_presets_router  # noqa: E402 — Uçuş Simülatörü §27 Kayıtlı Simülasyonlar
 app.include_router(flightsim_presets_router.router)
 from .routers import flightsim_match as flightsim_match_router  # noqa: E402 — Uçuş Simülatörü §33 çok oyunculu karşılaşma
@@ -450,7 +452,7 @@ def _brand_head(html, request, page_title=None, description=None):
     import html as _h
     wl = config.WHITE_LABEL
     company = (config.COMPANY_NAME or '').strip()
-    brand = company if (wl and company) else 'HEPGO ERP'
+    brand = company if (wl and company) else 'Hepgo ERP'
     title = f'{page_title} · {brand}' if page_title else brand
     desc = description or (f'{company} yönetim sistemi' if wl and company else 'Fabrikanızı tek platformdan yönetin.')
     host = request.headers.get('x-forwarded-host') or request.headers.get('host') or ''
@@ -458,8 +460,8 @@ def _brand_head(html, request, page_title=None, description=None):
     base = (os.environ.get('CAYMAZ_PUBLIC_URL') or (f"{'http' if local else 'https'}://{host}" if host else '')).rstrip('/')
     e = lambda v: _h.escape(v, quote=True)
     html = re.sub(r'<title>[^<]*</title>', f'<title>{e(title)}</title>', html, count=1)
-    html = html.replace('<meta name="apple-mobile-web-app-title" content="HEPGO">', f'<meta name="apple-mobile-web-app-title" content="{e(brand[:30])}">')
-    html = html.replace('<meta name="application-name" content="HEPGO ERP">', f'<meta name="application-name" content="{e(brand)}">')
+    html = html.replace('<meta name="apple-mobile-web-app-title" content="Hepgo">', f'<meta name="apple-mobile-web-app-title" content="{e(brand[:30])}">')
+    html = html.replace('<meta name="application-name" content="Hepgo ERP">', f'<meta name="application-name" content="{e(brand)}">')
     og = (f'<meta name="description" content="{e(desc)}">\n'
           f'<meta property="og:type" content="website">\n<meta property="og:site_name" content="{e(brand)}">\n'
           f'<meta property="og:title" content="{e(title)}">\n<meta property="og:description" content="{e(desc)}">\n'
@@ -571,7 +573,7 @@ LEGAL_EMAIL = os.environ.get('CAYMAZ_LEGAL_EMAIL', 'destek@gokkubbetech.com')
 def _legal(request, name):
     host = (request.headers.get('x-forwarded-host') or request.headers.get('host') or '').split(',')[0].strip()
     html = (config.STATIC_DIR / 'legal' / f'{name}.html').read_text(encoding='utf-8')
-    for k, v in (('DATE', LEGAL_UPDATED), ('PROVIDER', LEGAL_PROVIDER), ('EMAIL', LEGAL_EMAIL), ('HOST', host or 'HEPGO')):
+    for k, v in (('DATE', LEGAL_UPDATED), ('PROVIDER', LEGAL_PROVIDER), ('EMAIL', LEGAL_EMAIL), ('HOST', host or 'Hepgo')):
         html = html.replace('{{' + k + '}}', htmlmod.escape(v))
     return HTMLResponse(html, headers={'Cache-Control': 'public, max-age=3600'})
 

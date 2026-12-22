@@ -54,7 +54,7 @@ MODEL_YUKSELT = {'proc:quad250': 'glb:iris_fpv', 'proc:interceptor': 'glb:jet', 
                  'builtin:heli': 'glb:heli', 'builtin:delta': 'glb:zephyr'}
 KINDS = ('corridor', 'free', 'spray', 'fpv_flags', 'fpv_gates', 'survey', 'defend')   # defend: HEPGO §26 "Yer kontrolünü koru" (plan.defend; rota yok)
 WORLD_MODES = ('real', 'google3d', 'procedural')
-KARISTIRMA_YOK = 'Karıştırma (GPS karıştırma / aldatma benzetimi) yalnız HEPGO Uçuş Simülatörü oturum ekranındadır'   # HEPGO §48
+KARISTIRMA_YOK = 'Karıştırma (GPS karıştırma / aldatma benzetimi) yalnız Hepgo Uçuş Simülatörü oturum ekranındadır'   # HEPGO §48
 # tracks.world: HEPGO WORLD_DEFAULTS alt kümesi (flightsim3d.js ile aynı anahtarlar); rüzgâr/saat/hava ayrı sütunlardan gelir
 WORLD_KEYS = ('seed', 'size_m', 'tree_density', 'mountain_height', 'mountain_count', 'building_count', 'runway', 'runway_heading', 'water', 'fog', 'landing_circle_m')
 GATE_MAX, GATE_R, GATE_AGL = 50, (1.0, 20.0), (1.0, 120.0)
@@ -188,7 +188,7 @@ GLB_MODELS = {
     'glb:rc_cessna': {'type': 'plane', 'label': 'RC Cessna', 'file': 'rc_cessna', 'defaults': {}, 'airframe': 'classic', 'desc': 'RC Cessna 172 (PX4 Gazebo modeli, 1,1 m açıklık); aileron + elevatör + rudder'},
     'glb:believer': {'type': 'plane', 'label': 'Believer', 'file': 'believer', 'defaults': {}, 'airframe': 'classic', 'desc': 'MakeFlyEasy Believer çift motorlu haritalama uçağı (PX4, 1,9 m); klasik kuyruk'},
     'glb:talon_vtail': {'type': 'plane', 'label': 'Talon V-kuyruk', 'file': 'talon_vtail', 'defaults': {}, 'airframe': 'vtail',
-                        'desc': 'X-UAV Talon tarzı prosedürel uçak (1,72 m, tek itici pervane, V-kuyruk ruddervator); HEPGO üretimi'},
+                        'desc': 'X-UAV Talon tarzı prosedürel uçak (1,72 m, tek itici pervane, V-kuyruk ruddervator); Hepgo üretimi'},
     'glb:standard_vtol': {'type': 'vtol', 'label': 'Standard VTOL', 'file': 'standard_vtol', 'defaults': {},
                           'desc': 'PX4 standart VTOL: X8 kanat + 4 dikey rotor + itici (2,2 m açıklık)'},
     'glb:jet': {'type': 'plane', 'label': 'Jet (yüksek hız)', 'file': 'jet', 'defaults': INTERCEPTOR_PARAMS, 'airframe': 'classic',

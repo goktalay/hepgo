@@ -61,7 +61,7 @@
     onUpdateAvailable: MT.on('app:update'),
     onLibraryBackup: MT.on('account:backup'),
     openMastertool: () => window.open('https://mastertool.download/', '_blank', 'noopener'),
-    about: async () => ({ version: MT.version, electron: MT.web ? 'Web' : 'HEPGO', chrome: (navigator.userAgentData && navigator.userAgentData.brands.map((b) => `${b.brand} ${b.version}`).join(', ')) || navigator.userAgent, node: '-', openAtLogin: false }),
+    about: async () => ({ version: MT.version, electron: MT.web ? 'Web' : 'Hepgo', chrome: (navigator.userAgentData && navigator.userAgentData.brands.map((b) => `${b.brand} ${b.version}`).join(', ')) || navigator.userAgent, node: '-', openAtLogin: false }),
     checkUpdate: async () => ({ ok: true, version: null, newer: false }),
     openLicenses: () => window.open('https://mastertool.download/', '_blank', 'noopener'),
 

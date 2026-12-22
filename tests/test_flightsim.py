@@ -1440,7 +1440,7 @@ def hub_testleri(a, c1):
             assert rt and [p['seq'] for p in rt['points']] == [2, 3] and {k: rt['points'][0][k] for k in ('seq', 'cmd', 'lat', 'lon', 'alt', 'alt_rel')} == {'seq': 2, 'cmd': 16, 'lat': 39.926, 'lon': 32.838, 'alt': 40.0, 'alt_rel': 40.0}, rt
             assert rt['source'] == 'hepgo' and rt['end'] == {'lat': 39.927, 'lon': 32.839, 'alt_rel': 50.0, 'cmd': 16, 'seq': 3, 'alt_msl': 950.0} and rt['landing_circle_m'] == 30 and rt['home']['lat'] == 39.925, rt
             ev = ws_bekle(sws, lambda m: m['t'] == 'event' and 'görev yüklendi' in m['text'], 3)
-            assert ev and ev['text'] == 'HEPGO panelinden görev yüklendi: 2 nokta', ev
+            assert ev and ev['text'] == 'Hepgo panelinden görev yüklendi: 2 nokta', ev
         assert ok(a.get(f'/api/drone/sim/sessions/{sid}'))['route'][1]['alt'] == 50.0
         assert pump(live, K, 3, lambda: K['state'].get('mission_count') == 3), K['state'].get('mission_count')
         assert cmd('h5', 'set_mode', {'mode': 'AUTO'})['ok'] is True and pump(live, K, 3, lambda: K['state'].get('mode') == 'AUTO')
@@ -1800,7 +1800,7 @@ def param_testleri(a, c1, sitl, mon):
     # REST: export (.param), tek sil, import (yorum/boşluk/virgül; hariç ve bozuk atlanır), sıfırla, yetki
     ex = a.get(f'{P}/export')
     assert ex.status_code == 200 and ex.headers['content-disposition'] == f'attachment; filename="{pd_["code"]}.param"', ex.headers
-    assert ex.text.splitlines()[0].startswith('#NOTE: HEPGO') and 'WP_RADIUS,123' in ex.text and 'ANGLE_MAX,2500' in ex.text and 'WPNAV_SPEED,1234' in ex.text, ex.text
+    assert ex.text.splitlines()[0].startswith('#NOTE: Hepgo') and 'WP_RADIUS,123' in ex.text and 'ANGLE_MAX,2500' in ex.text and 'WPNAV_SPEED,1234' in ex.text, ex.text
     ok(a.delete(f'{P}/WP_RADIUS'))
     assert a.delete(f'{P}/WP_RADIUS').status_code == 404
     assert [x['name'] for x in ok(a.get(P))['items']] == ['ANGLE_MAX', 'WPNAV_SPEED']
@@ -2020,7 +2020,7 @@ def runs_testleri(a, c1, sitl, mon):
     assert it['scripts_count'] == 2 and it['has_scripts'] and it['scripts_path'] == f"sim_runs/{it['id']}/scripts.zip", it
     assert it['started_at'] == s['created_at'] and it['ended_at'] and it['duration_s'] is not None and it['end_reason'] == 'kapatildi' and it['can_delete'] is True
     metin = (config.DATA_DIR / it['params_path']).read_text(encoding='utf-8')
-    assert metin.startswith('#NOTE: HEPGO Uçuş Simülatörü oturum #') and 'WP_RADIUS,90\n' in metin and 'ARSPD_FBW_MIN,12.5\n' in metin and 'RTL_ALT,100\n' in metin, metin
+    assert metin.startswith('#NOTE: Hepgo Uçuş Simülatörü oturum #') and 'WP_RADIUS,90\n' in metin and 'ARSPD_FBW_MIN,12.5\n' in metin and 'RTL_ALT,100\n' in metin, metin
     assert ok(a.get(f"{R}/{it['id']}"))['id'] == it['id'] and a.get(f'{R}/999999').status_code == 404
     # MASTER yetkisi: admin (master değil) ve salt okuyan → 403; master → dosyalar
     assert a.get(f"{R}/{it['id']}/params").status_code == 403 and a.get(f"{R}/{it['id']}/scripts").status_code == 403

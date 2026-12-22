@@ -21,7 +21,7 @@ const msg = (el, text, kind = 'err') => { el.innerHTML = text ? `<div class="msg
 function rightText(k, r) {
   if (k === 'mt') return 'Tüm uygulamalar, tam erişim';
   if (k === 'hz') return `Günde ${money(r.token_gun)} token`;
-  if (k === 'gt') return r.dron == null ? 'Sınırsız dron, sürü uçuşu' : r.dron <= 1 ? 'Tek dron' : `${r.dron} drona kadar sürü uçuşu`;
+  if (k === 'gt') return `Göktungu Başlangıç (${r.pilot || 1} pilot)`;
   if (k === 'hp') return !r.sirket ? 'Bu pakette erişim yok' : r.kullanici <= 1 ? 'Tek kullanıcılı şirket' : `${r.kullanici} kullanıcıya kadar şirket`;
   return '';
 }
@@ -75,7 +75,8 @@ function buyBox() {
     <div class="row2"><div><label>İl</label><input id="b_city" maxlength="50" value="${esc(b.city || '')}" autocomplete="address-level1"></div>
     <div><label>Şirket unvanı (isteğe bağlı)</label><input id="b_company" maxlength="150" value="${esc(b.company || '')}"></div></div>
     <label>Vergi dairesi (isteğe bağlı)</label><input id="b_tax_office" maxlength="80" value="${esc(b.tax_office || '')}">
-    <p class="hint">Bu bilgiler faturanız ve ödeme güvenliği için ödeme kuruluşu iyzico'ya iletilir. Kart bilgileriniz bir sonraki adımda iyzico'nun güvenli formuna girilir.</p>`;
+    <p class="hint">Bu bilgiler faturanız ve ödeme güvenliği için ödeme kuruluşu iyzico'ya iletilir. Kart bilgileriniz bir sonraki adımda iyzico'nun güvenli formuna girilir.</p>
+    <p class="hs-iyz"><img src="/hs/img/iyzico-ile-ode.png" alt="iyzico ile Öde" width="176" height="26"></p>`;
   return `<section class="box"><h2>${live ? 'Paketi değiştir' : 'Paket seç'}</h2>${off}
     ${live ? '' : `<div class="seg"><button type="button" data-p="aylik" class="${period === 'aylik' ? 'on' : ''}">Aylık</button><button type="button" data-p="yillik" class="${period === 'yillik' ? 'on' : ''}">Yıllık (2 ay bizden)</button></div>`}
     <div class="pick">${cards}</div>${live ? '<p class="hint">Üst pakete geçiş hemen, alt pakete geçiş dönem sonunda uygulanır.</p>' : ''}${form}${consentHtml()}

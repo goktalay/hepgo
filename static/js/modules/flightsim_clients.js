@@ -62,7 +62,7 @@ export function clientsCard({ canWrite, onCount = null }) {
       h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' } },
         h('h3', { style: { margin: 0 } }, tr('CAYSIM istemcileri ({n})', { n: rows.length })),
         canWrite ? h('button', { class: 'btn sm primary', onclick: () => addForm(platforms, refresh) }, 'İstemci ekle') : null),
-      h('p', { class: 'small muted' }, 'CAYSIM, Unreal Engine 5 + Cesium ile çalışan masaüstü görselleştirme istemcisidir; fizik ve SITL HEPGO\'da kalır. İstemci, kodla bağlanır; açtığı oturumlar "Açık Oturumlar" sekmesinde CAYSIM rozetiyle görünür.'),
+      h('p', { class: 'small muted' }, 'CAYSIM, Unreal Engine 5 + Cesium ile çalışan masaüstü görselleştirme istemcisidir; fizik ve SITL Hepgo\'da kalır. İstemci, kodla bağlanır; açtığı oturumlar "Açık Oturumlar" sekmesinde CAYSIM rozetiyle görünür.'),
       rows.length ? h('div', { class: 'fs-open-list' }, rows.map(c => h('div', { class: 'fs-open-row' },
         h('div', { class: 'fs-open-main' }, h('b', null, c.name),
           c.active ? null : h('span', { class: 'badge gray' }, 'Pasif'),

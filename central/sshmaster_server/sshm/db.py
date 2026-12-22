@@ -15,12 +15,21 @@ def now():
     return time.strftime('%Y-%m-%dT%H:%M:%S')
 
 
+_DUZ = str.maketrans('çğıöşüâîû', 'cgiosuaiu')
+
+
+def duz(s):
+    """Arama için yalın biçim: Türkçe büyük/küçük harf ve aksan farkı gözetilmez (Şimşek = şimşek = simsek). SQL'de duz(sütun) olarak da çağrılır."""
+    return str(s or '').replace('İ', 'i').replace('I', 'ı').lower().translate(_DUZ)
+
+
 def connect():
     settings.DATA_DIR.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, timeout=10)
     conn.row_factory = sqlite3.Row
     conn.execute('PRAGMA journal_mode=WAL')
     conn.execute('PRAGMA foreign_keys=ON')
+    conn.create_function('duz', 1, duz, deterministic=True)
     try:
         os.chmod(DB_PATH, 0o600)
     except OSError:
@@ -41,7 +50,9 @@ CREATE TABLE IF NOT EXISTS users (
     dl_token TEXT NOT NULL UNIQUE,                 -- kişiye özel indirme bağlantısı (/indir/<token>); yalnız aynı kullanıcı oturumuyla çalışır
     note TEXT,
     created_at TEXT NOT NULL,
-    last_login TEXT
+    last_login TEXT,
+    role TEXT NOT NULL DEFAULT 'uye',              -- uye | yonetici (Skyrex Yönetim paneli; SSHM_ADMIN_EMAILS ya da tools/yonetici.py)
+    kind TEXT NOT NULL DEFAULT 'bireysel'          -- bireysel | kurumsal
 );
 CREATE TABLE IF NOT EXISTS sessions (
     id INTEGER PRIMARY KEY,
@@ -252,6 +263,41 @@ CREATE INDEX IF NOT EXISTS ix_pay_events_ref ON pay_events(ref);
 """
 
 
+# ---------------- Skyrex Hesabım + Yönetim paneli (README › Hesabım ve Yönetim paneli) ----------------
+PANEL_SCHEMA = """
+CREATE TABLE IF NOT EXISTS events (                -- hesap olay günlüğü (giriş, çıkış, indirme, yönetici işlemi …); 400 gün saklanır (olay.temizle)
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,   -- hesap silinince kayıt e-postayla kalır
+    email TEXT,
+    at REAL NOT NULL,                              -- epoch saniye
+    kind TEXT NOT NULL,                            -- kayit | dogrulama | giris | giris_hatali | cikis | sifre | sifre_sifirlama | oturum_kapat |
+                                                   -- urun_giris | indirme | paket | odeme | yonetim | hesap
+    product TEXT,                                  -- ürün / uygulama kodu (hz, gt, hp, mt, sm …)
+    ip TEXT, ua TEXT, device TEXT,
+    detail TEXT,                                   -- JSON (gizli veri, parola ya da özet ASLA yazılmaz)
+    actor_id INTEGER                               -- yönetici işleminde işlemi yapan yönetici
+);
+CREATE INDEX IF NOT EXISTS ix_events_user ON events(user_id, at);
+CREATE INDEX IF NOT EXISTS ix_events_at ON events(at);
+CREATE INDEX IF NOT EXISTS ix_events_kind ON events(kind, at);
+CREATE TABLE IF NOT EXISTS product_cache (         -- ürün bağlayıcı yanıtı (urunler.py): son başarılı gövde; hata olursa bayat olarak sunulur
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    product TEXT NOT NULL,
+    fetched_at REAL NOT NULL,
+    body TEXT NOT NULL,
+    PRIMARY KEY (user_id, product)
+);
+CREATE TABLE IF NOT EXISTS usage_daily (           -- ürün özetlerindeki günlük seri (kullanım grafikleri ve yönetim toplamları)
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    product TEXT NOT NULL,
+    day TEXT NOT NULL,                             -- YYYY-MM-DD
+    metric TEXT NOT NULL,
+    value REAL NOT NULL,
+    PRIMARY KEY (user_id, product, day, metric)
+);
+"""
+
+
 def _cols(conn, table):
     return {r[1] for r in conn.execute(f'PRAGMA table_info({table})')}
 
@@ -286,6 +332,12 @@ def _migrate(conn):
     if 'downloads' in tables and 'app' not in _cols(conn, 'downloads'):
         conn.execute("ALTER TABLE downloads ADD COLUMN app TEXT NOT NULL DEFAULT 'sm'")
     conn.execute('PRAGMA legacy_alter_table=OFF')
+    if 'users' in tables:   # Skyrex paneli: rol ve hesap türü (var olan hesaplar üye / bireysel olur)
+        cols = _cols(conn, 'users')
+        if 'role' not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'uye'")
+        if 'kind' not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN kind TEXT NOT NULL DEFAULT 'bireysel'")
 
 
 def init():
@@ -293,7 +345,18 @@ def init():
         _migrate(conn)
         conn.executescript(SCHEMA)
         conn.executescript(UYELIK_SCHEMA)
+        conn.executescript(PANEL_SCHEMA)
         # v1 kullanıcıları: SSH Master lisansı ve mevcut senkron tercihi (yalnız eksik satırlar)
         conn.execute("""INSERT OR IGNORE INTO user_apps (user_id, app, license, sync_enabled, created_at)
                         SELECT id, 'sm', 'AKTIF', sync_enabled, created_at FROM users""")
         conn.commit()
+
+
+def yonetici_ata(conn, emails):
+    """SSHM_ADMIN_EMAILS: listedeki e-postalara sahip AKTIF hesaplar yönetici yapılır (doğrulanmamış / askıdaki hesaba rol verilmez).
+    Listeden çıkarılan hesabın rolü kendiliğinden DÜŞMEZ (tools/yonetici.py --kaldir ya da Yönetim paneli). Dönüş: yeni atanan sayısı."""
+    n = 0
+    for e in emails:
+        n += conn.execute("UPDATE users SET role = 'yonetici' WHERE email = ? AND status = 'AKTIF' AND role != 'yonetici'", (e.strip().lower(),)).rowcount
+    conn.commit()
+    return n

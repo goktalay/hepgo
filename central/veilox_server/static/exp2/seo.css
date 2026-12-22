@@ -1,0 +1,52 @@
+/* hepgo.com SEO eki: (1) ana sayfada width/height verilen görsellerin oranını korur, modül kartlarındaki iç bağlantılar;
+   (2) /on-muhasebe-programi gibi içerik sayfalarının (static/exp2/sayfa/*.html) düzeni. Renkler inline.css / kit-theme.css
+   değişkenlerinden gelir; gece teması kendiliğinden uyar. */
+.hero-shot, .gt-shot, .shot-grid img, .pg-shot img { height: auto; }
+.social.beta-line { padding: 64px 0 34px; }
+.social.beta-line p { margin-bottom: 0; }
+.social.beta-line strong { color: var(--ink); }
+.dcard a.more { display: inline-block; margin-top: 14px; font-size: 13.5px; font-weight: 600; color: #fff; border-bottom: 1px solid rgba(255,255,255,.35); padding-bottom: 1px; }
+.dcard a.more:hover { border-bottom-color: #fff; }
+.dcard .more-row { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+
+/* ---- içerik sayfaları ---- */
+.pg { padding: 150px 0 40px; }
+.pg .wrap { max-width: 860px; }
+.pg-crumb { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--mut); margin-bottom: 22px; }
+.pg-crumb a { color: var(--body); }
+.pg-crumb a:hover { color: var(--ink); }
+.pg h1 { font-size: 48px; font-weight: 800; letter-spacing: -.035em; line-height: 1.1; margin-bottom: 18px; }
+.pg-lead { font-size: 18px; line-height: 1.65; color: var(--body); margin-bottom: 28px; }
+.pg-act { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 14px; }
+.pg-act .btn { font-size: 15px; padding: 13px 26px; }
+.pg-micro { font-size: 13px; color: var(--mut); margin-bottom: 44px; }
+.pg-shot { margin: 0 0 48px; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; box-shadow: var(--sh-card); background: var(--soft); }
+.pg-shot img { width: 100%; display: block; }
+.pg-shot figcaption { padding: 12px 18px; font-size: 13.5px; color: var(--body); border-top: 1px solid var(--line); }
+.pg h2 { font-size: 28px; font-weight: 700; letter-spacing: -.025em; line-height: 1.2; margin: 46px 0 14px; }
+.pg h3 { font-size: 18px; font-weight: 700; margin: 26px 0 8px; }
+.pg p, .pg li { font-size: 16px; line-height: 1.7; color: var(--body); }
+.pg p { margin-bottom: 14px; }
+.pg ul, .pg ol { margin: 0 0 16px 22px; }
+.pg li { margin-bottom: 7px; }
+.pg p b, .pg li b { color: var(--ink); }
+.pg article a { color: var(--ink); font-weight: 600; border-bottom: 1px solid var(--line); }
+.pg article a:hover { border-bottom-color: var(--ink); }
+.pg article a.btn { border-bottom: 0; }
+.pg article a.btn-dark { color: #fff; }
+html[data-theme=dark] .pg article a.btn-dark { color: #0b0b10; }
+.pg-note { border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--soft); padding: 16px 20px; font-size: 14.5px; margin: 22px 0; }
+.pg-table { width: 100%; border-collapse: collapse; margin: 8px 0 22px; font-size: 15px; }
+.pg-table th, .pg-table td { text-align: start; vertical-align: top; padding: 12px 14px; border-bottom: 1px solid var(--line); color: var(--body); line-height: 1.55; }
+.pg-table th { color: var(--ink); font-weight: 700; }
+.pg-tablewrap { overflow-x: auto; }
+.pg-faq details { border: 1px solid var(--line); border-radius: var(--r-md); margin-bottom: 12px; background: var(--card, #fff); }
+.pg-faq summary { cursor: pointer; padding: 18px 22px; font-size: 16px; font-weight: 600; color: var(--ink); }
+.pg-faq details p { padding: 0 22px 18px; margin: 0; font-size: 15px; }
+.pg-rel { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin: 10px 0 0; list-style: none; }
+.pg-rel li { margin: 0; }
+.pg-rel a { display: block; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 14px 16px; font-size: 15px; border-bottom: 1px solid var(--line); background: var(--card, #fff); }
+.pg-cta { padding: 70px 0 100px; }
+.pg-cta h2 { font-size: 36px; }
+@media (max-width: 900px) { .pg { padding-top: 120px; } .pg h1 { font-size: 34px; } .pg h2 { font-size: 23px; } .pg-lead { font-size: 16.5px; } }
+.pg-logo { border-radius: 7px; display: block; }

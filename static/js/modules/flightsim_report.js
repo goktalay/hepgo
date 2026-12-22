@@ -15,7 +15,7 @@ import { ENGAGE_BONUS } from './flightsim_targets.js';
 import { gpwsReportLine, gpwsReportSection } from './flightsim_gpws_ui.js';   // §42 uçuş uyarıları + disiplin puanı
 
 const REASON = { terrain: 'arazi', water: 'su', building: 'bina', sitl_hit: 'SITL yer teması (fizik)', sitl: 'SITL (otopilot çarpışma algısı)', manual: 'el ile', servo_trigger: 'servo tetik' };
-const SOURCE = { mp: 'Mission Planner', hepgo: 'HEPGO paneli' };
+const SOURCE = { mp: 'Mission Planner', hepgo: 'Hepgo paneli' };
 const f1 = v => (v == null || !Number.isFinite(Number(v)) ? '—' : Number(v).toFixed(1));
 const f0 = v => (v == null || !Number.isFinite(Number(v)) ? '—' : String(Math.round(Number(v))));
 const ll = (p, d = 6) => (p && p.lat != null ? `${Number(p.lat).toFixed(d)}, ${Number(p.lon).toFixed(d)}` : '—');

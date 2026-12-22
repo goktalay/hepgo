@@ -48,7 +48,7 @@ DEFAULT_SITE = os.environ.get('MT_DEFAULT_SITE', 'sm')         # tanınmayan Hos
 # Google Analytics ölçüm kimlikleri (gizli değildir; yalnız tanıtım sayfalarına, ziyaretçi izin verince yüklenir — kit.js)
 GA_IDS = {} if os.environ.get('MT_GA_OFF') == '1' else {
     'sm': 'G-BYC3QW5M7K', 'fm': 'G-0SW2PWQ7L6', 'sq': 'G-B86095ZLQB', 'np': 'G-3YL6GD9GWP', 'cv': 'G-TERFDLKWWQ', 'mt': 'G-7SLLGSBLGD'}
-LEGAL_PROVIDER = os.environ.get('MT_LEGAL_PROVIDER', 'SKYREX HAVACILIK TEKNOLOJİ A.Ş.')   # gizlilik sayfasında veri sorumlusu
+LEGAL_PROVIDER = os.environ.get('MT_LEGAL_PROVIDER', 'Skyrex Havacılık Teknoloji A.Ş.')   # gizlilik sayfasında veri sorumlusu
 LEGAL_DATE = '16 Ekim 2026'
 RELEASE_KEYS = {'sm': os.environ.get('SSHM_RELEASE_KEY', ''), 'fm': os.environ.get('FTPM_RELEASE_KEY', ''), 'sq': os.environ.get('SQLM_RELEASE_KEY', ''),
                 'np': os.environ.get('NOTEPADM_RELEASE_KEY', ''), 'cv': os.environ.get('CONVERTM_RELEASE_KEY', ''),
@@ -91,7 +91,7 @@ KDF_ITER = 310_000
 HESAP_URL = os.environ.get('HESAP_PUBLIC_URL', 'https://hesap.skyrex.com.tr').rstrip('/')
 SITE_URLS['hs'] = HESAP_URL
 # Satıcı (yasal sayfalar, mesafeli satış sözleşmesi, e-postalar). Telefon boşsa sayfalarda gösterilmez.
-SELLER = {'unvan': os.environ.get('HESAP_SELLER_NAME', 'SKYREX HAVACILIK TEKNOLOJİ ANONİM ŞİRKETİ'),
+SELLER = {'unvan': os.environ.get('HESAP_SELLER_NAME', 'Skyrex Havacılık Teknoloji Anonim Şirketi'),
           'adres': os.environ.get('HESAP_SELLER_ADDRESS', 'Mustafa Kemal Mah. Dumlupınar Blv. No: 266 A İç Kapı No: 18 Çankaya / Ankara'),
           'vergi_dairesi': os.environ.get('HESAP_SELLER_TAX_OFFICE', 'Maltepe'),
           'vkn': os.environ.get('HESAP_SELLER_VKN', '7721766628'),
@@ -113,14 +113,30 @@ def _csv(name, default):
     return tuple(x.strip() for x in os.environ.get(name, default).split(',') if x.strip())
 
 
+def _url(name, default=''):
+    """Ürün bağlayıcı / giriş adresi: yalnız http(s) (başka şema ya da bozuk değer → boş = bağlayıcı kapalı)."""
+    v = os.environ.get(name, default).strip().rstrip('/')
+    return v if v.startswith(('https://', 'http://')) else ''
+
+
 PRODUCTS = {
     'mt': {'ad': 'Mastertool', 'site': PORTAL_URL, 'donus': (), 'secret': ''},   # aynı veritabanı: tek giriş ve iç uç gerekmez
     'hz': {'ad': 'Hürzeka', 'site': os.environ.get('HURZEKA_PUBLIC_URL', 'https://hurzeka.com').rstrip('/'),
            'donus': _csv('HURZEKA_SSO_RETURN', 'https://hurzeka.com/api/skyrex/donus'), 'secret': os.environ.get('HURZEKA_UYELIK_SECRET', '')},
-    'gt': {'ad': 'GÖKTUNGU', 'site': os.environ.get('GOKTUNGU_PUBLIC_URL', 'https://goktungu.com').rstrip('/'),
+    'gt': {'ad': 'Göktungu', 'site': os.environ.get('GOKTUNGU_PUBLIC_URL', 'https://goktungu.com').rstrip('/'),
            'donus': _csv('GOKTUNGU_SSO_RETURN', 'https://goktungu.com/api/genel/skyrex_donus'), 'secret': os.environ.get('GOKTUNGU_UYELIK_SECRET', '')},
-    'hp': {'ad': 'HEPGO', 'site': os.environ.get('HEPGO_PUBLIC_URL', 'https://hepgo.com').rstrip('/'),
+    'hp': {'ad': 'Hepgo', 'site': os.environ.get('HEPGO_PUBLIC_URL', 'https://hepgo.com').rstrip('/'),
            'donus': _csv('HEPGO_SSO_RETURN', 'https://hepgo.com/api/skyrex/donus'), 'secret': os.environ.get('HEPGO_UYELIK_SECRET', '')},
 }
+# Bizim olmayan abonelik bildirimlerinin aktarılacağı adresler (aynı iyzico hesabıyla kendi aboneliğini yürüten sistemler)
+IYZICO_RELAY_URLS = _csv('IYZICO_RELAY_URLS', '')
+# Hesabım + Yönetim paneli (panel_api.py, urunler.py): ürünün kullanım özeti uçlarının kökü (ozet_url; boşsa bağlayıcı "hazır değil")
+# ve Hesabım'daki "ürüne git" düğmesinin gittiği tek giriş başlangıcı (giris_url; boşsa ürünün site adresi). Adresler YALNIZ buradan okunur.
+PRODUCTS['mt'] |= {'ozet_url': '', 'giris_url': ''}
+PRODUCTS['hz'] |= {'ozet_url': _url('HURZEKA_OZET_URL', 'https://hurzeka.com/api/skyrex'), 'giris_url': _url('HURZEKA_GIRIS_URL', 'https://hurzeka.com/api/skyrex/giris')}
+PRODUCTS['gt'] |= {'ozet_url': _url('GOKTUNGU_OZET_URL'), 'giris_url': _url('GOKTUNGU_GIRIS_URL')}
+PRODUCTS['hp'] |= {'ozet_url': _url('HEPGO_OZET_URL'), 'giris_url': _url('HEPGO_GIRIS_URL')}
+ADMIN_EMAILS = tuple(x.lower() for x in _csv('SSHM_ADMIN_EMAILS', ''))   # açılışta bu e-postalı AKTIF hesaplar yönetici yapılır
+EVENT_DAYS = 400               # olay günlüğü (events) saklama süresi
 SSO_CODE_SECONDS = 60          # tek giriş kodu: tek kullanımlık, bu kadar saniye geçerli
 UNPAID_GRACE_DAYS = 7          # ödeme alınamayınca paket bu kadar gün daha açık kalır (iyzico yeniden dener), sonra Ücretsiz

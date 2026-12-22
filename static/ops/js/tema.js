@@ -82,7 +82,7 @@ btnAcik.addEventListener("click", () => temaUygula("acik", true));
       .getAttribute("data-tema") === "acik";
     const yol = acik ? "goktungu_acik.webp" : "goktungu.webp";
     if (!img.src.endsWith(yol)) img.src = yol;
-    img.alt = "GÖKTUNGU Komuta Kontrol";
+    img.alt = "Göktungu Komuta Kontrol";
   }
   logoSec();
   // Tema degisimi `data-tema` niteligi uzerinden yapiliyor; nitelik

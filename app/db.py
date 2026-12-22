@@ -3250,6 +3250,14 @@ def _migrate(conn):
         conn.execute('ALTER TABLE users ADD COLUMN pin_hash TEXT')
     if 'support_until' not in user_cols:   # merkez destek: onaylı geçici master-benzeri oturumun bitiş zamanı
         conn.execute('ALTER TABLE users ADD COLUMN support_until TEXT')
+    # Skyrex hesabıyla giriş (app/routers/skyrex.py): kullanıcı ilk girişte Skyrex hesabına bağlanır; giriş kaydında yol işareti
+    if 'skyrex_id' not in user_cols:
+        conn.execute('ALTER TABLE users ADD COLUMN skyrex_id INTEGER')
+    conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS ux_users_skyrex ON users(skyrex_id) WHERE skyrex_id IS NOT NULL')
+    if 'via' not in {r[1] for r in conn.execute('PRAGMA table_info(login_logs)')}:
+        conn.execute('ALTER TABLE login_logs ADD COLUMN via TEXT')   # NULL = şifre / PIN / yüz; 'skyrex' = Skyrex hesabıyla
+    conn.execute('CREATE INDEX IF NOT EXISTS ix_login_at ON login_logs(at)')   # günlük giriş sayımı (özet) tabloyu taramasın
+    conn.execute('CREATE TABLE IF NOT EXISTS skyrex_bilet (ozet TEXT PRIMARY KEY, at TEXT NOT NULL)')   # kullanılmış giriş biletleri (tek kullanım)
     # KVKK: açık rıza kaydına sürüm (giriş onayı sürüm değişince yeniden istenir)
     kc_cols = {r[1] for r in conn.execute('PRAGMA table_info(kvkk_consent)')}
     if kc_cols and 'version' not in kc_cols:

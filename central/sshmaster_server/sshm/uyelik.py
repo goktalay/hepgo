@@ -9,7 +9,7 @@ import json
 import re
 import time
 
-from . import db, iyzico, settings
+from . import db, iyzico, olay, settings
 
 PERIODS = {'aylik': ('monthly', 'MONTHLY', 31), 'yillik': ('yearly', 'YEARLY', 366)}   # dönem → (fiyat sütunu, iyzico aralığı, gün)
 HZ_ALL = ['think', 'search', 'documents', 'images', 'office', 'voice', 'media', 'faces', 'archive', 'model', 'code']
@@ -17,20 +17,22 @@ DEFAULT_PLANS = [
     {'key': 'ucretsiz', 'name': 'Ücretsiz', 'sort': 0, 'monthly': 0, 'yearly': 0, 'rights': {
         'mt': {'erisim': 'tam'},
         'hz': {'token_gun': 30000, 'ozellikler': ['think', 'documents', 'images']},
-        'gt': {'pilot': 1, 'dron': 1, 'suru': False},
+        'gt': {'paket': 'baslangic', 'pilot': 1},
         'hp': {'sirket': False, 'kullanici': 0}}},
     {'key': 'silver', 'name': 'Silver', 'sort': 10, 'monthly': 249, 'yearly': 2490, 'rights': {
         'mt': {'erisim': 'tam'},
         'hz': {'token_gun': 300000, 'ozellikler': ['think', 'documents', 'images', 'search', 'office', 'voice', 'archive', 'code']},
-        'gt': {'pilot': 1, 'dron': 3, 'suru': True},
+        'gt': {'paket': 'baslangic', 'pilot': 1},
         'hp': {'sirket': True, 'kullanici': 1}}},
     {'key': 'gold', 'name': 'Gold', 'sort': 20, 'monthly': 990, 'yearly': 9900, 'rights': {
         'mt': {'erisim': 'tam'},
         'hz': {'token_gun': 1500000, 'ozellikler': HZ_ALL},
-        'gt': {'pilot': 1, 'dron': None, 'suru': True},          # None = sınırsız
+        'gt': {'paket': 'baslangic', 'pilot': 1},   # GÖKTUNGU koltuk başına satılır: ek pilot ve kurumsal lisans goktungu.com'daki kendi aboneliğiyle (aynı iyzico hesabı)
         'hp': {'sirket': True, 'kullanici': 5}}},
 ]
 FREE = 'ucretsiz'
+OLAY_TURU = {'abonelik_etkin': 'paket', 'abonelik_iptal': 'paket', 'paket_yukseltildi': 'paket', 'paket_dusurme_planlandi': 'paket',
+             'paket_verildi': 'paket', 'odeme_basarisiz': 'odeme'}   # pay_events türü → events türü (olay.py)
 IYZ_PRODUCT_NAME = 'Skyrex Üyelik'
 _checked = {}   # user_id → son iyzico eşitleme anı (gereksiz sorgu olmasın)
 
@@ -66,6 +68,12 @@ def plan(conn, key):
 def _log(conn, uid, kind, ref=None, body=None):
     conn.execute('INSERT INTO pay_events (user_id, kind, ref, body, at) VALUES (?,?,?,?,?)',
                  (uid, kind, ref, json.dumps(body, ensure_ascii=False)[:8000] if body is not None else None, db.now()))
+    # hesap olay günlüğü (Hesabım / Yönetim paneli): paket ve ödeme olayları; yalnız paket / dönem / durum yazılır (ödeme verisi yok)
+    tur = OLAY_TURU.get(kind) or ('odeme' if kind.startswith('subscription.') else None)
+    if tur and uid:
+        b = body if isinstance(body, dict) else {}
+        olay.yaz(conn, tur, user_id=uid, email=(conn.execute('SELECT email FROM users WHERE id = ?', (uid,)).fetchone() or [None])[0],
+                 detail={'islem': kind} | {k: b[k] for k in ('plan', 'period', 'status', 'days') if isinstance(b.get(k), (str, int, float))})
 
 
 # ---------------- geçerli paket ----------------
@@ -191,7 +199,7 @@ def ensure_refs(conn, key, period):
     if r[f'iyz_{col}'] and r[f'iyz_{col}_price'] is not None and abs(r[f'iyz_{col}_price'] - price) < 0.005:
         return r[f'iyz_{col}']
     prod = conn.execute('SELECT iyz_product FROM plans WHERE iyz_product IS NOT NULL LIMIT 1').fetchone()
-    prod = prod[0] if prod else iyzico.product_create(IYZ_PRODUCT_NAME, 'Mastertool, Hürzeka, GÖKTUNGU ve HEPGO için tek üyelik')
+    prod = prod[0] if prod else iyzico.product_create(IYZ_PRODUCT_NAME, 'Mastertool, Hürzeka, Göktungu ve Hepgo için tek üyelik')
     conn.execute('UPDATE plans SET iyz_product = ?', (prod,))
     conn.commit()   # ürün referansı plan açılamasa da kalsın (ikinci ürün açılmasın)
     ref = iyzico.plan_create(prod, f"{r['name']} {'Aylık' if period == 'aylik' else 'Yıllık'} {price:.0f} TL", price, PERIODS[period][1])
@@ -274,6 +282,11 @@ def _apply_status(conn, sub, st, pend, paid_now=False):
     elif st in (iyzico.CANCELED, iyzico.EXPIRED):
         conn.execute('UPDATE subscriptions SET status = ?, canceled_at = COALESCE(canceled_at, ?), period_end = COALESCE(period_end, ?), '
                      'updated_at = ? WHERE user_id = ?', (st, db.now(), now, db.now(), sub['user_id']))
+
+
+def owns(conn, ref):
+    """Abonelik başvuru kodu bu merkezin mi (yoksa aynı iyzico hesabını kullanan başka bir sistemin mi)?"""
+    return bool(ref and conn.execute('SELECT 1 FROM subscriptions WHERE iyz_ref = ? OR iyz_next_ref = ?', (ref, ref)).fetchone())
 
 
 def event(conn, ev):

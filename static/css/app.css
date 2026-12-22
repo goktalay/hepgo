@@ -10892,3 +10892,5 @@ html[dir="rtl"] .module-toolbar.filters:has(> .input, > select, > input, > label
 .ivc-yd.mix { background: var(--primary-soft); color: var(--primary); }
 .ivc-yd.today { outline: 2px solid var(--primary); }
 @media (max-width: 800px) { .iv-row { grid-template-columns: 1fr 1fr; } .ivc-mcell { min-height: 70px; } .ivc-ev b { display: none; } .ivc-thead, .ivc-tbody { grid-template-columns: 40px repeat(7, minmax(0, 1fr)); } }
+/* Giriş ekranı: Skyrex hesabıyla giriş (ikincil düğme; bağlantı olduğundan metin ortalanır) */
+.login-skyrex { display: flex; align-items: center; justify-content: center; text-decoration: none; }

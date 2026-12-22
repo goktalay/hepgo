@@ -557,7 +557,7 @@ def rapor_metni(d):
     sat.append(f"En yüksek AGL {fl.get('max_agl') or 0} m · en yüksek hız {fl.get('max_speed') or 0} m/s · mesafe {round((fl.get('dist_m') or 0) / 1000, 2)} km · ARM {fl.get('arm_count') or 0}")
     if ms:
         e = ms.get('end') or {}
-        sat.append(f"Görev: {ms.get('count')} WP ({'Mission Planner' if ms.get('source') == 'mp' else 'HEPGO'}) · bitiş {e.get('lat')}, {e.get('lon')}")
+        sat.append(f"Görev: {ms.get('count')} WP ({'Mission Planner' if ms.get('source') == 'mp' else 'Hepgo'}) · bitiş {e.get('lat')}, {e.get('lon')}")
     if cr:
         sat.append(f"ÇARPIŞMA: {cr.get('lat')}, {cr.get('lon')} · {cr.get('speed')} m/s · {SEBEP_ADLARI.get(cr.get('reason'), cr.get('reason'))}")
     if dev:

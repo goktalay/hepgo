@@ -473,12 +473,12 @@ export async function renderSettings(view, ctx, { changePassword, modules }, sub
       clear(box,
         h('h4', { class: 'set-sub' }, 'Uygulama bildirimleri (bu cihaz)'),
         h('p', { class: 'small muted', style: { marginTop: '-4px' } },
-          'HEPGO uygulaması; arama, mesaj, telsiz ve uyarı bildirimlerini doğrudan telefonun işletim sistemi üzerinden gösterir. Uygulama kapalı ya da ekran kilitliyken de gelir — ayrı bir "masaüstü bildirimi" ayarı gerekmez.'),
+          'Hepgo uygulaması; arama, mesaj, telsiz ve uyarı bildirimlerini doğrudan telefonun işletim sistemi üzerinden gösterir. Uygulama kapalı ya da ekran kilitliyken de gelir — ayrı bir "masaüstü bildirimi" ayarı gerekmez.'),
         h('div', { class: 'set-push-row' },
           h('span', { class: `badge ${perm === 'granted' ? 'green' : 'gray'}` },
             perm === 'granted' ? '✓ Bildirim izni verildi' : perm === 'denied' ? '✕ Bildirim izni kapalı' : 'İzin bekleniyor'),
           perm !== 'granted' ? askBtn : null),
-        perm === 'denied' ? h('p', { class: 'small warn-text' }, 'Telefon Ayarlar › Uygulamalar › HEPGO › Bildirimler bölümünden açabilirsiniz.') : null);
+        perm === 'denied' ? h('p', { class: 'small warn-text' }, 'Telefon Ayarlar › Uygulamalar › Hepgo › Bildirimler bölümünden açabilirsiniz.') : null);
     };
     draw();
     return box;
@@ -746,7 +746,7 @@ export async function renderSettings(view, ctx, { changePassword, modules }, sub
     { key: 'privacy', title: 'Gizlilik', desc: 'Çevrimiçi durumu, okundu / iletildi bilgisi, mesajlar', icon: 'lock',
       body: () => card('Gizlilik', 'Diğer kullanıcıların sizinle ilgili neler görebileceği.',
         toggle(s.privacy, 'hide_online', 'Çevrimiçi durumumu gizle', 'Aktif kullanıcılar listesinde ve mesajlaşmada görünmezsiniz (sistem yöneticisi hariç)'),
-        toggle(s.privacy, 'share_location_web', 'Web\'de konumumu paylaş', 'Tarayıcıdan girdiğinizde (HEPGO sekmesi açıkken) konumunuz Canlı Konum haritasına gönderilir; KVKK açık rızanız ve tarayıcı izniyle. Kapatınca durur.', async cb => { if (cb.checked) (await import('../weblocation.js')).initWebLocation(ctx, () => true); else (await import('../weblocation.js')).stopWebLocation(); }),
+        toggle(s.privacy, 'share_location_web', 'Web\'de konumumu paylaş', 'Tarayıcıdan girdiğinizde (Hepgo sekmesi açıkken) konumunuz Canlı Konum haritasına gönderilir; KVKK açık rızanız ve tarayıcı izniyle. Kapatınca durur.', async cb => { if (cb.checked) (await import('../weblocation.js')).initWebLocation(ctx, () => true); else (await import('../weblocation.js')).stopWebLocation(); }),
         h('h4', { class: 'set-sub' }, 'Mesaj bilgileri'),
         h('p', { class: 'small muted', style: { marginTop: '-4px' } }, 'WhatsApp’taki gibi: ✓ gönderildi · ✓✓ iletildi · mavi ✓✓ okundu. Bir bilgiyi kapatırsanız karşı taraflar onu sizden alamaz, siz de başkalarınınkini göremezsiniz.'),
         toggle(s.privacy, 'hide_read', 'Okundu bilgisini gönderme', 'Mesajı açtığınızda karşı tarafta mavi çift tik görünmez'),

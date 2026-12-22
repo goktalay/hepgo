@@ -72,7 +72,7 @@ function pwRules(p) { return p.length >= 8; }
 // ---------- sayfalar ----------
 function pageRegister() {
   document.title = `${t('Hesap oluştur')} — ${SNAME}`;
-  view.innerHTML = `${mtWith()}<h1>${t('Hesap oluşturun')}</h1><p class="muted small">${SITE === 'hs' ? t('Tek Skyrex hesabı Mastertool, Hürzeka, GÖKTUNGU ve HEPGO için geçerlidir.') : t('Tek Mastertool hesabıyla tüm Mastertool uygulamalarını indirin, kayıtlarınızı cihazlar arasında şifreli eşitleyin.')}</p>
+  view.innerHTML = `${mtWith()}<h1>${t('Hesap oluşturun')}</h1><p class="muted small">${SITE === 'hs' ? t('Tek Skyrex hesabı Mastertool, Hürzeka, Göktungu ve Hepgo için geçerlidir.') : t('Tek Mastertool hesabıyla tüm Mastertool uygulamalarını indirin, kayıtlarınızı cihazlar arasında şifreli eşitleyin.')}</p>
     <form id="f" autocomplete="on">
       <label for="n">${t('Ad soyad')}</label><input id="n" autocomplete="name" required>
       <label for="e">${t('E-posta')}</label><input id="e" type="email" autocomplete="email" required>
@@ -106,7 +106,7 @@ function pageLogin() {
     cikis: [t('Çıkış yaptınız.'), 'info'] }[qs.get('durum')];
   const wn = webAppName();
   view.innerHTML = `${mtWith()}<h1>${t('Giriş yapın')}</h1>
-    <p class="muted small">${SITE === 'hs' ? t('Tek Skyrex hesabı Mastertool, Hürzeka, GÖKTUNGU ve HEPGO için geçerlidir.') : t('Mastertool hesabınız tüm Mastertool uygulamalarında aynıdır.')}</p>
+    <p class="muted small">${SITE === 'hs' ? t('Tek Skyrex hesabı Mastertool, Hürzeka, Göktungu ve Hepgo için geçerlidir.') : t('Mastertool hesabınız tüm Mastertool uygulamalarında aynıdır.')}</p>
     ${wn ? `<div class="msg info">${t('Giriş yapınca {name} tarayıcınızda açılır.', { name: esc(wn) })}</div>` : ''}
     ${qs.get('sonra') ? `<div class="msg info">${t('İndirme bağlantınız kişiye özeldir; devam etmek için giriş yapın.')}</div>` : ''}
     ${GAME_URLS[BRAND] ? `<div class="msg info">${WEB_APP_CODES.has(BRAND) ? t('Giriş yapınca uygulamaya dönersiniz; ayarlarınız hesabınızda saklanır.') : t('Giriş yapınca oyuna dönersiniz; ilerlemeniz hesabınızda saklanır.')}</div>` : ''}

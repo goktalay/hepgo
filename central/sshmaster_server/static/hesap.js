@@ -12,7 +12,7 @@ const view = $('#view');
 view.setAttribute('data-noi18n', '');
 const SITE = document.body.dataset.site || 'sm';
 const BRAND = document.body.dataset.brand || SITE;
-const NAMES = { sm: 'SSH Master', fm: 'FTP Masters', sq: 'SQL Master', np: 'Notepad Master', cv: 'Convert Master', mt: 'Mastertool' };
+const NAMES = { sm: 'SSH Master', fm: 'FTP Masters', sq: 'SQL Master', np: 'Notepad Master', cv: 'Convert Master', mt: 'Mastertool', hs: 'Skyrex Hesap' };
 const GAME_URLS = { vf: '/oyunlar/volfai/', sv: 'https://simumav.com/', mw: 'https://masterworld.app/', mm: 'https://mailmasters.app/' };   // web oyunları / web uygulamaları: ?app=vf|sv|mw ile gelen giriş / kayıt sonrası dönüş adresi (sv, mw kendi sitesinde)
 const WEB_APP_CODES = new Set(['mw', 'mm']);   // oyun değil, kendi sitesindeki web uygulaması (MASTERWORLD): metinler 'uygulama' der
 const SNAME = NAMES[SITE] || 'Mastertool';
@@ -64,7 +64,7 @@ function busy(btn, on, label) { btn.disabled = on; if (label) btn.textContent = 
 const qs = new URLSearchParams(location.search);
 const nextUrl = () => { const n = qs.get('sonra') || ''; return /^\/(indir|hesabim|oyunlar)\b/.test(n) ? n : (NEXT || GAME_URLS[BRAND] || '/hesabim'); };
 // Ürün sitelerinde: "Mastertool hesabı ile" rozeti (hesap mastertool.download hesabıdır)
-const mtWith = () => (SITE === 'mt' ? '' : `<a class="mt-with" href="${esc(PORTAL)}/" target="_blank" rel="noopener"><img src="/brand/mt.svg" alt="" width="20" height="20"><span>${t('Mastertool hesabı ile')}</span><b>${esc(PORTAL.replace(/^https?:\/\//, ''))}</b></a>`);
+const mtWith = () => (SITE === 'mt' || SITE === 'hs' ? '' : `<a class="mt-with" href="${esc(PORTAL)}/" target="_blank" rel="noopener"><img src="/brand/mt.svg" alt="" width="20" height="20"><span>${t('Mastertool hesabı ile')}</span><b>${esc(PORTAL.replace(/^https?:\/\//, ''))}</b></a>`);
 const webAppName = () => { const m = /^\/web\/([a-z]+)\//.exec(NEXT); return m && { sshmaster: 'SSH Master', ftpmaster: 'FTP Masters', sqlmaster: 'SQL Master', notepadmaster: 'Notepad Master', convertmaster: 'Convert Master' }[m[1]]; };
 
 function pwRules(p) { return p.length >= 8; }
@@ -72,7 +72,7 @@ function pwRules(p) { return p.length >= 8; }
 // ---------- sayfalar ----------
 function pageRegister() {
   document.title = `${t('Hesap oluştur')} — ${SNAME}`;
-  view.innerHTML = `${mtWith()}<h1>${t('Hesap oluşturun')}</h1><p class="muted small">${t('Tek Mastertool hesabıyla tüm Mastertool uygulamalarını indirin, kayıtlarınızı cihazlar arasında şifreli eşitleyin.')}</p>
+  view.innerHTML = `${mtWith()}<h1>${t('Hesap oluşturun')}</h1><p class="muted small">${SITE === 'hs' ? t('Tek Skyrex hesabı Mastertool, Hürzeka, GÖKTUNGU ve HEPGO için geçerlidir.') : t('Tek Mastertool hesabıyla tüm Mastertool uygulamalarını indirin, kayıtlarınızı cihazlar arasında şifreli eşitleyin.')}</p>
     <form id="f" autocomplete="on">
       <label for="n">${t('Ad soyad')}</label><input id="n" autocomplete="name" required>
       <label for="e">${t('E-posta')}</label><input id="e" type="email" autocomplete="email" required>
@@ -106,7 +106,7 @@ function pageLogin() {
     cikis: [t('Çıkış yaptınız.'), 'info'] }[qs.get('durum')];
   const wn = webAppName();
   view.innerHTML = `${mtWith()}<h1>${t('Giriş yapın')}</h1>
-    <p class="muted small">${t('Mastertool hesabınız tüm Mastertool uygulamalarında aynıdır.')}</p>
+    <p class="muted small">${SITE === 'hs' ? t('Tek Skyrex hesabı Mastertool, Hürzeka, GÖKTUNGU ve HEPGO için geçerlidir.') : t('Mastertool hesabınız tüm Mastertool uygulamalarında aynıdır.')}</p>
     ${wn ? `<div class="msg info">${t('Giriş yapınca {name} tarayıcınızda açılır.', { name: esc(wn) })}</div>` : ''}
     ${qs.get('sonra') ? `<div class="msg info">${t('İndirme bağlantınız kişiye özeldir; devam etmek için giriş yapın.')}</div>` : ''}
     ${GAME_URLS[BRAND] ? `<div class="msg info">${WEB_APP_CODES.has(BRAND) ? t('Giriş yapınca uygulamaya dönersiniz; ayarlarınız hesabınızda saklanır.') : t('Giriş yapınca oyuna dönersiniz; ilerlemeniz hesabınızda saklanır.')}</div>` : ''}
@@ -196,8 +196,8 @@ async function pageAccount() {
   $('#box').classList.add('wide');
   const tab = curTab || (location.hash || '').slice(1);
   const cur = TABS().some(x => x[0] === tab) ? tab : (qs.get('talep') ? 'destek' : 'uygulamalar');
-  view.innerHTML = `<div class="top-right acc-acts"><a class="btn sm" href="${SITE === 'mt' ? '' : esc(PORTAL)}/uygulamalar">${t('Uygulamalar')}</a><button class="btn sm" id="out">${t('Çıkış')}</button></div>
-    <h1>${t('Merhaba, {name}', { name: esc(ACC.user.name) })}</h1><p class="muted small">${esc(ACC.user.email)} · ${t('Mastertool hesabı')}</p>
+  view.innerHTML = `<div class="top-right acc-acts">${SITE === 'hs' ? `<a class="btn sm primary" href="/uyelik">${t('Üyeliğim')}</a>` : ''}<a class="btn sm" href="${SITE === 'mt' ? '' : esc(PORTAL)}/uygulamalar">${t('Uygulamalar')}</a><button class="btn sm" id="out">${t('Çıkış')}</button></div>
+    <h1>${t('Merhaba, {name}', { name: esc(ACC.user.name) })}</h1><p class="muted small">${esc(ACC.user.email)} · ${SITE === 'hs' ? t('Skyrex hesabı') : t('Mastertool hesabı')}</p>
     ${qs.get('durum') === 'dogrulandi' ? `<div class="msg ok">${t('E-postanız doğrulandı, hesabınız açıldı.')}</div>` : ''}
     ${WEB && (SITE === 'mt' || qs.get('durum') === 'dogrulandi') ? `<div class="msg info web-open"><span>${t('{name} web sürümünü tarayıcınızda hemen açabilirsiniz.', { name: esc(NAMES[BRAND] || '') })}</span> <a class="btn sm primary" href="${esc(WEB)}">${t('{name} web\'de aç', { name: esc(NAMES[BRAND] || '') })}</a></div>` : ''}
     ${GAME_URLS[BRAND] ? `<div class="msg info">${WEB_APP_CODES.has(BRAND) ? t('Uygulamaya dönmek için:') : t('Oyuna dönmek için:')} <a href="${GAME_URLS[BRAND]}">${esc((ACC.games || []).find(g => g.app === BRAND)?.name || BRAND)}</a></div>` : ''}

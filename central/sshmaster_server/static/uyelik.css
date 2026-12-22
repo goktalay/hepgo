@@ -1,0 +1,57 @@
+/* Skyrex üyelik (hesap.skyrex.com.tr): paketler, üyelik, yasal sayfalar. Temel değişkenler site.css'ten gelir. */
+body.hs { --panel: #101827; --chip: #1a2438; --input: #0d1422; --input-line: #26334d; display: block; padding: 0;
+  background: radial-gradient(800px 380px at 90% -10%, rgba(99,102,241,.2), transparent 60%), radial-gradient(600px 320px at 0% 0%, rgba(34,211,238,.12), transparent 60%), var(--bg); }
+.hs-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 1080px; margin: 0 auto; padding: 18px 20px; flex-wrap: wrap; }
+.hs-top .brand { margin: 0; }
+.hs-top nav { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; font-size: 15px; }
+.hs-top nav a { color: var(--text); text-decoration: none; }
+.hs-top nav a:hover { color: var(--head); }
+.hs-top nav a.btn { color: #06101c; }
+.hs-main { max-width: 760px; margin: 0 auto; padding: 12px 20px 48px; }
+.hs-main.wide { max-width: 1080px; }
+.hero { text-align: center; padding: 28px 0 8px; }
+.hero h1 { font-size: 34px; margin: 0 0 8px; }
+.hero p { color: var(--muted); max-width: 620px; margin: 0 auto; }
+.center { text-align: center; }
+.plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 18px; margin: 26px 0 18px; }
+.plan { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; }
+.plan.hot { border-color: rgba(34,211,238,.55); box-shadow: 0 20px 60px rgba(34,211,238,.08); }
+.plan h2 { margin: 0 0 6px; font-size: 20px; }
+.plan .price b { font-size: 34px; color: var(--head); }
+.plan .price span { color: var(--muted); margin-left: 6px; }
+.plan ul { list-style: none; padding: 0; margin: 18px 0 6px; flex: 1; }
+.plan li { padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.plan li b { display: block; color: var(--head); font-size: 13px; }
+.plan li span { color: var(--muted); }
+.btn.alt { background: transparent; }
+.btn.block + .btn.block { margin-top: 10px; }
+.hs-foot { border-top: 1px solid var(--line); max-width: 1080px; margin: 0 auto; padding: 24px 20px 40px; font-size: 13px; color: var(--muted); }
+.hs-foot nav { display: flex; gap: 8px 18px; flex-wrap: wrap; margin: 14px 0; }
+.hs-pay { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.hs-pay img { height: 26px; width: auto; background: #fff; border-radius: 6px; padding: 3px 6px; }
+.paylogo { border: 1px solid var(--line); border-radius: 6px; padding: 3px 10px; font-weight: 700; color: var(--text); }
+.legal { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 28px; }
+.legal h2 { font-size: 16px; }
+.legal p, .legal li { font-size: 14.5px; }
+.legal-t td, .legal-t th { font-size: 13.5px; }
+.box { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px; margin: 16px 0; }
+.box h2 { margin-top: 0; }
+.box .pick + h2 { margin-top: 26px; }
+.hs-top nav a.btn:not(.primary) { color: var(--head); }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; margin: 4px 0 12px; }
+.seg button { height: 32px; padding: 0 16px; border-radius: 999px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
+.seg button.on { background: rgba(34,211,238,.15); color: var(--head); }
+.pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.pick label { margin: 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; color: var(--text); font-size: 14px; }
+.pick label.on { border-color: var(--acc); background: rgba(34,211,238,.07); }
+.pick input { width: auto; height: auto; margin-right: 8px; }
+.pick b { color: var(--head); font-size: 16px; }
+.chk { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0 0; font-size: 13.5px; color: var(--text); }
+.chk input { width: 18px; height: 18px; flex: none; margin-top: 2px; }
+.acts { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.prods { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.prods a { display: block; padding: 14px; border: 1px solid var(--line); border-radius: 12px; text-decoration: none; color: var(--text); font-size: 13.5px; }
+.prods a b { display: block; color: var(--head); font-size: 15px; }
+.prods a:hover { border-color: var(--acc); }
+@media (max-width: 560px) { .row2 { grid-template-columns: 1fr; } .hero h1 { font-size: 26px; } }

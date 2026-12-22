@@ -11,7 +11,7 @@ import tempfile
 D = tempfile.mkdtemp()
 os.environ.update(SSHM_DATA_DIR=D, SSHM_ENV_FILE=os.path.join(D, 'yok.env'), VEILOX_ENV_FILE=os.path.join(D, 'yok2.env'),
                   SSHM_MAIL_TEST='1', SSHM_CENTRAL_SECRET='merkez-gizli', SSHM_RELEASE_KEY='sm-anahtar', FTPM_RELEASE_KEY='fm-anahtar',
-                  SQLM_RELEASE_KEY='sq-anahtar', NOTEPADM_RELEASE_KEY='np-anahtar', CONVERTM_RELEASE_KEY='cv-anahtar', MASTERTOOL_RELEASE_KEY='mt-anahtar', IPTOOLS_RELEASE_KEY='ip-anahtar', MASTERPROCESS_RELEASE_KEY='mp-anahtar', VIDEOMASTER_RELEASE_KEY='vm-anahtar', SIMUMAV_RELEASE_KEY='sv-anahtar', MAILMASTERS_RELEASE_KEY='mm-anahtar', SIMUMAV_MT_SHARED_SECRET='sv-gizli', SSHM_SECURE_COOKIE='0', SSHM_SALT_KEY='test-tuz', SSHM_PUBLIC_URL='https://sshmasters.com', MT_PORTAL_LIVE='0')
+                  SQLM_RELEASE_KEY='sq-anahtar', NOTEPADM_RELEASE_KEY='np-anahtar', CONVERTM_RELEASE_KEY='cv-anahtar', MASTERTOOL_RELEASE_KEY='mt-anahtar', IPTOOLS_RELEASE_KEY='ip-anahtar', MASTERPROCESS_RELEASE_KEY='mp-anahtar', VIDEOMASTER_RELEASE_KEY='vm-anahtar', MASTERUI_RELEASE_KEY='mu-anahtar', SIMUMAV_RELEASE_KEY='sv-anahtar', MAILMASTERS_RELEASE_KEY='mm-anahtar', SIMUMAV_MT_SHARED_SECRET='sv-gizli', SSHM_SECURE_COOKIE='0', SSHM_SALT_KEY='test-tuz', SSHM_PUBLIC_URL='https://sshmasters.com', MT_PORTAL_LIVE='0')
 
 # ---- v1 (SSH Master) şemasıyla dolu bir veritabanı: geçiş verileri korumalı
 V1 = """
@@ -232,7 +232,7 @@ def main():
         r = c.post('/api/sq/releases/1.0.0/setup', data={'filename': 'SQL-Master-Setup-1.0.0.exe'}, files={'file': ('x', exe_sq)}, headers={'X-Release-Key': 'sq-anahtar'})
         assert r.status_code == 200 and os.path.isfile(os.path.join(D, 'releases', 'sq', '1.0.0', 'SQL-Master-Setup-1.0.0.exe')), r.text
         assert c.get('/api/sq/releases/latest', headers=SQ).json()['version'] == '1.0.0'
-        assert {a['app'] for a in c2.get('/api/mt/account').json()['apps']} == {'sm', 'fm', 'sq', 'np', 'cv', 'md', 'vm', 'ip', 'fs', 'qp', 'm3', 'sd', 'mp'}
+        assert {a['app'] for a in c2.get('/api/mt/account').json()['apps']} == {'sm', 'fm', 'sq', 'np', 'cv', 'md', 'vm', 'mu', 'ip', 'fs', 'qp', 'm3', 'sd', 'mp'}
         assert c2.get('/indir/' + c2.get('/api/mt/account').json()['apps'][2]['download_url'].split('/indir/')[1]).content == exe_sq
         sid = next(u['id'] for u in c.get('/api/sm/admin/users', headers=ADMIN).json()['users'] if u['email'] == 'yeni@test.com')
         c.put(f'/api/sm/admin/users/{sid}', headers=ADMIN, json={'apps': {'sq': 'KAPALI'}})
@@ -447,7 +447,7 @@ def main():
         SSO = r.json()['sso_token']
         MT = {'Authorization': 'Bearer ' + SSO}
         cat = c.get('/api/mt/apps', headers=MT).json()
-        assert [x['app'] for x in cat['apps']] == ['sm', 'fm', 'sq', 'np', 'cv', 'md', 'vm', 'ip', 'fs', 'qp', 'm3', 'sd', 'mp'] and cat['apps'][1]['exe'] == 'FTP Masters.exe', cat
+        assert [x['app'] for x in cat['apps']] == ['sm', 'fm', 'sq', 'np', 'cv', 'md', 'vm', 'mu', 'ip', 'fs', 'qp', 'm3', 'sd', 'mp'] and cat['apps'][1]['exe'] == 'FTP Masters.exe', cat
         ipc = next(x for x in cat['apps'] if x['app'] == 'ip')
         assert ipc['description']['en'].startswith('Scans') and len(ipc['description']) == 8 and cat['apps'][0]['description'] is None
         assert ipc['group'] == 'tools' and ipc['name'] == 'IP Tools' and ipc['site'].endswith('/araclar/ip-tools') and cat['apps'][0]['group'] == 'apps'
@@ -564,7 +564,41 @@ def main():
         assert c.put('/api/vm/library', headers=VM, json={'base_version': 0, 'blob': vblob}).json() == {'version': 1}
         assert c.get('/api/vm/library', headers=VM).json()['blob'] == vblob
         assert c.get('/api/vm/library', headers=MT3).status_code in (401, 403)   # ortak oturum belirteci uygulama uçlarında geçmez
-        sm2 = c.get('/sitemap.xml', headers={'Host': 'mastertool.download'}).text; assert sm2.count('<loc>https://mastertool.download/video-master') == 8 and '/araclar/video-master' not in sm2
+        # Master UI (mu): vm gibi 'apps' grubunda, tanıtım kökte; kendi anahtarıyla sürüm yükleme, sso ile giriş, uçtan uca şifreli ayar kütüphanesi
+        muc = next(x for x in cat['apps'] if x['app'] == 'mu')
+        assert muc['group'] == 'apps' and muc['site'].endswith('/master-ui') and muc['exe'] == 'Master UI.exe' and muc['install_dir'] == 'Mastertool\\Master UI', muc
+        assert muc['description']['tr'].startswith('Windows masaüstü kabuğu') and set(muc['description']) == {'tr', 'en', 'fr', 'de', 'es', 'ar', 'zh', 'ru'}, muc
+        mup = c.get('/master-ui?lang=en', headers={'Host': 'mastertool.download'})
+        assert mup.status_code == 200 and 'canonical" href="https://mastertool.download/master-ui?lang=en"' in mup.text and '"isPartOf"' in mup.text
+        assert '/shots/mu-01-masaustu-gece-en.webp' in mup.text and mup.text.count('data-theme-shot=') == 6 and '"screenshot"' in mup.text
+        assert '<title>Master UI — desktop shell for Windows' in mup.text, mup.text[:400]   # başlık sözlükten çevrilir
+        r = c.get('/araclar/master-ui', headers={'Host': 'mastertool.download'}, follow_redirects=False)
+        assert r.status_code == 301 and r.headers['location'] == '/master-ui', r.status_code
+        assert c.get('/master-ui', headers={'Host': 'sshmasters.com'}).status_code == 404
+        for f in ('mu.svg', 'mu.png', 'mu-512.png'):
+            assert c.get('/brand/' + f, headers={'Host': 'mastertool.download'}).status_code == 200, f
+        assert '<a class="prod" href="/master-ui"><img src="/brand/mu.png"' in c.get('/', headers={'Host': 'mastertool.download'}).text
+        muh = open(os.path.join(settings.STATIC_DIR, 'mt', 'araclar', 'master-ui.html'), encoding='utf-8').read()
+        mukeys = {m[1] for m in re.findall(r'<(title|h2|h3|li)>([^<&]+)</\1>', muh)} | set(re.findall(r'<p class="(?:lead|sub)"[^>]*>([^<&]+)</p>', muh))
+        assert len(mukeys) > 25, len(mukeys)
+        for lang in ('en', 'fr', 'de', 'es', 'ar', 'zh', 'ru'):   # tanıtım sayfasının metinleri 7 dilde
+            d = c.get(f'/i18n/mt.{lang}.json').json()
+            assert not [k for k in mukeys if k not in d], (lang, [k for k in mukeys if k not in d][:3])
+        assert c.post('/api/mu/releases/0.1.0/setup', data={'part': '0', 'parts': '1'}, files={'file': ('b', b'MZshell')},
+                      headers={'X-Release-Key': 'vm-anahtar'}).status_code == 403
+        r = c.post('/api/mu/releases/0.1.0/setup', data={'part': '0', 'parts': '1', 'filename': 'Master-UI-Setup-0.1.0.exe'}, files={'file': ('b', b'MZshell')},
+                   headers={'X-Release-Key': 'mu-anahtar'})
+        assert r.status_code == 200 and r.json()['size'] == 7, r.text
+        assert c.get('/api/mt/apps/mu/download', headers=MT3).content == b'MZshell'
+        r = c.post('/api/mu/auth/sso', json={'sso_token': MT3['Authorization'][7:]}); assert r.status_code == 200 and r.json()['token'], r.text
+        MU = {'Authorization': 'Bearer ' + r.json()['token']}
+        assert c.get('/api/mu/me', headers=MU).status_code == 200 and c.get('/api/mu/releases/latest', headers=MU).json()['version'] == '0.1.0'
+        assert c.get('/api/mu/library', headers=MU).json()['version'] == 0
+        ublob = base64.b64encode(os.urandom(64)).decode()
+        assert c.put('/api/mu/library', headers=MU, json={'base_version': 0, 'blob': ublob}).json() == {'version': 1}
+        assert c.get('/api/mu/library', headers=MU).json()['blob'] == ublob
+        assert c.get('/api/mu/library', headers=VM).status_code in (401, 403)   # başka uygulamanın belirteci geçmez
+        sm2 = c.get('/sitemap.xml', headers={'Host': 'mastertool.download'}).text; assert sm2.count('<loc>https://mastertool.download/video-master') == 8 and sm2.count('<loc>https://mastertool.download/master-ui') == 8 and '/araclar/master-ui' not in sm2 and '/araclar/video-master' not in sm2
         assert sm2.count('<loc>https://mastertool.download/araclar/quick-preview') == 8 and sm2.count('/araclar/ip-tools') >= 8 and sm2.count('<loc>https://mastertool.download/master-download') == 8 and '/araclar/master-download' not in sm2, sm2.count('/araclar/')
         # web oturumunda (Hesabım) sso oturumu kapatılınca ailesi düşer; web 'Oturumlar' listesinde görünür
         c.post('/api/mt/auth/login', json={'email': 'eski@test.com', 'auth_hash': AH, 'client': 'web'})
@@ -612,7 +646,7 @@ def main():
         assert g.get('/api/xx/profile', headers=VF).status_code == 404 and g.get('/api/sm/profile', headers=VF).status_code == 404
         # katalog: kind:'web' kaydı yalnız ?v=1.2.0 ve üstü isteyen Master Tool'a
         r = c.post('/api/mt/auth/login', json={'email': 'eski@test.com', 'auth_hash': AH, 'client': 'desktop'}); MT4 = {'Authorization': 'Bearer ' + r.json()['sso_token']}
-        base_apps = ['sm', 'fm', 'sq', 'np', 'cv', 'md', 'vm', 'ip', 'fs', 'qp', 'm3', 'sd', 'mp']
+        base_apps = ['sm', 'fm', 'sq', 'np', 'cv', 'md', 'vm', 'mu', 'ip', 'fs', 'qp', 'm3', 'sd', 'mp']
         assert [x['app'] for x in c.get('/api/mt/apps', headers=MT4).json()['apps']] == base_apps
         assert [x['app'] for x in c.get('/api/mt/apps?v=1.1.0', headers=MT4).json()['apps']] == base_apps
         assert [x['app'] for x in c.get('/api/mt/apps?v=bozuk', headers=MT4).json()['apps']] == base_apps

@@ -180,6 +180,78 @@ CREATE TABLE IF NOT EXISTS web_releases (           -- web uygulaması paketleri
 """
 
 
+# ---------------- Skyrex üyelik merkezi (docs/skyrex-uyelik.md) ----------------
+UYELIK_SCHEMA = """
+CREATE TABLE IF NOT EXISTS plans (                 -- paketler: fiyat ve haklar buradan okunur (yönetici değiştirebilir); iyzico plan referansları
+    key TEXT PRIMARY KEY,                          -- ucretsiz | silver | gold
+    name TEXT NOT NULL,
+    sort INTEGER NOT NULL DEFAULT 0,               -- büyük olan üst pakettir (yükseltme / düşürme yönü)
+    monthly REAL NOT NULL DEFAULT 0,               -- KDV dahil TL / ay
+    yearly REAL NOT NULL DEFAULT 0,                -- KDV dahil TL / yıl
+    rights TEXT NOT NULL DEFAULT '{}',             -- ürün bazında haklar JSON (uyelik.DEFAULT_PLANS biçimi)
+    active INTEGER NOT NULL DEFAULT 1,
+    iyz_product TEXT,                              -- iyzico ürün referansı (tüm paketlerde aynı ürün: yükseltme aynı ürün içinde olur)
+    iyz_monthly TEXT, iyz_yearly TEXT,             -- iyzico ödeme planı referansları (fiyat değişirse YENİ plan açılır)
+    iyz_monthly_price REAL, iyz_yearly_price REAL, -- o referansların açıldığı fiyat (fiyat değişimini yakalamak için)
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS subscriptions (         -- kullanıcı başına tek abonelik (iyzico)
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    plan TEXT NOT NULL,
+    period TEXT NOT NULL,                          -- aylik | yillik
+    status TEXT NOT NULL,                          -- ACTIVE | PENDING | UNPAID | CANCELED | EXPIRED | UPGRADED
+    iyz_ref TEXT UNIQUE,                           -- iyzico abonelik referansı
+    iyz_next_ref TEXT,                             -- dönem sonunda devreye girecek abonelik referansı (düşürmede iyzico yenisini açarsa)
+    iyz_customer TEXT,
+    started_at TEXT NOT NULL,
+    period_end REAL,                               -- ödenmiş dönemin bitişi (epoch); iptalde paket bu ana dek açık kalır
+    unpaid_since REAL,                             -- ödeme alınamadı: bu andan UNPAID_GRACE_DAYS sonra paket kapanır
+    canceled_at TEXT,
+    next_plan TEXT,                                -- dönem sonunda geçilecek paket (düşürme)
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS grants (                -- ödemesiz verilen paket (geçiş dönemi, hediye, kurumsal anlaşma); bitiş anına dek geçerli
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plan TEXT NOT NULL,
+    until REAL NOT NULL,
+    reason TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_grants_user ON grants(user_id);
+CREATE TABLE IF NOT EXISTS billing (               -- fatura / iyzico alıcı bilgileri (yalnız ödeme yapan üyeler)
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL, surname TEXT NOT NULL, gsm TEXT NOT NULL,
+    identity TEXT NOT NULL,                        -- TCKN (gerçek kişi) ya da VKN (tüzel kişi)
+    address TEXT NOT NULL, city TEXT NOT NULL, country TEXT NOT NULL DEFAULT 'Turkey',
+    company TEXT, tax_office TEXT,                 -- kurumsal fatura (isteğe bağlı)
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pay_sessions (          -- ödeme formu oturumları (iyzico checkout belirteci)
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL DEFAULT 'abonelik',         -- abonelik | kart (kart güncelleme)
+    plan TEXT NOT NULL, period TEXT NOT NULL, amount REAL NOT NULL,
+    token TEXT NOT NULL UNIQUE,
+    form TEXT,                                     -- iyzico'nun verdiği form içeriği (yalnız /odeme/form sayfasında gösterilir)
+    status TEXT NOT NULL DEFAULT 'baslatildi',
+    iyz_ref TEXT,
+    consent_at TEXT NOT NULL, consent_ip TEXT,     -- ön bilgilendirme + mesafeli satış sözleşmesi + hemen ifa onayı (ispat kaydı)
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_pay_sessions_user ON pay_sessions(user_id);
+CREATE TABLE IF NOT EXISTS pay_events (            -- ödeme olay günlüğü (bildirimler, durum değişimleri); kart verisi HİÇ tutulmaz
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER,
+    kind TEXT NOT NULL,
+    ref TEXT,
+    body TEXT,
+    at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_pay_events_ref ON pay_events(ref);
+"""
+
+
 def _cols(conn, table):
     return {r[1] for r in conn.execute(f'PRAGMA table_info({table})')}
 
@@ -220,6 +292,7 @@ def init():
     with connect() as conn:
         _migrate(conn)
         conn.executescript(SCHEMA)
+        conn.executescript(UYELIK_SCHEMA)
         # v1 kullanıcıları: SSH Master lisansı ve mevcut senkron tercihi (yalnız eksik satırlar)
         conn.execute("""INSERT OR IGNORE INTO user_apps (user_id, app, license, sync_enabled, created_at)
                         SELECT id, 'sm', 'AKTIF', sync_enabled, created_at FROM users""")

@@ -9,7 +9,7 @@ import { candidateAvatar, candidateView } from './hr_profile.js';
 import { cvUploadModal, jobPostsView, linkPostModal } from './hr_jobposts.js';
 import { jobCloudView } from './hr_cloud.js';
 import { SORTS, aiBox, aiScoreModal, aiTag, sorter } from './hr_aiscore.js';
-import { INTERVIEW_STAGES, cancelInterview, evaluationModal, interviewCalendar, interviewPlanModal, scoreTag, whenText } from './hr_interviews.js';
+import { INTERVIEW_STAGES, cancelInterview, evaluationModal, interviewCalendar, interviewPlanModal, salaryAskModal, salaryRow, scoreTag, whenText } from './hr_interviews.js';
 export { renderMyInterviews } from './hr_interviews.js';
 import { qrSvg, qrSvgEl } from '../qr.js';
 import { emailsInput,
@@ -210,11 +210,20 @@ function renderApplications(view, head, list, m) {
     const plan = { label: 'Mülakat Planla', title: 'Bir ya da birden çok mülakat tipi için mülakat planla',
       onClick: () => planIv(e, next && INTERVIEW_STAGES.includes(next[0]) ? [next[0]] : []) };
     const reject = { label: 'Reddet', danger: true, onClick: () => rejectModal(e) };
+    const ivs = e.interviews || [];   // yalnız aday ayrıntısında dolu
+    // Yanlışlıkla açılan mülakat: iptal edilince aday önceki aşamasına döner. Birden çok plan varsa hangisi olduğu sorulur.
+    const cancelIv = ivs.length ? [{ label: 'Mülakatı İptal Et', danger: true, title: 'Planlı mülakatı iptal et; aday önceki aşamasına döner',
+      onClick: () => (ivs.length === 1 ? cancelInterview(ivs[0], reload) : modal({ title: `${e.name} · Mülakatı İptal Et`,
+        body: h('div', { class: 'cand-ivs' }, ivs.map(iv => h('div', { class: `cand-iv st-${iv.stage}` }, h('em', { class: `cand-stagetag st-${iv.stage}` }, iv.stage_label), h('b', null, whenText(iv)),
+          h('span', { class: 'cand-iv-act' }, h('button', { class: 'btn sm danger', type: 'button', onclick: () => cancelInterview(iv, reload) }, 'İptal Et'))))),
+        actions: [{ label: 'Kapat' }] })) }] : [];
+    const ask = { label: 'Talep Edilen Maaş', title: 'Adayın görüşmede söylediği maaş aralığını gir', onClick: () => askSalary(e) };
     const side = [h('button', { class: 'btn sm', type: 'button', title: 'Adayın başvurduğu ilanı seç', onclick: () => linkPostModal(e, reload) }, e.job_post_id ? 'İlan ✓' : 'İlana Bağla')];
-    if (!next) return { menu: [{ label: 'Kabul Et', onClick: () => acceptModal(e) }, reject], side };
-    if (next[0] === 'ONAY') return { menu: [{ label: 'Onay Aşamasına Geçir', onClick: () => stageModal(e, ONAY, STAGES, staff) }, plan, reject], side };
-    return { menu: [plan, { label: 'Doğrudan Onay', title: 'Mülakata almadan doğrudan Onay aşamasına geçir', onClick: () => stageModal(e, ONAY, STAGES, staff) }, reject], side };
+    if (!next) return { menu: [{ label: 'Kabul Et', onClick: () => acceptModal(e) }, ask, ...cancelIv, reject], side };
+    if (next[0] === 'ONAY') return { menu: [{ label: 'Onay Aşamasına Geçir', onClick: () => stageModal(e, ONAY, STAGES, staff) }, plan, ask, ...cancelIv, reject], side };
+    return { menu: [plan, { label: 'Doğrudan Onay', title: 'Mülakata almadan doğrudan Onay aşamasına geçir', onClick: () => stageModal(e, ONAY, STAGES, staff) }, ask, ...cancelIv, reject], side };
   };
+  const askSalary = e => salaryAskModal({ name: e.name, value: e.salary_ask, save: b => api.put(`/api/hr/employees/${e.id}/salary-ask`, b), done: () => open(e.id) });
   const stageBar = e => {
     const cur = stageIx(e), live = e.status === 'BASVURU';
     return h('div', { class: `cand-stages ${live ? '' : 'off'}` }, STAGES.map(([k, label], i) => {
@@ -253,7 +262,8 @@ function renderApplications(view, head, list, m) {
       if (my !== token) return;
       const l = apps.find(x => x.id === id);   // listedeki rozet ve sıralama, yeni puanla güncel kalsın
       if (l && e.ai && l.ai_score !== e.ai.score) { l.ai_score = e.ai.score; draw(); return; }
-      clear(panel, stageBar(e), interviewBox(e, reload), aiBox(e, () => open(id)), e.status === 'REDDEDILDI' && e.reject_reason ? h('div', { class: 'cand-reject' }, h('b', null, 'Ret sebebi: '), e.reject_reason) : null,
+      clear(panel, stageBar(e), interviewBox(e, reload), aiBox(e, () => open(id)),
+        salaryRow(e.salary_ask, () => askSalary(e), e.profile?.salary_expectation ? h('span', null, `CV’deki beklenti: ${e.profile.salary_expectation}`) : null), e.status === 'REDDEDILDI' && e.reject_reason ? h('div', { class: 'cand-reject' }, h('b', null, 'Ret sebebi: '), e.reject_reason) : null,
         candidateView(e, { reload: () => open(id), menu: actionsOf(e).menu, actions: actionsOf(e).side, full: true }));
     } catch (err) { if (my === token) clear(panel, h('div', { class: 'cand-empty' }, err.message)); }
   };

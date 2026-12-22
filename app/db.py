@@ -3471,6 +3471,9 @@ def _migrate(conn):
         conn.execute('ALTER TABLE hr_job_posts ADD COLUMN salary TEXT')
     if 'job_post_id' not in emp_cols:   # adayın başvurduğu ilan (İlan Yönetimi)
         conn.execute('ALTER TABLE employees ADD COLUMN job_post_id INTEGER')
+    for col, typ in (('salary_ask_min', 'INTEGER'), ('salary_ask_max', 'INTEGER'), ('salary_ask_note', 'TEXT'), ('salary_ask_by', 'INTEGER'), ('salary_ask_at', 'TEXT')):
+        if col not in emp_cols:   # adayın talep ettiği maaş aralığı: herhangi bir görüşmede bir kez girilir, sonraki mülakatların katılımcıları görür
+            conn.execute(f'ALTER TABLE employees ADD COLUMN {col} {typ}')
     if 'app_stage' not in emp_cols:   # Aday aşaması (İK › İş Başvuruları): BASVURU → TEKNIK → IDARI → YONETIM → ONAY; boş = BASVURU
         conn.execute('ALTER TABLE employees ADD COLUMN app_stage TEXT')
     conn.execute('''CREATE TABLE IF NOT EXISTS employee_app_files (

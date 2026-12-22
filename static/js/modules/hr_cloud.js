@@ -5,7 +5,7 @@
 import { api, fileUrl } from '../api.js';
 import { clear, h, pref, selectInput, setPref, t } from '../ui.js';
 
-const STAGE_COLOR = { BASVURU: '#94a3b8', TEKNIK: '#4aa3f0', IDARI: '#a78bfa', YONETIM: '#fb923c', ONAY: '#4ade80' };
+const STAGE_COLOR = { BASVURU: '#94a3b8', IK: '#2dd4bf', TEKNIK: '#4aa3f0', IDARI: '#a78bfa', YONETIM: '#fb923c', ONAY: '#4ade80' };
 const POST_COLOR = { YAYINDA: '#34d399', TASLAK: '#fbbf24', KAPALI: '#94a3b8' };
 const initials = name => (name || '?').trim().split(/\s+/).filter(Boolean).map(w => w[0]).slice(0, 2).join('').toLocaleUpperCase('tr');
 // Küre üzerine eşit dağılım (Fibonacci sarmalı)

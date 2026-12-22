@@ -10639,6 +10639,7 @@ html[dir="rtl"] .module-toolbar.filters:has(> .input, > select, > input, > label
 
 /* İK › aday aşamaları: Başvuru → Teknik → İdari → Yönetim → Onay (her aşamanın kendi rengi) */
 .st-BASVURU { --st: #64748b; --st-soft: #eef1f5; }
+.st-IK { --st: #0f8a80; --st-soft: #def5f2; }
 .st-TEKNIK { --st: #1d6fb8; --st-soft: #e4f0fb; }
 .st-IDARI { --st: #7c3aed; --st-soft: #f0e9fd; }
 .st-YONETIM { --st: #c2570c; --st-soft: #fdeede; }
@@ -10829,6 +10830,13 @@ html[dir="rtl"] .module-toolbar.filters:has(> .input, > select, > input, > label
 .jp-desc > div { white-space: pre-wrap; margin-top: 8px; font-size: 13px; line-height: 1.55; color: var(--text); max-height: 360px; overflow: auto; }
 .jp-cands-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 15px; }
 .jp-cands-h select { width: auto; font-size: 13px; }
+/* Talep edilen maaş aralığı (aday paneli ve Mülakatlarım) */
+.sal-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border); border-left: 5px solid #1e7b3a; background: var(--surface); font-size: 13px; }
+.sal-ask.none { border-left-color: #b7bfcc; } .sal-ask.none b { color: var(--muted); font-weight: 600; }
+.sal-ask small { font-weight: 700; text-transform: uppercase; letter-spacing: .04em; font-size: 11px; color: var(--muted); }
+.sal-ask b { font-size: 15px; } .sal-ask span { color: var(--muted); flex: 1; min-width: 120px; } .sal-ask .btn { margin-left: auto; }
+.iv-my .sal-ask { margin: 0; }
+.sal-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 /* Aday puanı (AI ile Puanla) */
 .ai-score { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; font-style: normal; white-space: nowrap; background: #eef0f4; color: #5b6472; }
 .ai-score.hi, .ai-big.hi { background: var(--success-soft); color: var(--success); }

@@ -107,7 +107,7 @@ ADDRESS_LABELS = ['Ev', 'İkametgâh', 'Tebligat', 'Acil durum', 'Diğer']
 LEAVE_KINDS = {'UCRETLI': 'Ücretli izin', 'UCRETSIZ': 'Ücretsiz izin'}
 STATUSES = {'BASVURU': 'İş başvurusu', 'REDDEDILDI': 'Reddedildi', 'AKTIF': 'Aktif', 'AYRILDI': 'Ayrıldı'}
 # Aday aşamaları (sıralı). Aday aşamaları tek tek geçer; yalnız son aşamadaki (Onay) aday kabul edilip personel olur.
-APP_STAGES = {'BASVURU': 'Başvuru', 'TEKNIK': 'Teknik Mülakat', 'IDARI': 'İdari Mülakat', 'YONETIM': 'Yönetim Mülakatı', 'ONAY': 'Onay'}
+APP_STAGES = {'BASVURU': 'Başvuru', 'IK': 'İK Mülakatı', 'TEKNIK': 'Teknik Mülakat', 'IDARI': 'İdari Mülakat', 'YONETIM': 'Yönetim Mülakatı', 'ONAY': 'Onay'}
 STAGE_ORDER = list(APP_STAGES)
 
 
@@ -477,6 +477,7 @@ def get_employee(eid: int, user=Depends(hr_user), conn=db.DB):
     e['interviews'] = _interviews(conn, "i.employee_id = ? AND i.status = 'PLANLANDI'", (eid,)) if e['status'] in ('BASVURU', 'REDDEDILDI') else []
     e['evaluation'] = _evaluation(conn, eid) if e['interviews'] else None
     e['ai'] = _ai_score(conn, e)
+    e['salary_ask'] = _salary_ask(conn, e)
     e['file_history'] = db.rows(conn.execute(
         '''SELECT f.id, f.kind, f.file_name, f.path, f.created_at, f.approved, f.note, u.full_name AS uploaded_by_name FROM employee_files f
            LEFT JOIN users u ON u.id = f.uploaded_by WHERE f.employee_id = ? ORDER BY f.id DESC''', (eid,)))
@@ -589,7 +590,7 @@ def reject(eid: int, body: RejectIn, user=Depends(hr_user), conn=db.DB):
 
 # ---------- Mülakatlar (Görüşme Takvimi): aday mülakat aşamasına geçerken gün/saat ve katılımcılarla planlanır
 
-INTERVIEW_STAGES = ('TEKNIK', 'IDARI', 'YONETIM')
+INTERVIEW_STAGES = ('IK', 'TEKNIK', 'IDARI', 'YONETIM')   # IK: İnsan Kaynakları ön görüşmesi, Teknik'ten önce
 
 
 class InterviewIn(BaseModel):
@@ -616,7 +617,7 @@ def _iv_stages(stages, default=None):
     """Mülakat tipleri: geçerli, yinelemesiz, aşama sırasında; en az bir tip zorunlu."""
     picked = [s for s in INTERVIEW_STAGES if s in (stages or default or [])]
     if not picked or any(s not in INTERVIEW_STAGES for s in (stages or [])):
-        raise HTTPException(400, 'En az bir mülakat tipi seçin (Teknik, İdari, Yönetim)')
+        raise HTTPException(400, 'En az bir mülakat tipi seçin (İK, Teknik, İdari, Yönetim)')
     return picked
 
 
@@ -814,7 +815,61 @@ def cancel_interview(iid: int, user=Depends(hr_user), conn=db.DB):
         raise HTTPException(404, 'Mülakat bulunamadı')
     conn.execute("UPDATE hr_interviews SET status = 'IPTAL' WHERE id = ?", (iid,))
     event(conn, r['employee_id'], user['id'], f'{_iv_label((r["stages"] or r["stage"]).split(","))} iptal edildi', f'{r["start_at"][:10]} {r["start_at"][11:]}')
-    return {'ok': True}
+    # Aday bu mülakatla geldiği aşamadaysa aşama geri alınır: kalan planlı mülakatların en ileri tipine, hiç kalmadıysa Başvuru'ya
+    # (yanlışlıkla açılan mülakat iptal edilince aday mülakat aşamasında asılı kalmasın).
+    e = db.row(conn.execute('SELECT id, status, app_stage FROM employees WHERE id = ?', (r['employee_id'],)))
+    cur = e['app_stage'] if e['app_stage'] in APP_STAGES else 'BASVURU'
+    stage = cur
+    if e['status'] == 'BASVURU' and cur in (r['stages'] or r['stage']).split(','):
+        left = [s for x in conn.execute("SELECT COALESCE(stages, stage) FROM hr_interviews WHERE employee_id = ? AND status = 'PLANLANDI'", (e['id'],)) for s in x[0].split(',') if s in APP_STAGES]
+        stage = max(left, key=STAGE_ORDER.index) if left else 'BASVURU'
+        if STAGE_ORDER.index(stage) < STAGE_ORDER.index(cur):
+            conn.execute('UPDATE employees SET app_stage = ? WHERE id = ?', (stage, e['id']))
+            event(conn, e['id'], user['id'], f'Aday aşaması: {APP_STAGES[cur]} → {APP_STAGES[stage]}', 'Mülakat iptal edildi')
+            db.audit(conn, user['id'], 'Aday aşamasını değiştirdi', 'employee', e['id'], f'{APP_STAGES[cur]} → {APP_STAGES[stage]} (mülakat iptali)')
+        else:
+            stage = cur
+    return {'ok': True, 'app_stage': stage}
+
+
+# ---------- Talep edilen maaş aralığı: herhangi bir görüşmede bir kez girilir; İK ve adayın tüm mülakatlarının katılımcıları görür
+class SalaryAskIn(BaseModel):
+    min: Optional[int] = None
+    max: Optional[int] = None
+    note: Optional[str] = None
+
+
+def _salary_ask(conn, e):
+    """Adayın talep ettiği maaş aralığı (girilmemişse None)."""
+    if e.get('salary_ask_min') is None and e.get('salary_ask_max') is None and not e.get('salary_ask_note'):
+        return None
+    by = conn.execute('SELECT full_name FROM users WHERE id = ?', (e.get('salary_ask_by'),)).fetchone()
+    return {'min': e.get('salary_ask_min'), 'max': e.get('salary_ask_max'), 'note': e.get('salary_ask_note'), 'at': e.get('salary_ask_at'), 'by_name': by[0] if by else None}
+
+
+def _set_salary_ask(conn, eid, body, user):
+    lo, hi = body.min, body.max
+    for v in (lo, hi):
+        if v is not None and not 0 < v <= 100_000_000:
+            raise HTTPException(400, 'Maaş tutarı geçersiz')
+    if lo is not None and hi is not None and lo > hi:
+        raise HTTPException(400, 'Alt sınır üst sınırdan büyük olamaz')
+    note = (body.note or '').strip()[:200] or None
+    empty = lo is None and hi is None and not note
+    conn.execute('UPDATE employees SET salary_ask_min = ?, salary_ask_max = ?, salary_ask_note = ?, salary_ask_by = ?, salary_ask_at = ? WHERE id = ?',
+                 (lo, hi, note, None if empty else user['id'], None if empty else db.now(), eid))
+    money = lambda v: f'₺{v:,}'.replace(',', '.')   # noqa: E731
+    text = ' – '.join(money(v) for v in (lo, hi) if v is not None) + (f' ({note})' if note and (lo or hi) else note or '')
+    event(conn, eid, user['id'], 'Talep edilen maaş silindi' if empty else 'Talep edilen maaş girildi', None if empty else text)
+    return _salary_ask(conn, db.row(conn.execute('SELECT * FROM employees WHERE id = ?', (eid,))))
+
+
+@router.put('/employees/{eid}/salary-ask')
+def set_salary_ask(eid: int, body: SalaryAskIn, user=Depends(hr_user), conn=db.DB):
+    e = _get(conn, eid)
+    if e['status'] not in ('BASVURU', 'REDDEDILDI'):
+        raise HTTPException(400, 'Talep edilen maaş yalnız iş başvurularına girilir')
+    return {'salary_ask': _set_salary_ask(conn, eid, body, user)}
 
 
 @router.get('/employees/{eid}/evaluation')
@@ -840,12 +895,12 @@ def my_interviews(conn, user):
     now = _iv_now()
     heads = {}
     if rows:
-        for eid, prof in conn.execute(f'SELECT id, cv_profile FROM employees WHERE id IN ({",".join("?" * len(rows))})', [r['employee_id'] for r in rows]):
+        for c in db.rows(conn.execute(f'SELECT * FROM employees WHERE id IN ({",".join("?" * len(rows))})', [r['employee_id'] for r in rows])):
             try:
-                p = json.loads(prof) if prof else {}
+                p = json.loads(c['cv_profile']) if c['cv_profile'] else {}
             except ValueError:
                 p = {}
-            heads[eid] = {'headline': p.get('headline') or '', 'summary': p.get('summary') or ''}
+            heads[c['id']] = {'headline': p.get('headline') or '', 'summary': p.get('summary') or '', 'salary_ask': _salary_ask(conn, c)}
     out = []
     for r in rows:
         mine = [{'id': f['id'], 'score': f['score'], 'comment': f['comment'], 'created_at': f['created_at']} for f in fb.get(r['id'], []) if f['employee_id'] == me]
@@ -869,6 +924,13 @@ def _my_interview(conn, user, iid):
     if not r:
         raise HTTPException(404, 'Mülakat bulunamadı')
     return me, r
+
+
+@iv_me_router.put('/{iid}/salary-ask')
+def my_salary_ask(iid: int, body: SalaryAskIn, user=Depends(auth.current_user), conn=db.DB):
+    """Mülakat katılımcısı adayın talep ettiği maaş aralığını girer / düzeltir; adayın diğer mülakatlarının katılımcıları da görür."""
+    _me, r = _my_interview(conn, user, iid)
+    return {'salary_ask': _set_salary_ask(conn, r['employee_id'], body, user)}
 
 
 @iv_me_router.post('/{iid}/feedback')

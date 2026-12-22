@@ -1,10 +1,10 @@
 // İK › Mülakatlar: mülakat planlama formu (gün içi doluluk + katılımcı seçimi) ve Görüşme Takvimi (gün / hafta / ay / yıl).
-// Aday bir mülakat aşamasına (Teknik, İdari, Yönetim) geçirilirken aynı form kullanılır; takvim planlı mülakatları gösterir.
+// Aday bir mülakat aşamasına (İK, Teknik, İdari, Yönetim) geçirilirken aynı form kullanılır; takvim planlı mülakatları gösterir.
 import { api } from '../api.js';
 import { clear, field, fmtDate, fmtDateTime, h, modal, multiSelect, pageHead, pref, segmented, setPref, t, toast, toastError } from '../ui.js';
 
-export const INTERVIEW_STAGES = ['TEKNIK', 'IDARI', 'YONETIM'];
-const STAGE_SHORT = { TEKNIK: 'Teknik', IDARI: 'İdari', YONETIM: 'Yönetim' };
+export const INTERVIEW_STAGES = ['IK', 'TEKNIK', 'IDARI', 'YONETIM'];
+const STAGE_SHORT = { IK: 'İK', TEKNIK: 'Teknik', IDARI: 'İdari', YONETIM: 'Yönetim' };
 const DAY_START = 8, DAY_END = 20;                    // takvim ve saat seçimi 08:00–20:00
 const DOW = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
@@ -105,7 +105,7 @@ export function interviewPlanModal({ candidate, stages = [], preset = [], staff,
   modal({
     title: t('{name} · Mülakat Planla', { name: candidate.name }), wide: true,
     body: h('div', null, h('p', { class: 'small muted', style: { marginTop: 0 } },
-      'Tek mülakat birden çok tipi kapsayabilir (ör. Teknik, İdari ve Yönetim birlikte). En az bir tip seçin; aday, seçilen en ileri tipin aşamasına geçer. '
+      'Tek mülakat birden çok tipi kapsayabilir (ör. İK ve Teknik birlikte). En az bir tip seçin; aday, seçilen en ileri tipin aşamasına geçer. '
       + 'Seçilen katılımcılar mülakatı Kişisel › Mülakatlarım bölümünde görür, yorum ve 1–5 puan yazar.'), f.el),
     actions: [{ label: 'Vazgeç' }, { label: iv ? 'Yeniden Planla' : 'Mülakatı Planla', class: 'primary', onClick: async () => {
       if (iv) await api.put(`/api/hr/interviews/${iv.id}`, f.value());
@@ -119,10 +119,39 @@ export function interviewPlanModal({ candidate, stages = [], preset = [], staff,
 export async function cancelInterview(iv, done) {
   modal({
     title: 'Mülakatı iptal et',
-    body: h('p', { style: { margin: 0 } }, t('{name} · {stage} ({when}) iptal edilecek. Adayın aşaması değişmez.', { name: iv.candidate, stage: iv.stage_label, when: whenText(iv) })),
+    body: h('p', { style: { margin: 0 } }, t('{name} · {stage} ({when}) iptal edilecek; katılımcıların takviminden ve Mülakatlarım listesinden kalkar. Aday bu mülakatla geldiği aşamadaysa aşaması geri alınır (başka planlı mülakatı yoksa Başvuru’ya döner).', { name: iv.candidate, stage: iv.stage_label, when: whenText(iv) })),
     actions: [{ label: 'Vazgeç' }, { label: 'İptal Et', class: 'danger', onClick: async () => { await api.del(`/api/hr/interviews/${iv.id}`); toast('Mülakat iptal edildi'); done?.(); } }],
   });
 }
+
+// ---------- Talep edilen maaş aralığı: herhangi bir görüşmede bir kez girilir; İK ve adayın tüm mülakatlarının katılımcıları görür
+const money = v => `₺${Number(v).toLocaleString('tr-TR')}`;
+export const salaryText = s => !s ? '' : [[s.min, s.max].filter(v => v != null).map(money).join(' – ') || null, s.note].filter(Boolean).join(' · ');
+// save(body) → Promise; done(): kayıttan sonra
+export function salaryAskModal({ name, value, save, done }) {
+  const v = value || {};
+  const lo = h('input', { class: 'input', type: 'number', min: 0, step: 1000, value: v.min ?? '', placeholder: 'ör. 45000' });
+  const hi = h('input', { class: 'input', type: 'number', min: 0, step: 1000, value: v.max ?? '', placeholder: 'ör. 55000' });
+  const note = h('input', { class: 'input', maxlength: 200, value: v.note || '', placeholder: 'ör. net, aylık · yol ve yemek hariç' });
+  const num = el => (el.value.trim() === '' ? null : Math.round(Number(el.value)));
+  modal({
+    title: t('{name} · Talep Edilen Maaş', { name }),
+    body: h('div', null,
+      h('p', { class: 'small muted', style: { marginTop: 0 } }, 'Adayın görüşmede söylediği maaş beklentisi. Bir kez girilir; İK ve adayın tüm mülakatlarının katılımcıları görür, gerekirse düzeltebilir.'),
+      h('div', { class: 'sal-form' }, field('En az (₺)', lo), field('En çok (₺)', hi)), field('Not', note)),
+    actions: [{ label: 'Vazgeç' }, value ? { label: 'Sil', class: 'danger', onClick: async () => { await save({}); toast('Talep edilen maaş silindi'); done?.(); } } : null,
+      { label: 'Kaydet', class: 'primary', onClick: async () => {
+        const body = { min: num(lo), max: num(hi), note: note.value };
+        if (body.min == null && body.max == null && !note.value.trim()) throw new Error('Tutar ya da not girin');
+        await save(body); toast('Talep edilen maaş kaydedildi'); done?.();
+      } }].filter(Boolean),
+  });
+}
+// Gösterim satırı: değer + kim/ne zaman girdi + Gir/Düzenle düğmesi
+export const salaryRow = (s, onEdit, extra = null) => h('div', { class: `sal-ask ${s ? '' : 'none'}` },
+  h('small', null, 'Talep edilen maaş aralığı'), h('b', null, s ? salaryText(s) : 'Girilmedi'),
+  s ? h('span', null, [s.by_name, s.at ? fmtDateTime(s.at) : null].filter(Boolean).join(' · ')) : extra,
+  h('button', { class: 'btn sm', type: 'button', onclick: onEdit }, s ? 'Düzenle' : 'Gir'));
 
 // ---------- Değerlendirme (puan ve yorumlar)
 export const scoreTag = (s, title = 'Mülakat puanı') => s == null ? null
@@ -175,6 +204,7 @@ export async function renderMyInterviews(view) {
         iv.position ? h('span', null, h('b', null, 'Pozisyon: '), iv.position) : null,
         h('span', null, h('b', null, 'Katılımcılar: '), iv.attendees.map(a => a.name).join(', '))),
       iv.headline ? h('div', { class: 'iv-my-head' }, iv.headline) : null,
+      salaryRow(iv.salary_ask, () => salaryAskModal({ name: iv.candidate, value: iv.salary_ask, save: b => api.put(`/api/me/interviews/${iv.id}/salary-ask`, b), done: again })),
       iv.summary ? h('details', { class: 'iv-my-sum' }, h('summary', null, 'Aday özeti'), h('p', null, iv.summary)) : null,
       iv.note ? h('div', { class: 'iv-my-note' }, h('b', null, 'İK notu: '), iv.note) : null,
       iv.my_feedback.length ? h('div', { class: 'iv-my-fb' }, iv.my_feedback.map(c => h('div', { class: 'iv-eval-c' }, h('b', { class: `iv-pt s${c.score}` }, `${c.score}/5`), h('p', null, c.comment),

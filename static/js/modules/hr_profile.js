@@ -56,7 +56,7 @@ function actionMenu(items) {
 
 // opts.menu ([İşlemler menüsü öğeleri]) verilirse aşama eylemleri ve Düzenle tek açılır menüde toplanır.
 // e: /api/hr/employees/{id} kaydı. opts: { reload, actions: [düğme…], full: tam kayıt bağlantısı gösterilsin mi }
-const STAGE_LABEL = { BASVURU: 'Başvuru', TEKNIK: 'Teknik Mülakat', IDARI: 'İdari Mülakat', YONETIM: 'Yönetim Mülakatı', ONAY: 'Onay' };
+const STAGE_LABEL = { BASVURU: 'Başvuru', IK: 'İK Mülakatı', TEKNIK: 'Teknik Mülakat', IDARI: 'İdari Mülakat', YONETIM: 'Yönetim Mülakatı', ONAY: 'Onay' };
 
 export function candidateView(e, opts = {}) {
   const root = h('div', { class: 'cand' }, h('div', { class: 'cand-empty' }, 'Yükleniyor…'));

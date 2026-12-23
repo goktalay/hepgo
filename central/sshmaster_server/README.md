@@ -8,8 +8,10 @@ Cloudflare tüneli `sshmasters.com` + `www` → `http://127.0.0.1:8095`. Veri `d
 `.env` (sunucuda üretilir, repoda yok): `SSHM_SALT_KEY`, `SSHM_RELEASE_KEY`, `SSHM_DATA_DIR`. SMTP (register@hepgo.com) ve Merkez iç
 anahtarı `/opt/hepgo/veilox/.env`'den okunur. Yönetim: HEPGO Merkez › SSH Master (`app/routers/sshmaster_admin.py`).
 
-Dağıtım: `rsync -rlc --delete --exclude=__pycache__ central/sshmaster_server/{sshm,static} hepgo-new:/opt/hepgo/sshmaster/` →
+Dağıtım: `rsync -rlc --delete --exclude=__pycache__ --filter='P /static/mt/oyunlar/volfai/**' central/sshmaster_server/{sshm,static} hepgo-new:/opt/hepgo/sshmaster/` →
 `chown -R hepgo:hepgo /opt/hepgo/sshmaster` → `systemctl restart hepgo-sshmasters`.
+`--filter='P …'` ŞART: VOLFAI oyun dosyaları depoda olmadığı için kuralsız `--delete` onları canlıdan siler (2026-12-20'de oldu; oyun 404 verdi).
+Her dağıtımdan önce `--dry-run --itemize-changes` ile bakın; beklenmeyen `*deleting` satırı varsa durun.
 Testler: `cd central/sshmaster_server && ../../.venv/bin/python -m tests.test_sshm`; Merkez vekilleri: `.venv/bin/python -m tests.test_sshmaster_admin`.
 
 ## Mastertool (v2: SSH Master + FTP Masters tek hesap)

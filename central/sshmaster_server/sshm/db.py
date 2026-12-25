@@ -87,6 +87,13 @@ CREATE TABLE IF NOT EXISTS libraries (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (user_id, app)
 );
+CREATE TABLE IF NOT EXISTS mu_devices (            -- Master UI: hesaptaki bilgisayarlar (info uçtan uca şifreli; sshm/cihaz.py)
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    did TEXT NOT NULL,
+    info TEXT NOT NULL,
+    seen REAL NOT NULL,
+    PRIMARY KEY (user_id, did)
+);
 CREATE TABLE IF NOT EXISTS releases (
     id INTEGER PRIMARY KEY,
     app TEXT NOT NULL DEFAULT 'sm',

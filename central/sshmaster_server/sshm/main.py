@@ -2205,6 +2205,7 @@ def page_i18n(name: str, request: Request):
     return FileResponse(path, media_type='application/json', headers={'Cache-Control': 'no-cache'})
 
 
+from . import cihaz  # noqa: E402,F401  (Master UI: hesaptaki bilgisayarlar, /api/mu/devices/*)
 from . import uyelik_api  # noqa: E402  (Skyrex üyelik merkezi uçları ve sayfaları; aşağıdaki genel /{name} rotasından ÖNCE kaydolmalı)
 from . import panel_api  # noqa: E402  (Skyrex Hesabım + Yönetim paneli: /api/panel, /api/yonetim, /hesabim/*, /yonetim, /panel/*, /sso/git; yine ÖNCE)
 

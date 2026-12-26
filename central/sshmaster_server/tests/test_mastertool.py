@@ -571,7 +571,7 @@ def main():
         assert muc['description']['tr'].startswith('Windows masaüstü kabuğu') and set(muc['description']) == {'tr', 'en', 'fr', 'de', 'es', 'ar', 'zh', 'ru'}, muc
         mup = c.get('/master-ui?lang=en', headers={'Host': 'mastertool.download'})
         assert mup.status_code == 200 and 'canonical" href="https://mastertool.download/master-ui?lang=en"' in mup.text and '"isPartOf"' in mup.text
-        assert '/shots/mu-01-masaustu-gece-en.webp' in mup.text and mup.text.count('data-theme-shot=') == 6 and '"screenshot"' in mup.text
+        assert '/shots/mu-01-masaustu-gece-en.webp' in mup.text and mup.text.count('data-theme-shot=') == 17 and '"screenshot"' in mup.text
         assert '<title>Master UI — desktop shell for Windows' in mup.text, mup.text[:400]   # başlık sözlükten çevrilir
         r = c.get('/araclar/master-ui', headers={'Host': 'mastertool.download'}, follow_redirects=False)
         assert r.status_code == 301 and r.headers['location'] == '/master-ui', r.status_code

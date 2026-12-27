@@ -43,6 +43,9 @@ SITE_URLS = {'sm': PUBLIC_URL, 'fm': os.environ.get('FTPM_PUBLIC_URL', 'https://
              'sq': os.environ.get('SQLM_PUBLIC_URL', 'https://sqlmaster.app').rstrip('/'),
              'np': os.environ.get('NOTEPADM_PUBLIC_URL', 'https://notepadmaster.com').rstrip('/'),
              'cv': os.environ.get('CONVERTM_PUBLIC_URL', 'https://convertmaster.app').rstrip('/'), 'mt': PORTAL_URL}
+# Master UI'nin kendi tanıtım sitesi (masterui.app): içerik portalın /master-ui sayfasıyla aynı kaynaktan üretilir (seo.render_masterui);
+# hesap sayfaları yoktur (giriş / kayıt / Hesabım portala gider). Site kodu 'mu' = uygulama kodu.
+SITE_URLS['mu'] = os.environ.get('MASTERUI_PUBLIC_URL', 'https://masterui.app').rstrip('/')
 ACCOUNT_URL = PORTAL_URL if PORTAL_LIVE else PUBLIC_URL      # e-postalardaki doğrulama / sıfırlama / hesap bağlantıları
 DEFAULT_SITE = os.environ.get('MT_DEFAULT_SITE', 'sm')         # tanınmayan Host (yerel erişim, testler) hangi site gibi davranır
 # Google Analytics ölçüm kimlikleri (gizli değildir; yalnız tanıtım sayfalarına, ziyaretçi izin verince yüklenir — kit.js)

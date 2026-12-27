@@ -576,6 +576,37 @@ def main():
         r = c.get('/araclar/master-ui', headers={'Host': 'mastertool.download'}, follow_redirects=False)
         assert r.status_code == 301 and r.headers['location'] == '/master-ui', r.status_code
         assert c.get('/master-ui', headers={'Host': 'sshmasters.com'}).status_code == 404
+        # masterui.app: Master UI'nin kendi sitesi — aynı sayfa kaynağı, adresler bu siteye, hesap ve indirme bağlantıları portala
+        from sshm import seo as _seo, settings as _st
+        MUH = {'Host': 'masterui.app'}
+        mus = c.get('/', headers=MUH)
+        assert mus.status_code == 200 and 'canonical" href="https://masterui.app/"' in mus.text and 'hreflang="en" href="https://masterui.app/?lang=en"' in mus.text
+        assert 'href="https://mastertool.download/hesabim"' in mus.text and 'href="https://mastertool.download#master-tool"' in mus.text
+        assert 'href="https://mastertool.download/kayit"' in mus.text and 'class="crumb"' not in mus.text and 'href="/hesabim"' not in mus.text and 'href="/giris"' not in mus.text
+        assert '<span data-noi18n>Master UI</span></a>' in mus.text and 'content="https://masterui.app/og.png"' in mus.text and 'mt-ga' not in mus.text
+        assert 'mu-ver' not in mus.text.split('</head>')[1] and mus.text.count('data-theme-shot=') == 17 and '"screenshot"' in mus.text and 'og:site_name" content="Master UI"' in mus.text
+        mue = c.get('/?lang=en', headers={'Host': 'www.masterui.app'})
+        assert mue.status_code == 200 and 'canonical" href="https://masterui.app/?lang=en"' in mue.text and 'data-ssr-lang="en"' in mue.text
+        assert 'Download Master UI' in mue.text and 'Install with Master Tool' in mue.text and 'Download directly' in mue.text
+        assert '/shots/mu-01-masaustu-gece-en.webp' in mue.text and 'href="https://mastertool.download/?lang=en#master-tool"' in mue.text
+        _src = (_st.STATIC_DIR / 'mt' / 'araclar' / 'master-ui.html').read_text(encoding='utf-8')
+        for _l in _seo.LANGS[1:]:   # yeni metinlerin tümü 7 dilde çevrili (Türkçe kalan birim portal sayfasındakinden fazla değil)
+            _h0, _t0 = _seo.coverage('mt', _src, _l)
+            _h1, _t1 = _seo.coverage('mt', _seo.masterui_page(_src, {'version': '0.1.0'}), _l)
+            assert _t1 - _h1 <= _t0 - _h0, (_l, _h0, _t0, _h1, _t1)
+        assert c.get('/shots/mu-01-masaustu-gece.webp', headers=MUH).status_code == 200 and c.get('/favicon.svg', headers=MUH).status_code == 200
+        assert c.get('/logo.png', headers=MUH).status_code == 200 and c.get('/og.png', headers=MUH).headers['content-type'] == 'image/png'
+        assert c.get('/i18n/mt.de.json', headers=MUH).status_code == 200 and c.get('/gizlilik', headers=MUH).status_code == 200
+        r = c.get('/giris', headers=MUH, follow_redirects=False)
+        assert r.status_code == 302 and r.headers['location'] == 'https://mastertool.download/giris', r.headers
+        r = c.get('/hesabim', headers=MUH, follow_redirects=False)
+        assert r.status_code == 302 and r.headers['location'] == 'https://mastertool.download/hesabim', r.headers
+        r = c.get('/master-ui?lang=de', headers=MUH, follow_redirects=False)
+        assert r.status_code == 301 and r.headers['location'] == '/?lang=de', r.headers
+        _sm = c.get('/sitemap.xml', headers=MUH).text
+        assert '<loc>https://masterui.app/?lang=ru</loc>' in _sm and 'https://masterui.app/shots/mu-01-masaustu-gece.webp' in _sm and 'mastertool.download' not in _sm
+        assert 'Sitemap: https://masterui.app/sitemap.xml' in c.get('/robots.txt', headers=MUH).text
+        assert 'canonical" href="https://mastertool.download/master-ui"' in c.get('/master-ui', headers={'Host': 'mastertool.download'}).text   # portal sayfası değişmedi
         for f in ('mu.svg', 'mu.png', 'mu-512.png'):
             assert c.get('/brand/' + f, headers={'Host': 'mastertool.download'}).status_code == 200, f
         assert '<a class="prod" href="/master-ui"><img src="/brand/mu.png"' in c.get('/', headers={'Host': 'mastertool.download'}).text
@@ -594,6 +625,7 @@ def main():
         r = c.post('/api/mu/auth/sso', json={'sso_token': MT3['Authorization'][7:]}); assert r.status_code == 200 and r.json()['token'], r.text
         MU = {'Authorization': 'Bearer ' + r.json()['token']}
         assert c.get('/api/mu/me', headers=MU).status_code == 200 and c.get('/api/mu/releases/latest', headers=MU).json()['version'] == '0.1.0'
+        assert '<span>Güncel sürüm</span> <b data-noi18n>0.1.0</b>' in c.get('/', headers={'Host': 'masterui.app'}).text   # sürüm yayımlanınca indirme kartında
         assert c.get('/api/mu/library', headers=MU).json()['version'] == 0
         ublob = base64.b64encode(os.urandom(64)).decode()
         assert c.put('/api/mu/library', headers=MU, json={'base_version': 0, 'blob': ublob}).json() == {'version': 1}

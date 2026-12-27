@@ -1893,7 +1893,7 @@ def mw_internal_sources(request: Request):
 # ---------------- sayfalar (Host'a göre site) ----------------
 APP_ALIASES = {'sshmaster': 'sm', 'sshmasters': 'sm', 'ftpmasters': 'fm', 'ftpmaster': 'fm', 'sqlmaster': 'sq', 'notepadmaster': 'np',
                'convertmaster': 'cv'}   # uygulamalar ?app=<uzun ad> gönderebilir
-SITE_NAMES = {'sm': 'SSH Master', 'fm': 'FTP Masters', 'sq': 'SQL Master', 'np': 'Notepad Master', 'cv': 'Convert Master', 'mt': 'Mastertool', 'hs': 'Skyrex Hesap'}
+SITE_NAMES = {'sm': 'SSH Master', 'fm': 'FTP Masters', 'sq': 'SQL Master', 'np': 'Notepad Master', 'cv': 'Convert Master', 'mt': 'Mastertool', 'hs': 'Skyrex Hesap', 'mu': 'Master UI'}
 
 
 def _page_msg(request, title, html):
@@ -1913,6 +1913,11 @@ def page_index(request: Request, lang: str = ''):
     site = site_of(request)
     if site == 'hs':
         return uyelik_api.page_home(request)
+    if site == 'mu':   # masterui.app: portalın /master-ui sayfasıyla aynı kaynak
+        page = (settings.STATIC_DIR / 'mt' / 'araclar' / 'master-ui.html').read_text(encoding='utf-8')
+        with db.connect() as conn:
+            rel = release_public(latest_release(conn, 'mu'))
+        return HTMLResponse(seo.render_masterui(page, lang, rel), headers={'Cache-Control': 'no-cache', 'Vary': 'Host'})
     page = (settings.STATIC_DIR / site / 'index.html').read_text(encoding='utf-8')
     with db.connect() as conn:
         rel = release_public(latest_release(conn, site)) if site in RELEASE_APPS else None
@@ -1954,7 +1959,8 @@ SHOT_RE = re.compile(r'^[0-9a-z._-]+\.webp$')
 @app.get('/shots/{name}')
 def page_shot(name: str, request: Request):
     """Uygulama ekran görüntüleri (tools/shots.py üretir): static/<site>/shots/<ad>.webp."""
-    p = settings.STATIC_DIR / site_of(request) / 'shots' / name
+    site = site_of(request)
+    p = settings.STATIC_DIR / ('mt' if site == 'mu' else site) / 'shots' / name   # masterui.app görüntüleri portalın mu-* dosyalarıdır
     if not SHOT_RE.match(name) or not p.is_file():
         return HTMLResponse(_page_msg(request, 'Sayfa bulunamadı', '<a href="/">Ana sayfaya dönün</a>.'), status_code=404)
     return FileResponse(p, media_type='image/webp', headers={'Cache-Control': 'public, max-age=604800'})
@@ -1977,9 +1983,11 @@ def _account_page(request):
     şifre sıfırlama ve doğrulama MT_PORTAL_LIVE=1 iken portalda. Giriş sonrası dönüş: ?next= (safe_next), yoksa ürün sitesinde /web/<slug>/.
     Oturum varken /giris kendiliğinden yönlenmez (mtweb ile yönlendirme döngüsü olmasın)."""
     path = request.url.path.rstrip('/') or '/'
+    site = site_of(request)
+    if site == 'mu':   # masterui.app'te hesap sayfası yok: hepsi portalda
+        return RedirectResponse(f'{settings.PORTAL_URL}{path}', status_code=302)
     if path not in SITE_AUTH_PAGES and (r := to_portal(request)):
         return r
-    site = site_of(request)
     qa = APP_ALIASES.get((request.query_params.get('app') or '').lower(), request.query_params.get('app'))
     brand = qa if site == 'mt' and (qa in SITES or qa in GAMES) else site   # ?app=vf: oyundan gelen kayıt / giriş, dönüş oyuna
     nxt = safe_next(request.query_params.get('next'))
@@ -2119,6 +2127,8 @@ def page_vm(request: Request, lang: str = ''):
 @app.get('/master-ui')
 def page_mu(request: Request, lang: str = ''):
     """Master UI tanıtım sayfası: kökte (TOOLS['mu']['path']); içerik araç sayfasıyla aynı yoldan."""
+    if site_of(request) == 'mu':   # masterui.app'te sayfa köktedir
+        return RedirectResponse('/' + (f'?lang={lang}' if lang in seo.LANGS else ''), status_code=301)
     return page_tool('master-ui', request, lang, _path=True)
 
 

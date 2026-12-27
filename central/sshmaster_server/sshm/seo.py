@@ -551,6 +551,75 @@ def render_tool(k, meta, page, lang, rel=None):
     return _put_ld(out, data + [faq] if faq else data)
 
 
+MU_DOWNLOAD = """  <section class="final" id="indir">
+    <div class="wrap">
+      <h2>Master UI'yi edinin</h2>
+      <p class="sub" style="margin: 0 auto 28px">Master UI ücretsizdir ve Mastertool hesabıyla çalışır. Kurulum dosyasını hesabınızdan indirin ya da Master Tool ile tek tıkla kurun.</p>
+      <div class="grid mu-dl">
+        <div class="card"><h3>Doğrudan indirin</h3><p>Mastertool hesabınıza giriş yapın; Hesabım › Uygulamalar bölümünden kurulum dosyasını (.exe) ya da taşınabilir sürümü indirin.</p>
+          <a class="store" href="{portal}/hesabim"><span><small>Hesabım › Uygulamalar</small><b>Master UI'yi indirin</b></span></a>{ver}</div>
+        <div class="card"><h3>Master Tool ile kurun</h3><p>Master Tool, Mastertool uygulamalarını tek yerden kuran ve güncel tutan başlatıcıdır. Master UI'yi Uygulamalar bölümünden tek tıkla kurun.</p>
+          <a class="store" href="{portal}#master-tool"><span><small data-noi18n>mastertool.download</small><b>Master Tool'u indirin</b></span></a></div>
+        <div class="card"><h3>Hesabınız yok mu?</h3><p>Mastertool hesabı ücretsizdir; tek hesapla bütün Mastertool uygulamalarını kullanırsınız.</p>
+          <a class="store" href="{portal}/kayit"><span><small data-noi18n>mastertool.download</small><b>Hesap oluşturun</b></span></a></div>
+      </div>
+    </div>
+  </section>"""
+MU_FOOTER = """<footer>
+  <div class="wrap">
+    <span data-noi18n>© <span id="yil"></span> Mastertool</span>
+    <div>Master UI bir Mastertool uygulamasıdır.</div>
+    <span class="sp"></span>
+    <nav class="mu-fl"><a href="{portal}" data-noi18n>Mastertool</a><a href="{portal}#master-tool" data-noi18n>Master Tool</a><a href="{portal}/araclar">Diğer Mastertool uygulamaları</a><a href="{portal}/giris">Giriş</a><a href="{portal}/kayit">Hesap oluştur</a><a href="/gizlilik">Gizlilik</a></nav>
+  </div>
+</footer>"""
+MU_STYLE = ('<style>.brand img { width: 30px; height: 30px; border-radius: 8px; } .mu-dl { text-align: start; margin-top: 8px; } '
+            '.mu-dl .card { display: flex; flex-direction: column; gap: 14px; } .mu-dl .card p { flex: 1; } .mu-dl .store { align-self: flex-start; } '
+            '.mu-fl { display: flex; flex-wrap: wrap; gap: 6px 18px; } '
+            '.mu-ver { margin: 0; font-size: 13px; color: var(--muted); } .mu-ver b { color: var(--head); }</style>')
+
+
+def masterui_page(page, rel=None):
+    """Portalın /master-ui sayfası (static/mt/araclar/master-ui.html) → masterui.app ana sayfası (Türkçe kaynak). İçerik aynı kalır;
+    başlık markası Master UI olur, portal içi bağlantılar (giriş, kayıt, Hesabım, Master Tool) mastertool.download'a mutlak verilir,
+    indirme bölümü ve alt bilgi bu siteye göre yazılır. Portal kökü bilerek eğik çizgisiz yazılır (_subpage yalnız '<portal>/' adresini çevirir)."""
+    portal = base('mt')
+    ver = (f'<p class="mu-ver"><span>Güncel sürüm</span> <b data-noi18n>{_h.escape(str(rel["version"]))}</b></p>' if rel and rel.get('version') else '')
+    page = re.sub(r'<a class="brand" href="/">.*?</a>',
+                  lambda _: '<a class="brand" href="/"><img src="/favicon.svg" alt="" width="30" height="30"><span data-noi18n>Master UI</span></a>', page, count=1, flags=re.S)
+    page = re.sub(r'\s*<div class="crumb">.*?</div>', '', page, count=1, flags=re.S)
+    page = re.sub(r'(<nav class="links">.*?)(</nav>)', lambda m: f'{m[1]}<a href="{portal}#master-tool" data-noi18n>Master Tool</a>{m[2]}', page, count=1, flags=re.S)
+    page = re.sub(r'  <section class="final" id="indir">.*?</section>', lambda _: MU_DOWNLOAD.format(portal=portal, ver=ver), page, count=1, flags=re.S)
+    page = re.sub(r'<footer>.*?</footer>', lambda _: MU_FOOTER.format(portal=portal), page, count=1, flags=re.S)
+    page = re.sub(r'href="/(giris|kayit|hesabim)"', lambda m: f'href="{portal}/{m[1]}"', page)
+    page = re.sub(r'href="/#([a-z-]+)"', lambda m: f'href="{portal}#{m[1]}"', page)
+    return page.replace('</head>', MU_STYLE + '</head>', 1)
+
+
+def render_masterui(page, lang, rel=None):
+    """masterui.app ana sayfası: araç sayfasıyla aynı SEO (8 dil, sunucuda çevrilmiş gövde, sözlük mt), adresler ve görseller bu siteye göre."""
+    lang = lang if lang in LANGS else 'tr'
+    mt, mu = base('mt'), base('mu')
+    out, u, desc = _subpage(masterui_page(page, rel), lang, f'{mu}/', rel)
+    out = out.replace(f'content="{mt}/og.png"', f'content="{mu}/og.png"')
+    out = re.sub(r'<meta property="og:site_name" content="[^"]*">', '<meta property="og:site_name" content="Master UI">', out, count=1)
+    out = re.sub(r'<meta name="application-name" content="[^"]*"><meta name="apple-mobile-web-app-title" content="[^"]*">',
+                 '<meta name="application-name" content="Master UI"><meta name="apple-mobile-web-app-title" content="Master UI">', out, count=1)
+    out = re.sub(r'\n<meta name="mt-ga" content="[^"]*"><meta name="mt-privacy" content="[^"]*">', '', out, count=1)   # ölçüm kimliği portala aittir
+    d = _dict('mt', lang)
+    ld = _app_ld('Master UI', TOOL_CATS.get('mu', 'UtilitiesApplication'), u(lang), desc, f'{mu}/og.png', rel, lang)
+    ld['isPartOf'] = {'@type': 'SoftwareApplication', 'name': 'Master Tool', 'url': f'{mt}/#master-tool'}
+    shots = _shots('mt', 'mu')
+    if shots:
+        ld['screenshot'] = [{'@type': 'ImageObject', 'url': f'{mu}/shots/{x["stem"]}{"-en" if lang != "tr" and x.get("en") else ""}.webp',
+                             'width': x['w'], 'height': x['h'], 'caption': _t(d, x['title'])} for x in shots]
+    if lang != 'tr':
+        en = {x['stem'] for x in shots if x.get('en')}
+        out = re.sub(r'/shots/([0-9a-z._-]+?)(-800)?\.webp', lambda m: f'/shots/{m[1]}-en{m[2] or ""}.webp' if m[1] in en and '-en' not in m[1] else m[0], out)
+    faq = _faq_ld(out)
+    return _put_ld(out, [ld, faq] if faq else [ld])
+
+
 def render_alt(slug, page, lang):
     """Karşılaştırma sayfası (mastertool.download/alternatif/<slug>): WebPage (about: bizim ürün) + BreadcrumbList (+ FAQPage)."""
     lang = lang if lang in LANGS else 'tr'
@@ -633,7 +702,8 @@ def sitemap(site, dates=None):
                        f'<priority>{prio[0] if l == "tr" else prio[1]}</priority></url>' for l in LANGS)
 
     img = lambda b, shots: ''.join(f'<image:image><image:loc>{b}/shots/{x["stem"]}.webp</image:loc></image:image>' for x in shots)   # noqa: E731
-    urls = block(f'{base(site)}/', ('1.0', '0.8'), _lastmod(dates.get(site), st / site / 'index.html'), img(base(site), _shots(site)))
+    home, shots = (st / 'mt' / 'araclar' / 'master-ui.html', _shots('mt', 'mu')) if site == 'mu' else (st / site / 'index.html', _shots(site))
+    urls = block(f'{base(site)}/', ('1.0', '0.8'), _lastmod(dates.get(site), home), img(base(site), shots))
     urls += f'<url><loc>{base(site)}/gizlilik</loc>{_lastmod(None, st / "legal" / "gizlilik.html")}<changefreq>yearly</changefreq><priority>0.2</priority></url>'
     if site == 'mt':   # araç dizini, araç, karşılaştırma ve oyun tanıtım sayfaları (8 dil)
         b = base('mt')

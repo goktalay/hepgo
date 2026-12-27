@@ -37,6 +37,11 @@ Testler: `cd central/sshmaster_server && ../../.venv/bin/python -m tests.test_ss
   `static/mt/shots/mpl-*`). Uçlar diğer uygulamalarla aynı (`/api/mpl/...`); bağlantı kütüphanesi `/api/mpl/library` ile uçtan uca şifreli
   yedeklenir. Ortam: `MASTERPLANNER_RELEASE_KEY` (GitHub'da goktalay/masterplanner secret'ı ile aynı değer). Görüntüleri yenileme:
   `../../.venv/bin/python -I tools/shots.py mt:mpl <masterplanner>/docs/screenshots mpl-03-ucus-verisi-gece,mpl-06-parametreler-gunduz <masterplanner>/docs/screenshots/en master-planner`.
+- masterui.app (site kodu `mu`, `settings.SITE_URLS['mu']`, ortam `MASTERUI_PUBLIC_URL`): Master UI'nin kendi tanıtım sitesi. Ayrı sayfa dosyası YOK —
+  `seo.render_masterui` portalın `static/mt/araclar/master-ui.html` dosyasını bu siteye çevirir (marka Master UI, giriş / kayıt / Hesabım / Master Tool
+  bağlantıları portala mutlak, indirme bölümü ve alt bilgi `seo.MU_DOWNLOAD` / `MU_FOOTER`); sözlük `mt`, görüntüler portalın `mu-*` dosyaları,
+  simgeler `static/mu/{favicon.svg,logo.png,og.png}`. Hesap sayfası yok (`/giris`, `/kayit`, `/hesabim` → portal), `/master-ui` → `/` (301).
+  Cloudflare tüneli: `masterui.app` + `www` → `http://127.0.0.1:8095`. Portal sayfası `/master-ui` değişmeden çalışır.
 - Mail Masters (`mm`, docs/mailmasters.md): kendi sitesinde çalışan web uygulaması (`GAMES['mm']`, `group:'apps'`, `mm_profiles`); tarayıcı
   mailmasters.app'ten `/api/mm/auth/*` ile giriş yapar (CORS yalnız o köken), Mail Masters sunucusu belirteci `/api/mm/me` ile doğrular.
   Web paketi `/api/mm/web-releases` (`MAILMASTERS_RELEASE_KEY`, `run-mailmasters.sh`). Ortam: `MAILMASTERS_PUBLIC_URL` (vars. https://mailmasters.app).

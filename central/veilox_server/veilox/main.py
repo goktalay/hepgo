@@ -32,7 +32,7 @@ settings.load()
 from . import db  # noqa: E402
 from .modules_catalog import MODULES, MODULE_KEYS, kobi_modules, valid_modules, esnaf_modules, drone_modules, ESNAF_PKGS  # noqa: E402
 from .passwd import make_hash, verify_password  # noqa: E402
-from . import provision, pkg, mailer  # noqa: E402
+from . import provision, pkg, mailer, skyrex  # noqa: E402
 USERNAME = os.environ.get('VEILOX_USERNAME', '').strip().lower()
 PASSWORD_HASH = os.environ.get('VEILOX_PASSWORD_HASH', '')
 SESSION_HOURS = 12
@@ -53,18 +53,41 @@ def _host(request):
 def central_host(request):
     return _host(request) in CENTRAL_HOSTS
 
+
+def demo_host(request):
+    """Tanıtım demoları (bakkal-demo.hepgo.com …): arama motoru dizinine girmez."""
+    h = _host(request)
+    return h.endswith('-demo.' + FIRM_BASE) and '.' not in h[:-len('.' + FIRM_BASE)]
+
+
+# Ana sayfanın kopyası olan statik adresler: dosya yerinde kalır, dizine girmez ve asıl adresi gösterir.
+_DUP_PAGES = {'/static/exp2/index.html', '/static/exp/index.html', '/static/landing.html', '/platform'}
+
 app = FastAPI(title='Veilox', docs_url=None, redoc_url=None, openapi_url=None)
 
 
 @app.on_event('startup')
 def _startup():
     db.init()
+    skyrex.init()
+
+
+app.include_router(skyrex.router)   # Skyrex hesabıyla giriş + hesap merkezi özet uçları (/api/skyrex/*)
 
 
 # ---------- Güvenlik başlıkları
 @app.middleware('http')
 async def headers(request: Request, call_next):
-    response = await call_next(request)
+    path = request.url.path
+    if path.startswith('/static/') and path.lower().endswith('.md'):   # şablon / ajan notları (README.md, AGENTS.md …) yayınlanmaz
+        response = Response('Not Found', status_code=404, media_type='text/plain')
+    else:
+        response = await call_next(request)
+    if demo_host(request):
+        response.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    elif path in _DUP_PAGES:
+        response.headers['X-Robots-Tag'] = 'noindex'
+        response.headers['Link'] = '<https://www.hepgo.com/>; rel="canonical"'
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['X-Frame-Options'] = 'DENY'
     response.headers['Referrer-Policy'] = 'no-referrer'
@@ -218,7 +241,7 @@ def modules():
 def site(request: Request):
     """Tanıtım sayfası: merkez girişi düğmesi yalnız merkez alan adında (veilox.app) gösterilir."""
     return {'central': central_host(request), 'merkez_url': MERKEZ_URL if central_host(request) else None, 'firm_base': FIRM_BASE,
-            'email_verify': mailer.enabled(), 'open_beta': OPEN_BETA}
+            'email_verify': mailer.enabled(), 'open_beta': OPEN_BETA, 'skyrex': skyrex.etkin()}
 
 
 _look = {}   # ip → [zamanlar] (firma adresi sorgusu)
@@ -909,7 +932,7 @@ def _unique_slug(conn, base, table='companies'):
 app.mount('/static', StaticFiles(directory=STATIC), name='static')
 
 
-@app.get('/')
+@app.api_route('/', methods=['GET', 'HEAD'])
 def index(lang: str = ''):
     # Ana sayfa: tanıtım (static/exp2) — SEO etiketleri dile göre sunucuda eklenir (veilox/seo.py); yoksa emergent landing'e düş.
     exp = STATIC / 'exp2' / 'index.html'
@@ -919,19 +942,39 @@ def index(lang: str = ''):
     return HTMLResponse(seo.render(exp.read_text(encoding='utf-8'), lang, STATIC / 'exp2' / 'i18n'), headers={'Cache-Control': 'no-cache'})
 
 
-@app.get('/robots.txt')
-def robots_txt():
+@app.api_route('/robots.txt', methods=['GET', 'HEAD'])
+def robots_txt(request: Request):
     from . import seo
-    return Response(seo.robots(), media_type='text/plain', headers={'Cache-Control': 'public, max-age=3600'})
+    return Response(seo.robots(demo=demo_host(request)), media_type='text/plain', headers={'Cache-Control': 'public, max-age=3600'})
 
 
-@app.get('/sitemap.xml')
+@app.api_route('/sitemap.xml', methods=['GET', 'HEAD'])
 def sitemap_xml():
     from . import seo
-    return Response(seo.sitemap(), media_type='application/xml', headers={'Cache-Control': 'public, max-age=3600'})
+    return Response(seo.sitemap(STATIC), media_type='application/xml', headers={'Cache-Control': 'public, max-age=3600'})
 
 
-@app.get('/platform')
+def _content_page(slug):
+    # Yalnız Türkçe içerik sayfaları (/on-muhasebe-programi …): static/exp2/sayfa/<slug>.html + SEO etiketleri (veilox/seo.py)
+    def page():
+        from . import seo
+        f = STATIC / 'exp2' / 'sayfa' / f'{slug}.html'
+        if not f.exists():
+            raise HTTPException(404, 'Sayfa bulunamadı')
+        return HTMLResponse(seo.render_page(f.read_text(encoding='utf-8'), slug), headers={'Cache-Control': 'public, max-age=600'})
+    return page
+
+
+def _register_content_pages():
+    from . import seo
+    for slug in seo.PAGES:
+        app.add_api_route(f'/{slug}', _content_page(slug), methods=['GET', 'HEAD'], include_in_schema=False)
+
+
+_register_content_pages()
+
+
+@app.api_route('/platform', methods=['GET', 'HEAD'])
 def platform_page():
     land = STATIC / 'landing.html'
     return FileResponse(land if land.exists() else STATIC / 'index.html')
@@ -944,7 +987,7 @@ def panel(request: Request):
     return FileResponse(STATIC / 'index.html')
 
 
-@app.get('/giris')
+@app.api_route('/giris', methods=['GET', 'HEAD'])
 def firm_login_page():
     return FileResponse(STATIC / 'giris.html')
 
@@ -956,7 +999,7 @@ def kur_page(token: str):
 
 # Herkese açık yasal sayfalar (kayıt ekranından linklenir; 7 dil, legal.js kullanıcının dilinde açar).
 import html as _htmlmod   # noqa: E402
-_LEGAL_VALS = {'DATE': '16 Ekim 2026', 'PROVIDER': 'SKYREX HAVACILIK TEKNOLOJİ A.Ş.', 'EMAIL': 'info@skyrex.com.tr', 'HOST': 'HEPGO'}
+_LEGAL_VALS = {'DATE': '16 Ekim 2026', 'PROVIDER': 'Skyrex Havacılık Teknoloji A.Ş.', 'EMAIL': 'info@skyrex.com.tr', 'HOST': 'Hepgo'}
 
 
 def _legal_page(name):
@@ -966,20 +1009,20 @@ def _legal_page(name):
     return HTMLResponse(html, headers={'Cache-Control': 'public, max-age=3600'})
 
 
-@app.get('/gizlilik')
-@app.get('/privacy')
+@app.api_route('/gizlilik', methods=['GET', 'HEAD'])
+@app.api_route('/privacy', methods=['GET', 'HEAD'])
 def privacy_page():
     return _legal_page('privacy')
 
 
-@app.get('/kullanim-sartlari')
-@app.get('/terms')
+@app.api_route('/kullanim-sartlari', methods=['GET', 'HEAD'])
+@app.api_route('/terms', methods=['GET', 'HEAD'])
 def terms_page():
     return _legal_page('terms')
 
 
-@app.get('/beta-sozlesmesi')
-@app.get('/beta-agreement')
+@app.api_route('/beta-sozlesmesi', methods=['GET', 'HEAD'])
+@app.api_route('/beta-agreement', methods=['GET', 'HEAD'])
 def beta_agreement_page():
     return _legal_page('beta')
 

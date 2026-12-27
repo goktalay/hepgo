@@ -25,7 +25,7 @@ PORT = int(os.environ.get('VEILOX_SMTP_PORT', '465') or 465)
 USER = os.environ.get('VEILOX_SMTP_USER', '').strip()
 PASS = os.environ.get('VEILOX_SMTP_PASS', '')
 FROM = os.environ.get('VEILOX_MAIL_FROM', '').strip() or USER or 'register@hepgo.com'
-FROM_NAME = os.environ.get('VEILOX_MAIL_FROM_NAME', 'HEPGO').strip() or 'HEPGO'
+FROM_NAME = os.environ.get('VEILOX_MAIL_FROM_NAME', 'Hepgo').strip() or 'Hepgo'
 
 
 def enabled():
@@ -59,16 +59,16 @@ def send(to, subject, text, html=None):
 
 def send_code(to, code):
     """Kayıt e-posta doğrulama kodunu gönderir."""
-    subject = f'HEPGO doğrulama kodunuz: {code}'
-    text = (f'HEPGO firma kaydınız için e-posta doğrulama kodunuz: {code}\n\n'
+    subject = f'Hepgo doğrulama kodunuz: {code}'
+    text = (f'Hepgo firma kaydınız için e-posta doğrulama kodunuz: {code}\n\n'
             f'Bu kodu kayıt ekranına girin. Kod 10 dakika geçerlidir.\n'
-            f'Bu isteği siz yapmadıysanız bu e-postayı yok sayabilirsiniz.\n\n— HEPGO')
+            f'Bu isteği siz yapmadıysanız bu e-postayı yok sayabilirsiniz.\n\n— Hepgo')
     html = f"""<div style="font-family:Segoe UI,Arial,sans-serif;max-width:480px;margin:auto;color:#0f1d3d">
-      <h2 style="margin:0 0 8px">HEPGO e-posta doğrulama</h2>
+      <h2 style="margin:0 0 8px">Hepgo e-posta doğrulama</h2>
       <p style="color:#555">Firma kaydınızı tamamlamak için aşağıdaki kodu kayıt ekranına girin:</p>
       <div style="font-size:32px;font-weight:700;letter-spacing:8px;background:#f1f5fb;border-radius:12px;
                   padding:18px;text-align:center;margin:16px 0">{code}</div>
       <p style="color:#888;font-size:13px">Kod 10 dakika geçerlidir. Bu isteği siz yapmadıysanız yok sayın.</p>
-      <p style="color:#aaa;font-size:12px">— HEPGO</p>
+      <p style="color:#aaa;font-size:12px">— Hepgo</p>
     </div>"""
     send(to, subject, text, html)

@@ -10,8 +10,8 @@ import { btn, shell } from './tool_mt.js';
 
 // SSH Master / FTP Masters: IPC kalıbı, alt sayfa rotaları
 const FRAME_APPS = {
-  sshmaster: { title: 'SSH Master', sub: 'Masaüstü SSH Master ile aynı arayüz — bağlantılar HEPGO hesabınızda saklanır', routes: { term: (p) => `terminal.html?ids=${encodeURIComponent(p)}` } },
-  ftpmaster: { title: 'FTP Masters', sub: 'Masaüstü FTP Masters ile aynı arayüz — siteler HEPGO hesabınızda saklanır', routes: { site: (p) => `site.html?id=${encodeURIComponent(p)}` } },
+  sshmaster: { title: 'SSH Master', sub: 'Masaüstü SSH Master ile aynı arayüz — bağlantılar Hepgo hesabınızda saklanır', routes: { term: (p) => `terminal.html?ids=${encodeURIComponent(p)}` } },
+  ftpmaster: { title: 'FTP Masters', sub: 'Masaüstü FTP Masters ile aynı arayüz — siteler Hepgo hesabınızda saklanır', routes: { site: (p) => `site.html?id=${encodeURIComponent(p)}` } },
 };
 
 // SQL / Notepad / Convert Master: tek sayfa; pencereler uygulamanın kendi pencere yöneticisinde (iframe.mt-win)
@@ -44,6 +44,6 @@ export async function render(view) {
     btn('Yeni sekmede aç', { cls: 'primary', onclick: () => window.open(a.url, '_blank', 'noopener') }),
     btn('Tam ekran', { onclick: () => { try { (frame.requestFullscreen || frame.webkitRequestFullscreen)?.call(frame); } catch { /* */ } } }),
     btn('Yeniden yükle', { onclick: () => { frame.src = a.url; } }),
-    h('span', { class: 'mt-status' }, 'Verileriniz HEPGO hesabınızda saklanır'));
+    h('span', { class: 'mt-status' }, 'Verileriniz Hepgo hesabınızda saklanır'));
   clear(view, pageHead(a.title, { back: '#/tools', sub: a.sub }), shell(bar, frame));
 }

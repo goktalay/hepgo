@@ -28,17 +28,22 @@
   mq.addEventListener?.('change', () => themePref === 'auto' && applyTheme());
 
   // ---------- dil ----------
+  // Sunucuda çevrilmiş sayfa (<html data-ssr-lang="en">, hepgo.com/?lang=en): gövde zaten o dilde gelir; DOM Türkçe kaynak olmadığı için
+  // ilk yüklemede yeniden çevrilmez, ?lang adresten silinmez ve dil değişimi tam sayfa yüklemeyle yapılır. data-ssr-home="/" verilmişse
+  // (yalnız Türkçesi olan alt sayfalar) dil değişimi o adresin ?lang=<dil> sürümüne götürür.
+  const SSR = CODES.includes(root.dataset.ssrLang) ? root.dataset.ssrLang : '';
   const pick = () => {
+    if (SSR) return SSR;
     const q = qs.get('lang'); if (CODES.includes(q)) return q;
     const s = store.get('mt-lang'); if (CODES.includes(s)) return s;
-    for (const l of navigator.languages || [navigator.language || '']) { const c = (l || '').slice(0, 2).toLowerCase(); if (CODES.includes(c)) return c; }
-    return 'en';
+    return 'tr';   // seçim yoksa kaynak dil: parametresiz adres hep Türkçedir (arama motoru da öyle görür); diğer diller ?lang=<dil> adresinde
   };
   let lang = pick();
   if (qs.has('lang') || qs.has('theme')) {   // site geçişinde taşınan tercihler kaydedilir, adres temizlenir
     if (qs.has('lang') && CODES.includes(qs.get('lang'))) store.set('mt-lang', qs.get('lang'));
     if (qs.has('theme')) store.set('mt-theme', themePref);
-    qs.delete('lang'); qs.delete('theme');
+    if (!SSR) qs.delete('lang');
+    qs.delete('theme');
     history.replaceState(history.state, '', location.pathname + (qs.toString() ? `?${qs}` : '') + location.hash);
   }
   const setDir = () => { root.lang = lang; root.dir = lang === 'ar' ? 'rtl' : 'ltr'; };
@@ -98,9 +103,9 @@
     keys.delete('');
     return [...keys];
   }
-  function translate(scope = document.body) {
+  function translate(scope = document.body, attrsOnly = false) {
     const units = [], texts = [];
-    walk(scope, units, texts);
+    if (!attrsOnly) walk(scope, units, texts);
     for (const e of units) {
       if (!orig.has(e)) orig.set(e, e.innerHTML);
       const k = unitKey(orig.get(e));
@@ -134,6 +139,15 @@
   });
   async function setLang(l, save = true) {
     if (!CODES.includes(l)) return;
+    if (SSR) {   // sunucuda çevrilmiş sayfa: istenen dilin sunucu sürümüne git
+      if (l === lang) return;
+      if (save) store.set('mt-lang', l);
+      const u = new URL(root.dataset.ssrHome || location.pathname + location.search, location.href);
+      if (l === 'tr') u.searchParams.delete('lang'); else u.searchParams.set('lang', l);
+      u.searchParams.delete('theme');
+      location.assign(u.pathname + u.search);
+      return;
+    }
     lang = l; if (save) store.set('mt-lang', l);
     dict = await load(l);
     setDir();
@@ -377,7 +391,7 @@
     dict = await load(lang);
     shotLang();
     observing = true;
-    try { translate(); } finally { observing = false; }
+    try { translate(document.body, !!SSR); } finally { observing = false; }   // SSR: yalnız betiklerin sonradan yazdığı Türkçe öznitelikler
     mo.observe(document.body, { childList: true, subtree: true });
     consentLinks(); consentBar(false);
     dispatchEvent(new CustomEvent('mt-lang', { detail: lang }));

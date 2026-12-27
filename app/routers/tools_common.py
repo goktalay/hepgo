@@ -14,7 +14,7 @@ from pathlib import Path
 from .. import auth, config
 
 tools_user = auth.require_module('tools')
-BRAND = 'HEPGO'   # arayüzde görünen alan etiketi (mtweb: 'Mastertool')
+BRAND = 'Hepgo'   # arayüzde görünen alan etiketi (mtweb: 'Mastertool')
 
 # --- mtweb kancaları (app/mtweb; HEPGO'da hepsi None → davranış değişmez: firmalar LAN cihazlarına bağlanabilir) -------
 # NET_GUARD(host, port, uid, app, kind) → doğrulanmış IP (str). Her dış bağlantı (SSH/SFTP/FTP/SQL/SSH tüneli) açılmadan

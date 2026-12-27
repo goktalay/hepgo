@@ -88,7 +88,7 @@ async function overview(view, ctx) {
         h('h2', null, c.name || ctx.meta?.company || '—'),
         h('div', { class: 'mb2-hero-meta' },
           c.url ? h('a', { href: c.url, target: '_blank', rel: 'noopener' }, c.url.replace(/^https?:\/\//, '')) : null,
-          h('span', null, c.mode === 'offline' ? 'Kendi sunucunuzda' : 'HEPGO Bulut'),
+          h('span', null, c.mode === 'offline' ? 'Kendi sunucunuzda' : 'Hepgo Bulut'),
           c.provisioned_at || c.created_at ? h('span', null, t('Üyelik: {d}', { d: fmtDate(c.provisioned_at || c.created_at) })) : null),
         d.package?.description ? h('p', { class: 'small muted' }, d.package.description) : null),
       supportCard(d.support, ctx, true)),
@@ -293,7 +293,7 @@ async function chatView(view, ctx, cid, st) {
   const drawHead = c => {
     const who = c.status === 'waiting' ? h('div', { class: 'grow' }, h('b', null, 'Destek uzmanı bekleniyor…'),
       h('div', { class: 'small muted' }, c.queue_position > 1 ? t('Sıranız: {n}', { n: c.queue_position }) : 'Sıradaki sizsiniz', st?.avg_first_response_min ? ` · ${t('ortalama yanıt {m}', { m: fmtM(st.avg_first_response_min) })}` : ''))
-      : h('div', { class: 'grow' }, h('b', null, c.assignee_name || 'Destek'), h('div', { class: 'small muted' }, c.assignee_title || 'HEPGO Destek', ' · ', c.code));
+      : h('div', { class: 'grow' }, h('b', null, c.assignee_name || 'Destek'), h('div', { class: 'small muted' }, c.assignee_title || 'Hepgo Destek', ' · ', c.code));
     clear(head, h('span', { class: `lc-agent ${c.status}` }, (c.assignee_name || '?').split(' ').map(x => x[0]).slice(0, 2).join('')), who,
       h('div', { class: 'lc-acts' },
         c.ticket_id ? h('a', { class: 'btn sm', href: `#/uyelik/tickets/${c.ticket_id}` }, `🎫 ${c.ticket_code || 'Talep'}`) : null,

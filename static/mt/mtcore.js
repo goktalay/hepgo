@@ -63,8 +63,8 @@
     }
     if (WEB && xhr.status === 401) setTimeout(unauthorized, 0);
     const notice = WEB ? (xhr.status === 403 ? (WEB.t ? WEB.t('disabled') : 'Unavailable') : 'Mastertool')
-      : xhr.status === 401 ? 'HEPGO oturumu açık değil. Lütfen yeniden giriş yapın.'
-      : xhr.status === 403 ? 'Araçlar modülü yetkiniz yok.' : 'HEPGO sunucusuna ulaşılamadı.';
+      : xhr.status === 401 ? 'Hepgo oturumu açık değil. Lütfen yeniden giriş yapın.'
+      : xhr.status === 403 ? 'Araçlar modülü yetkiniz yok.' : 'Hepgo sunucusuna ulaşılamadı.';
     setTimeout(() => {
       const el = document.createElement('div');
       el.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:#0b0f17;color:#e6edf6;font:15px system-ui;z-index:9999';
@@ -273,7 +273,7 @@
         if (allowed[page]) window.open(`${site}${allowed[page]}?${webQuery()}&app=${APP === 'ftpmaster' ? 'fm' : 'sm'}`, '_blank', 'noopener');
       },
       openMastertool: async () => window.open(`https://mastertool.download/?${webQuery()}`, '_blank', 'noopener'),
-      about: async () => ({ version: boot.version, electron: WEB ? 'Web' : 'HEPGO web', chrome: chromeVer, openAtLogin: false }),
+      about: async () => ({ version: boot.version, electron: WEB ? 'Web' : 'Hepgo web', chrome: chromeVer, openAtLogin: false }),
       checkUpdate: async () => ({ ok: true, newer: false, latest: boot.version, version: boot.version }),
       openLicenses: async () => window.open('https://www.electronjs.org/docs/latest#license', '_blank', 'noopener'),
       onAccountStatus: (cb) => { const off = on('account:status')(cb); setTimeout(() => cb(acctState()), 0); return off; },

@@ -196,7 +196,7 @@ def _mail_html(m, link, logo_url, company):
 <div style="font-size:14px;color:#334155">Görüntülü görüşme bağlantısı: <a href="{esc(link)}" style="color:#1d4ed8">{esc(link)}</a></div>
 <div style="font-size:14px;color:#334155;margin-top:4px">Davet kodu: <b>{esc(m['code'])}</b></div>
 <a href="{esc(link)}" style="display:inline-block;margin-top:22px;background:#1d4ed8;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:600">Toplantıya katıl</a>
-<div style="font-size:12px;color:#94a3b8;margin-top:26px">Bu davet {esc(company)} HEPGO görüntülü toplantı sisteminden gönderildi. Tarayıcıdan, uygulama kurmadan katılabilirsiniz.</div>
+<div style="font-size:12px;color:#94a3b8;margin-top:26px">Bu davet {esc(company)} Hepgo görüntülü toplantı sisteminden gönderildi. Tarayıcıdan, uygulama kurmadan katılabilirsiniz.</div>
 </div>'''
 
 

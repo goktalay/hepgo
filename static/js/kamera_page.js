@@ -38,9 +38,9 @@ async function main() {
       if (c) name = c.name;
     }
   } catch (e) {
-    if (String(e.message) === '401' || String(e.message) === '403') { root.innerHTML = `<div class="kp-err">${t('Oturum yok ya da yetkiniz yok; HEPGO\'ya giriş yapın.')}</div>`; return; }
+    if (String(e.message) === '401' || String(e.message) === '403') { root.innerHTML = `<div class="kp-err">${t('Oturum yok ya da yetkiniz yok; Hepgo\'ya giriş yapın.')}</div>`; return; }
   }
-  document.title = `${name} · ${t('Kamera')} · HEPGO`;
+  document.title = `${name} · ${t('Kamera')} · Hepgo`;
   titleEl.textContent = name;
   const hudOf = () => { const d = drones.find(x => x.drone_id === droneId); return d && feed ? feed.get(d.bridge_id, d.sysid) : null; };
   let sel = null;

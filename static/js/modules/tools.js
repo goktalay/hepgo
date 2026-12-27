@@ -29,7 +29,7 @@ const TOOLS = [
   { key: 'sql', title: 'SQL Master', icon: 'reports', desc: 'Bağlantı kütüphanesi, nesne ağacı, SQL editörü, görsel sorgu oluşturucu (SQLite · MySQL · PostgreSQL)', mt: 'tool_mtframe' },
   { key: 'notepad', title: 'Notepad Master', icon: 'note', desc: 'SSH/SFTP, FTP ve sunucudaki klasörlerde dosya düzenleyen kod editörü (Monaco)', mt: 'tool_mtframe' },
   { key: 'convert', title: 'Convert Master', icon: 'refresh', desc: 'Resim, video ve ses dönüştürme projeleri; önizleme, kuyruk ve ilerleme', mt: 'tool_mtframe' },
-  { key: 'volfai', title: 'VOLFAI', icon: 'apps', desc: 'Volfied’in dokunmatik yeniden yapımı — HEPGO içinde, ilerleme hesabınızda', mt: 'tool_volfai' },
+  { key: 'volfai', title: 'VOLFAI', icon: 'apps', desc: 'Volfied’in dokunmatik yeniden yapımı — Hepgo içinde, ilerleme hesabınızda', mt: 'tool_volfai' },
 ];
 // Kullanıcının görebileceği araçlar (modül koşulu olanlar o modüllerden birine sahip olana; master koşulu yalnız sistem sahibine)
 export const visibleTools = ctx => TOOLS.filter(t => (t.master ? (t.key === 'terminal' ? ctx.user.console : ctx.user.master) : (!t.modules || t.modules.some(m => ctx.user.modules.includes(m)))));

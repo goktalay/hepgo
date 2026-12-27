@@ -488,7 +488,13 @@ def meta(request: Request, conn=db.DB):
             'logo_url': brand_logo_url(conn), 'roles': auth.all_roles(), 'remote': remote, 'local_url': config.LOCAL_URL,
             'white_label': config.WHITE_LABEL, 'local_upload_required': config.LOCAL_UPLOAD_REQUIRED,
             'maps_key': config.GOOGLE_MAPS_API_KEY,   # Google Haritalar (istemci tarafı; yoksa harita OSM'e düşer
-            'esnaf_pkg': config.ESNAF_PKG}            # esnaf paketi (bakkal/berber/lokanta); boşsa KOBİ
+            'esnaf_pkg': config.ESNAF_PKG,            # esnaf paketi (bakkal/berber/lokanta); boşsa KOBİ
+            'skyrex_login': _skyrex_login(request)}   # "Skyrex hesabıyla giriş" düğmesinin adresi (kapalıysa None)
+
+
+def _skyrex_login(request):
+    from . import skyrex
+    return skyrex.giris_adresi(request)
 
 
 @router.get('/plane')

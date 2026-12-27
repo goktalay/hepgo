@@ -16,16 +16,19 @@ import hmac
 import json
 import time
 import urllib.parse
+import urllib.request
 from html import escape as h
 
 from fastapi import Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 
-from . import db, iyzico, mailer, settings, uyelik
+from . import db, iyzico, mailer, olay, settings, uyelik
 from . import main as m
 
 app = m.app
 PRODUCT_ORDER = ('mt', 'hz', 'gt', 'hp')
+RELAY_OPEN = urllib.request.urlopen   # testler değiştirir
 # Ödeme formu sayfası: iyzico betiği ve çerçevesi (yalnız bu sayfada)
 PAY_CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline' https://*.iyzipay.com https://*.iyzico.com; style-src 'self' 'unsafe-inline' "
            "https://*.iyzipay.com; img-src 'self' data: https://*.iyzipay.com https://*.iyzico.com; font-src 'self' data: https://*.iyzipay.com; "
@@ -156,9 +159,28 @@ async def pay_webhook(request: Request):
         return JSONResponse({'ok': False}, status_code=400)
     if not iyzico.webhook_ok(ev, request.headers.get('x-iyz-signature-v3')):
         return JSONResponse({'ok': False}, status_code=403)
+    ref = str(ev.get('subscriptionReferenceCode') or '')
     with db.connect() as conn:
+        ours = uyelik.owns(conn, ref)
         done = uyelik.event(conn, ev)
+    if not ours and settings.IYZICO_RELAY_URLS:
+        # Aynı iyzico hesabını kullanan diğer sistemler (GÖKTUNGU'nun kendi aboneliği): iyzico tek bildirim adresi tanır, bizim olmayan olay aktarılır.
+        done = await run_in_threadpool(_relay, raw, request.headers.get('x-iyz-signature-v3') or '')
     return JSONResponse({'ok': done}, status_code=200 if done else 503)
+
+
+def _relay(raw, sig):
+    ok = True
+    for url in settings.IYZICO_RELAY_URLS:
+        req = urllib.request.Request(url, data=raw, method='POST', headers={'Content-Type': 'application/json', 'User-Agent': 'skyrex-uyelik'})
+        if sig:
+            req.add_header('X-IYZ-SIGNATURE-V3', sig)
+        try:
+            with RELAY_OPEN(req, timeout=10) as r:
+                ok = ok and 200 <= r.status < 300
+        except Exception:
+            ok = False
+    return ok
 
 
 # ---------------- ürünler: tek giriş ve yetki ----------------
@@ -183,6 +205,7 @@ def sso_authorize(request: Request, urun: str = '', donus: str = '', durum: str 
             nxt = '/sso/yetki?' + urllib.parse.urlencode({'urun': urun, 'donus': donus, 'durum': durum})
             return RedirectResponse('/giris?' + urllib.parse.urlencode({'next': nxt}), status_code=302)
         code = m.new_token(conn, u['id'], f'sso:{urun}', settings.SSO_CODE_SECONDS)
+        olay.yaz(conn, 'urun_giris', user=u, request=request, product=urun)   # kodun kendisi kaydedilmez
         conn.commit()
     sep = '&' if '?' in donus else '?'
     return RedirectResponse(f'{donus}{sep}' + urllib.parse.urlencode({'kod': code, 'durum': durum}), status_code=302,
@@ -268,30 +291,35 @@ async def admin_plan_update(key: str, request: Request):
     m.central(request)
     b = await m.body(request)
     with db.connect() as conn:
-        if not uyelik.plan(conn, key):
-            raise m.Err(404, 'not_found', 'Paket bulunamadı')
-        sets, vals = [], []
-        for col in ('monthly', 'yearly'):
-            if col in b:
-                try:
-                    v = round(float(b[col]), 2)
-                except (TypeError, ValueError):
-                    raise m.Err(422, 'invalid', 'Fiyat geçersiz')
-                if not 0 <= v <= 1_000_000 or (key == uyelik.FREE and v):
-                    raise m.Err(422, 'invalid', 'Fiyat geçersiz')
-                sets.append(f'{col} = ?'); vals.append(v)
-        if 'name' in b and 1 <= len(str(b['name']).strip()) <= 40:
-            sets.append('name = ?'); vals.append(str(b['name']).strip())
-        if 'active' in b and key != uyelik.FREE:
-            sets.append('active = ?'); vals.append(1 if b['active'] else 0)
-        if 'rights' in b:
-            if not isinstance(b['rights'], dict) or len(json.dumps(b['rights'])) > 4000:
-                raise m.Err(422, 'invalid', 'Haklar geçersiz')
-            sets.append('rights = ?'); vals.append(json.dumps(b['rights'], ensure_ascii=False))
-        if sets:
-            conn.execute(f'UPDATE plans SET {", ".join(sets)}, updated_at = ? WHERE key = ?', (*vals, db.now(), key))
-            conn.commit()
-        return uyelik.plan(conn, key)
+        return plan_update(conn, key, b)
+
+
+def plan_update(conn, key, b):
+    """Paket güncelleme kuralları (HEPGO yönetim ucu ve Skyrex Yönetim paneli aynı işlevi kullanır). Dönüş: güncel paket."""
+    if not uyelik.plan(conn, key):
+        raise m.Err(404, 'not_found', 'Paket bulunamadı')
+    sets, vals = [], []
+    for col in ('monthly', 'yearly'):
+        if col in b:
+            try:
+                v = round(float(b[col]), 2)
+            except (TypeError, ValueError):
+                raise m.Err(422, 'invalid', 'Fiyat geçersiz')
+            if not 0 <= v <= 1_000_000 or (key == uyelik.FREE and v):
+                raise m.Err(422, 'invalid', 'Fiyat geçersiz')
+            sets.append(f'{col} = ?'); vals.append(v)
+    if 'name' in b and 1 <= len(str(b['name']).strip()) <= 40:
+        sets.append('name = ?'); vals.append(str(b['name']).strip())
+    if 'active' in b and key != uyelik.FREE:
+        sets.append('active = ?'); vals.append(1 if b['active'] else 0)
+    if 'rights' in b:
+        if not isinstance(b['rights'], dict) or len(json.dumps(b['rights'])) > 4000:
+            raise m.Err(422, 'invalid', 'Haklar geçersiz')
+        sets.append('rights = ?'); vals.append(json.dumps(b['rights'], ensure_ascii=False))
+    if sets:
+        conn.execute(f'UPDATE plans SET {", ".join(sets)}, updated_at = ? WHERE key = ?', (*vals, db.now(), key))
+        conn.commit()
+    return uyelik.plan(conn, key)
 
 
 @app.post('/api/sm/admin/uyelik/iyzico-kur')
@@ -311,7 +339,7 @@ def admin_iyzico_setup(request: Request):
 LEGAL_PAGES = {'hakkimizda': 'Hakkımızda', 'teslimat-iade': 'Teslimat ve İade Şartları', 'mesafeli-satis': 'Mesafeli Satış Sözleşmesi',
                'on-bilgilendirme': 'Ön Bilgilendirme Formu', 'gizlilik': 'Gizlilik ve Kişisel Verilerin Korunması', 'iletisim': 'İletişim'}
 PAY_LOGOS = (('iyzico-ile-ode', 'iyzico ile Öde'), ('visa', 'Visa'), ('mastercard', 'Mastercard'))
-RIGHT_ROWS = (('mt', 'Mastertool'), ('hz', 'Hürzeka'), ('gt', 'GÖKTUNGU'), ('hp', 'HEPGO'))
+RIGHT_ROWS = (('mt', 'Mastertool'), ('hz', 'Hürzeka'), ('gt', 'Göktungu'), ('hp', 'Hepgo'))
 
 
 def _money(v):
@@ -329,8 +357,7 @@ def right_text(k, r):
         got = [v for f, v in extra.items() if f in (r.get('ozellikler') or [])]
         return (f'Günde {_money(n)} token' if n else 'Sınırsız') + (' · ' + ', '.join(got) if got else ' · sohbet, belge, görsel')
     if k == 'gt':
-        d = r.get('dron')
-        return f"{r.get('pilot') or 1} pilot · " + ('sınırsız dron, sürü uçuşu' if d is None else 'tek dron' if d <= 1 else f'{d} drona kadar sürü uçuşu')
+        return f"Başlangıç: {r.get('pilot') or 1} pilot, sınırsız araç · ek pilot koltuğu ve kurumsal lisans goktungu.com üzerinden"
     if k == 'hp':
         n = r.get('kullanici') or 0
         return 'Erişim yok' if not r.get('sirket') else 'Tek kullanıcılı şirket' if n <= 1 else f'{n} kullanıcıya kadar şirket'
@@ -338,6 +365,8 @@ def right_text(k, r):
 
 
 def _logos():
+    if (settings.STATIC_DIR / 'hs' / 'img' / 'odeme-bant.png').is_file():   # iyzico'nun resmî alt bilgi bandı (iyzico ile Öde, Mastercard, Visa, Amex, Troy)
+        return '<img class="band" src="/hs/img/odeme-bant.png" alt="iyzico ile Öde, Mastercard, Visa, American Express, Troy" width="429" height="32">'
     out = ''
     for slug, alt in PAY_LOGOS:
         f = next((x for x in (f'{slug}.svg', f'{slug}.png') if (settings.STATIC_DIR / 'hs' / 'img' / x).is_file()), None)
@@ -386,7 +415,7 @@ def plans_html(conn):
             act = '<a class="btn block" href="/kayit?next=/uyelik">Ücretsiz üye ol</a>'
         cards += f'<section class="plan{" hot" if p["key"] == "gold" else ""}"><h2>{h(p["name"])}</h2>{price}<ul>{rows}</ul>{act}</section>'
     return (f'<div class="plans">{cards}</div>'
-            '<p class="small muted center">Kurumsal kullanım (çok kullanıcılı HEPGO, çok pilotlu GÖKTUNGU, çevrimdışı kurulum) ayrı fiyatlanır: '
+            '<p class="small muted center">Kurumsal kullanım (çok kullanıcılı Hepgo, çok pilotlu Göktungu, çevrimdışı kurulum) ayrı fiyatlanır: '
             f'<a href="mailto:{h(settings.SELLER["eposta"])}">{h(settings.SELLER["eposta"])}</a>. '
             'Abonelik seçtiğiniz dönemde kendiliğinden yenilenir; dilediğiniz an Üyeliğim sayfasından iptal edebilirsiniz.</p>')
 
@@ -395,7 +424,7 @@ def page_home(request):
     with db.connect() as conn:
         ph = plans_html(conn)
     body = ('<section class="hero"><h1>Tek hesap, dört ürün</h1>'
-            '<p>Mastertool, Hürzeka, GÖKTUNGU ve HEPGO için tek üyelik. Bir kez giriş yapın, paketiniz tüm ürünlerde geçerli olsun.</p></section>'
+            '<p>Mastertool, Hürzeka, Göktungu ve Hepgo için tek üyelik. Bir kez giriş yapın, paketiniz tüm ürünlerde geçerli olsun.</p></section>'
             + ph)
     return _page(_layout('Üyelik', body))
 
@@ -410,6 +439,15 @@ def page_plans(request: Request):
 
 @app.get('/uyelik')
 def page_membership(request: Request):
+    """Eski adres: Üyeliğim artık Hesabım panelinin bir bölümü (/hesabim/uyelik); sorgu (paket, donem, odeme) korunur."""
+    if m.site_of(request) != 'hs':
+        return _nf(request)
+    q = request.url.query
+    return RedirectResponse('/hesabim/uyelik' + (f'?{q}' if q else ''), status_code=303)
+
+
+def page_membership_old(request: Request):
+    """Panel kabuğu (static/panel/panel.html) henüz yokken /hesabim/uyelik bu sayfayı gösterir (panel_api.page_panel)."""
     if m.site_of(request) != 'hs':
         return _nf(request)
     with db.connect() as conn:

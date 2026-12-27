@@ -108,18 +108,22 @@ def main():
         for slug, must in (('hakkimizda', 'MERSİS'), ('teslimat-iade', 'Cayma hakkı'), ('mesafeli-satis', 'Tüketici Hakem'), ('on-bilgilendirme', 'iyzico'),
                            ('gizlilik', 'Veri sorumlusu'), ('iletisim', 'info@skyrex.com.tr'), ('paketler', 'Gold')):
             r = c.get(f'/{slug}', headers=HS)
-            assert r.status_code == 200 and must in r.text and '{{' not in r.text and 'SKYREX HAVACILIK' in r.text and '7721766628' in r.text, (slug, r.text[:200])
+            assert r.status_code == 200 and must in r.text and '{{' not in r.text and 'Skyrex Havacılık' in r.text and '7721766628' in r.text, (slug, r.text[:200])
             assert 'iyzico ile Öde' in r.text and 'Visa' in r.text and 'Mastercard' in r.text and 'href="/mesafeli-satis"' in r.text
             assert "script-src 'self'" in r.headers['content-security-policy']
-        assert 'Silver' in c.get('/mesafeli-satis', headers=HS).text and '3 drona kadar' in c.get('/on-bilgilendirme', headers=HS).text
+        assert 'Silver' in c.get('/mesafeli-satis', headers=HS).text and 'goktungu.com üzerinden' in c.get('/on-bilgilendirme', headers=HS).text
         for path in ('/paketler', '/uyelik', '/hakkimizda', '/mesafeli-satis', '/sso/yetki?urun=hz'):   # başka sitede bu sayfalar yok
             assert c.get(path, headers={'Host': 'mastertool.download'}).status_code in (400, 404), path
         assert 'Mastertool' in c.get('/gizlilik', headers={'Host': 'mastertool.download'}).text    # eski gizlilik sayfası yerinde
         assert c.get('/uyelik.js', headers=HS).status_code == 200 and c.get('/uyelik.css', headers=HS).status_code == 200
         assert c.get('/favicon.svg', headers=HS).status_code == 200 and c.get('/brand/hs.png', headers=HS).status_code == 200
-        assert c.get('/hesabim', headers=HS).status_code == 200 and c.get('/giris', headers=HS).status_code == 200   # portala yönlenmez
-        r = c.get('/uyelik?paket=gold', headers=HS)
-        assert r.status_code == 302 and r.headers['location'] == '/giris?next=%2Fuyelik%3Fpaket%3Dgold', r.headers
+        assert c.get('/giris', headers=HS).status_code == 200   # portala yönlenmez
+        r = c.get('/hesabim', headers=HS)                       # Hesabım paneli: oturum yoksa girişe (tests/test_panel.py)
+        assert r.status_code == 303 and r.headers['location'] == '/giris?next=%2Fhesabim', r.headers
+        r = c.get('/uyelik?paket=gold', headers=HS)             # eski adres → panelin Üyelik bölümü (sorgu korunur) → oturum yoksa giriş
+        assert r.status_code == 303 and r.headers['location'] == '/hesabim/uyelik?paket=gold', r.headers
+        r = c.get('/hesabim/uyelik?paket=gold', headers=HS)
+        assert r.status_code == 303 and r.headers['location'] == '/giris?next=%2Fhesabim%2Fuyelik%3Fpaket%3Dgold', r.headers
 
         # ---- kayıt hs üzerinden: e-posta Skyrex markalı, bağlantı hesap.skyrex.com.tr'ye
         k = c.post('/api/mt/auth/prelogin', json={'email': 'ayse@test.com'}, headers=HS).json()['kdf']
@@ -136,11 +140,12 @@ def main():
         # ---- paketler ve başlangıç durumu: ücretsiz
         p = c.get('/api/uyelik/paketler', headers=HS).json()
         assert [x['key'] for x in p['plans']] == ['ucretsiz', 'silver', 'gold'] and p['payment'] == {'provider': 'iyzico', 'enabled': True, 'mode': 'sinav', 'sandbox': True, 'signature_check': True}
-        assert p['plans'][1]['rights']['gt'] == {'pilot': 1, 'dron': 3, 'suru': True} and p['plans'][2]['rights']['hz']['token_gun'] == 1500000
+        assert p['plans'][1]['rights']['gt'] == {'paket': 'baslangic', 'pilot': 1} and p['plans'][2]['rights']['hz']['token_gun'] == 1500000
         assert c.get('/api/uyelik/durum').status_code == 200
         st = c.get('/api/uyelik/durum', headers=HS).json()
         assert st['plan']['key'] == 'ucretsiz' and st['kaynak'] == 'ucretsiz' and st['subscription'] is None and st['billing'] is None, st
-        assert c.get('/uyelik', headers=HS).status_code == 200
+        assert c.get('/uyelik', headers=HS).headers['location'] == '/hesabim/uyelik' and c.get('/hesabim/uyelik', headers=HS).status_code == 200
+        assert c.get('/hesabim', headers=HS).status_code == 200
 
         # ---- ödeme başlatma: onay, fatura bilgisi, paket denetimi
         assert c.post('/api/uyelik/odeme/baslat', json={'plan': 'silver', 'period': 'aylik', 'billing': BILL, 'onay': True}, headers=HS).json()['code'] == 'csrf'
@@ -210,7 +215,7 @@ def main():
         e = c.post('/api/uyelik/ic/kod', json={'kod': kod}, headers=HZ)
         assert e.status_code == 200 and e.json()['user']['email'] == 'ayse@test.com' and e.json()['paket']['key'] == 'silver', e.text
         assert c.post('/api/uyelik/ic/kod', json={'kod': kod}, headers=HZ).status_code == 400     # tek kullanımlık
-        assert c.get('/api/uyelik/ic/uye?email=ayse@test.com', headers=GT).json()['hak'] == {'pilot': 1, 'dron': 3, 'suru': True}
+        assert c.get('/api/uyelik/ic/uye?email=ayse@test.com', headers=GT).json()['hak'] == {'paket': 'baslangic', 'pilot': 1}
 
         # ---- bildirimler: imzasız / yanlış imzalı reddedilir; gövdeye değil iyzico'ya güvenilir
         ev = {'iyziEventType': 'subscription.order.failure', 'subscriptionReferenceCode': sub_ref, 'orderReferenceCode': 'o1', 'customerReferenceCode': 'mus-1'}
@@ -223,6 +228,29 @@ def main():
         st = c.get('/api/uyelik/durum', headers=HS).json()
         assert st['subscription']['status'] == 'UNPAID' and st['plan']['key'] == 'silver' and st['subscription']['unpaid_until'] > time.time() + 6 * 86400, st
         conn = db(); conn.execute('UPDATE subscriptions SET unpaid_since = ?', (time.time() - 8 * 86400,)); conn.commit()
+        # ---- bizim olmayan abonelik (GÖKTUNGU'nun kendi aboneliği): olay, imzasıyla birlikte aktarılır; aktarım başarısızsa iyzico yeniden dener
+        from sshm import settings as st, uyelik_api as ua
+        sent = []
+
+        class R:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        def opener(req, timeout=0):
+            sent.append((req.full_url, req.data, req.get_header('X-iyz-signature-v3')))
+            if 'bozuk' in req.full_url:
+                raise OSError('x')
+            return R()
+        other = {'iyziEventType': 'subscription.order.success', 'subscriptionReferenceCode': 'baska-sistem-ref', 'orderReferenceCode': 'o9', 'customerReferenceCode': 'c9'}
+        assert c.post('/api/uyelik/bildirim', json=other, headers={**HS, **sign(other)}).json() == {'ok': True} and not sent
+        old = (st.IYZICO_RELAY_URLS, ua.RELAY_OPEN)
+        st.IYZICO_RELAY_URLS, ua.RELAY_OPEN = ('https://goktungu.test/api/genel/iyzico_bildirim',), opener
+        r = c.post('/api/uyelik/bildirim', json=other, headers={**HS, **sign(other)})
+        assert r.status_code == 200 and len(sent) == 1 and json.loads(sent[0][1]) == other and sent[0][2] == sign(other)['X-IYZ-SIGNATURE-V3']
+        assert c.post('/api/uyelik/bildirim', json=ev, headers={**HS, **sign(ev)}).status_code == 200 and len(sent) == 1   # bizim abonelik aktarılmaz
+        st.IYZICO_RELAY_URLS = ('https://bozuk.test/x',)
+        assert c.post('/api/uyelik/bildirim', json=other, headers={**HS, **sign(other)}).status_code == 503
+        st.IYZICO_RELAY_URLS, ua.RELAY_OPEN = old
         fake.fail = True   # iyzico yanıt vermezken: bildirim yeniden denensin diye 503, yetki uydurulmaz
         ok_ev = {**ev, 'iyziEventType': 'subscription.order.success', 'orderReferenceCode': 'o2'}
         assert c.post('/api/uyelik/bildirim', json=ok_ev, headers={**HS, **sign(ok_ev)}).status_code == 503
@@ -245,7 +273,7 @@ def main():
         assert up[2]['upgradePeriod'] == 'NOW' and fake.plans[up[2]['newPricingPlanReferenceCode']]['price'] == '990.00'
         assert len([x for x in fake.calls if x[1] == '/v2/subscription/products']) == 1   # ikinci ürün açılmadı
         e = c.get('/api/uyelik/ic/uye?email=ayse@test.com', headers=GT).json()
-        assert e['paket']['key'] == 'gold' and e['hak']['dron'] is None
+        assert e['paket']['key'] == 'gold' and e['hak']['paket'] == 'baslangic'
         gold_ref = db().execute('SELECT iyz_ref FROM subscriptions').fetchone()[0]
         assert gold_ref != sub_ref and fake.subs[sub_ref]['status'] == 'UPGRADED'
         assert c.post('/api/uyelik/degistir', json={'plan': 'silver', 'onay': True}, headers=W).json() == {'when': 'donem_sonu'}

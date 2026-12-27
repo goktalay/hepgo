@@ -26,7 +26,7 @@ export function openBeta(ctx) {
   }));
   const pane = h('div', { class: 'beta-pane' });
   bodyWrap.append(
-    h('p', { class: 'beta-intro' }, 'HEPGO beta aşamasındadır. Karşılaştığınız hataları veya önerilerinizi bize iletin; merkez ekibi yanıtlar. ',
+    h('p', { class: 'beta-intro' }, 'Hepgo beta aşamasındadır. Karşılaştığınız hataları veya önerilerinizi bize iletin; merkez ekibi yanıtlar. ',
       h('a', { href: '/beta-sozlesmesi', target: '_blank', rel: 'noopener' }, 'Beta Programı Sözleşmesi')),
     tabs, pane);
   draw();

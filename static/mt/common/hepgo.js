@@ -9,7 +9,7 @@
   const SUPPORTED = ['tr', 'en', 'fr', 'de', 'es', 'ar', 'zh', 'ru'];
   // mtweb (Mastertool web servisi): sunucu yapılandırması window.MTWEB (/web/config.js + mtweb.js). HEPGO'da yok → eski davranış.
   const WEB = root.MTWEB || null;
-  const MT = { app: null, isChild: window.parent !== window && !!safeParent(), version: WEB ? 'Web' : 'HEPGO', web: WEB };
+  const MT = { app: null, isChild: window.parent !== window && !!safeParent(), version: WEB ? 'Web' : 'Hepgo', web: WEB };
   root.MT = MT;
 
   function safeParent() { try { return window.parent.MT || null; } catch { return null; } }

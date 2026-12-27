@@ -42,7 +42,7 @@ def _brand(b):
     return b if b in BRANDS else 'mt'
 
 
-_ONE_HS = ('Tek Skyrex hesabıyla Mastertool, Hürzeka, GÖKTUNGU ve HEPGO\'ya giriş yapabilir, üyeliğinizi ve ödemelerinizi tek yerden '
+_ONE_HS = ('Tek Skyrex hesabıyla Mastertool, Hürzeka, Göktungu ve Hepgo\'ya giriş yapabilir, üyeliğinizi ve ödemelerinizi tek yerden '
            'yönetebilirsiniz.')
 
 

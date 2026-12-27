@@ -341,7 +341,7 @@ def export_sitl_params(did: int, user=Depends(drones_user), conn=db.DB):
     """Mission Planner `.param` dosyası (`AD,DEĞER`)."""
     d = _sanal_dron(conn, did)
     rows = drone_params.yukle(did, conn)
-    body = drone_params.param_metni(rows, f"HEPGO {d['code']} {d['name']} · {len(rows)} parametre · {db.now()}")
+    body = drone_params.param_metni(rows, f"Hepgo {d['code']} {d['name']} · {len(rows)} parametre · {db.now()}")
     return PlainTextResponse(body, media_type='text/plain; charset=utf-8',
                              headers={'Content-Disposition': f'attachment; filename="{d["code"]}.param"'})
 

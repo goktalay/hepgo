@@ -51,7 +51,7 @@ const T = {
     secEye: 'Güvenlik', secH: 'Veriniz sizde, kontrol sizde',
     secP: 'İsterseniz kendi sunucunuzda çalışır. Her işlem kayıt altındadır; her kullanıcı yalnızca yetkili olduğu bilgiyi görür.',
     ctaH: 'Firmanızı dakikalar içinde kurun', ctaP: 'Kaydolun, size özel master hesabınızla hemen başlayın.',
-    foot: 'HEPGO ERP',
+    foot: 'Hepgo ERP',
   },
   en: {
     nav: ['Features', 'Meetings', 'Packages', 'Security'], navMods: 'Modules', navScreens: 'Screens',
@@ -378,34 +378,34 @@ const SEC = {
 
 // Üstteki çizgisel dünya header'ı (hero üstü) + KOBİ/Esnaf ikili yapı tanıtımı — 7 dil.
 const WORLD = {
-  tr: { eyebrow: 'KOBİLER VE ESNAFLAR İÇİN TEK İŞLETİM SİSTEMİ', h: 'İşletmenizin', hl: 'sinir sistemi.', lead: 'Fabrika yönetiminden bakkal POS’una, berber randevusundan restoran masasına — HEPGO, işletmenizin türüne göre şekillenen tek canlı platformdur.', cta: 'Platformu keşfet', stats: [['2', 'ana yol'], ['20+', 'modül'], ['7', 'dil']] },
-  en: { eyebrow: 'ONE OPERATING SYSTEM FOR SMEs AND SMALL SHOPS', h: 'Your business’s', hl: 'nervous system.', lead: 'From factory management to grocery POS, from barber bookings to restaurant tables — HEPGO is one live platform that adapts to your business type.', cta: 'Explore the platform', stats: [['2', 'paths'], ['20+', 'modules'], ['7', 'languages']] },
-  de: { eyebrow: 'EIN BETRIEBSSYSTEM FÜR KMU UND KLEINGEWERBE', h: 'Das Nervensystem', hl: 'Ihres Betriebs.', lead: 'Von der Fabriksteuerung bis zur Laden-Kasse, vom Friseurtermin bis zum Restauranttisch — HEPGO ist eine lebendige Plattform, die sich Ihrem Geschäft anpasst.', cta: 'Plattform entdecken', stats: [['2', 'Wege'], ['20+', 'Module'], ['7', 'Sprachen']] },
-  fr: { eyebrow: 'UN SYSTÈME D’EXPLOITATION POUR PME ET COMMERCES', h: 'Le système nerveux', hl: 'de votre entreprise.', lead: 'De la gestion d’usine à la caisse d’épicerie, du rendez-vous coiffure à la table de restaurant — HEPGO est une plateforme vivante qui s’adapte à votre activité.', cta: 'Découvrir la plateforme', stats: [['2', 'voies'], ['20+', 'modules'], ['7', 'langues']] },
-  es: { eyebrow: 'UN SISTEMA OPERATIVO PARA PYMES Y COMERCIOS', h: 'El sistema nervioso', hl: 'de su negocio.', lead: 'De la gestión de fábrica al TPV de la tienda, de la cita en peluquería a la mesa del restaurante — HEPGO es una plataforma viva que se adapta a su negocio.', cta: 'Explorar la plataforma', stats: [['2', 'vías'], ['20+', 'módulos'], ['7', 'idiomas']] },
-  ar: { eyebrow: 'نظام تشغيل واحد للمنشآت والحرفيين', h: 'الجهاز العصبي', hl: 'لعملك.', lead: 'من إدارة المصنع إلى نقطة بيع البقالة، ومن حجز الحلاق إلى طاولة المطعم — HEPGO منصة حية تتكيّف مع نوع عملك.', cta: 'استكشف المنصة', stats: [['2', 'مسار'], ['20+', 'وحدة'], ['7', 'لغات']] },
-  ru: { eyebrow: 'ЕДИНАЯ ОС ДЛЯ МСБ И МАЛОГО БИЗНЕСА', h: 'Нервная система', hl: 'вашего бизнеса.', lead: 'От управления заводом до кассы магазина, от записи в парикмахерскую до столика в кафе — HEPGO это живая платформа, подстраивающаяся под ваш бизнес.', cta: 'Открыть платформу', stats: [['2', 'пути'], ['20+', 'модулей'], ['7', 'языков']] },
+  tr: { eyebrow: 'KOBİLER VE ESNAFLAR İÇİN TEK İŞLETİM SİSTEMİ', h: 'İşletmenizin', hl: 'sinir sistemi.', lead: 'Fabrika yönetiminden bakkal POS’una, berber randevusundan restoran masasına — Hepgo, işletmenizin türüne göre şekillenen tek canlı platformdur.', cta: 'Platformu keşfet', stats: [['2', 'ana yol'], ['20+', 'modül'], ['7', 'dil']] },
+  en: { eyebrow: 'ONE OPERATING SYSTEM FOR SMEs AND SMALL SHOPS', h: 'Your business’s', hl: 'nervous system.', lead: 'From factory management to grocery POS, from barber bookings to restaurant tables — Hepgo is one live platform that adapts to your business type.', cta: 'Explore the platform', stats: [['2', 'paths'], ['20+', 'modules'], ['7', 'languages']] },
+  de: { eyebrow: 'EIN BETRIEBSSYSTEM FÜR KMU UND KLEINGEWERBE', h: 'Das Nervensystem', hl: 'Ihres Betriebs.', lead: 'Von der Fabriksteuerung bis zur Laden-Kasse, vom Friseurtermin bis zum Restauranttisch — Hepgo ist eine lebendige Plattform, die sich Ihrem Geschäft anpasst.', cta: 'Plattform entdecken', stats: [['2', 'Wege'], ['20+', 'Module'], ['7', 'Sprachen']] },
+  fr: { eyebrow: 'UN SYSTÈME D’EXPLOITATION POUR PME ET COMMERCES', h: 'Le système nerveux', hl: 'de votre entreprise.', lead: 'De la gestion d’usine à la caisse d’épicerie, du rendez-vous coiffure à la table de restaurant — Hepgo est une plateforme vivante qui s’adapte à votre activité.', cta: 'Découvrir la plateforme', stats: [['2', 'voies'], ['20+', 'modules'], ['7', 'langues']] },
+  es: { eyebrow: 'UN SISTEMA OPERATIVO PARA PYMES Y COMERCIOS', h: 'El sistema nervioso', hl: 'de su negocio.', lead: 'De la gestión de fábrica al TPV de la tienda, de la cita en peluquería a la mesa del restaurante — Hepgo es una plataforma viva que se adapta a su negocio.', cta: 'Explorar la plataforma', stats: [['2', 'vías'], ['20+', 'módulos'], ['7', 'idiomas']] },
+  ar: { eyebrow: 'نظام تشغيل واحد للمنشآت والحرفيين', h: 'الجهاز العصبي', hl: 'لعملك.', lead: 'من إدارة المصنع إلى نقطة بيع البقالة، ومن حجز الحلاق إلى طاولة المطعم — Hepgo منصة حية تتكيّف مع نوع عملك.', cta: 'استكشف المنصة', stats: [['2', 'مسار'], ['20+', 'وحدة'], ['7', 'لغات']] },
+  ru: { eyebrow: 'ЕДИНАЯ ОС ДЛЯ МСБ И МАЛОГО БИЗНЕСА', h: 'Нервная система', hl: 'вашего бизнеса.', lead: 'От управления заводом до кассы магазина, от записи в парикмахерскую до столика в кафе — Hepgo это живая платформа, подстраивающаяся под ваш бизнес.', cta: 'Открыть платформу', stats: [['2', 'пути'], ['20+', 'модулей'], ['7', 'языков']] },
 };
 const DUO = {
-  tr: { eye: 'İki yapı, tek platform', h: 'Size uygun olanı seçin', p: 'HEPGO hem kurumsal üretim firmalarına hem de esnaflara göre şekillenir; kayıtta tipinizi seçersiniz.',
+  tr: { eye: 'İki yapı, tek platform', h: 'Size uygun olanı seçin', p: 'Hepgo hem kurumsal üretim firmalarına hem de esnaflara göre şekillenir; kayıtta tipinizi seçersiniz.',
     kobi: { t: 'KOBİ ve Üstü', d: 'İhtiyacınıza göre modül seçin; dilediğiniz zaman açıp kapatın.', list: ['Üretim, iş emri ve stok takibi', 'Satın alma, satış ve CRM', 'İK, finans ve evrak yönetimi', 'Canlı konum, kamera ve görüntülü toplantı'] },
     esnaf: { t: 'Esnaf', d: 'Bakkal, berber/kuaför ve lokanta için hazır paketler — anında kurulum.', list: ['Bakkal: dokunmatik yazarkasa + barkod', 'Berber/Kuaför: randevu takvimi + hizmet ve personel payı', 'Lokanta: masa düzeni + garson + adisyon'] } },
-  en: { eye: 'Two setups, one platform', h: 'Pick what fits you', p: 'HEPGO adapts to both corporate manufacturers and small businesses; you choose your type at sign-up.',
+  en: { eye: 'Two setups, one platform', h: 'Pick what fits you', p: 'Hepgo adapts to both corporate manufacturers and small businesses; you choose your type at sign-up.',
     kobi: { t: 'SME and up', d: 'Choose the modules you need; turn them on or off anytime.', list: ['Production, work orders and stock', 'Purchasing, sales and CRM', 'HR, finance and documents', 'Live location, cameras and video meetings'] },
     esnaf: { t: 'Small business', d: 'Ready packages for grocery, barber/salon and restaurant — instant setup.', list: ['Grocery: touch POS + barcode', 'Barber/Salon: booking calendar + service & staff share', 'Restaurant: table layout + waiter + checks'] } },
-  de: { eye: 'Zwei Setups, eine Plattform', h: 'Wählen Sie, was passt', p: 'HEPGO passt sich sowohl Herstellern als auch Kleingewerbe an; den Typ wählen Sie bei der Anmeldung.',
+  de: { eye: 'Zwei Setups, eine Plattform', h: 'Wählen Sie, was passt', p: 'Hepgo passt sich sowohl Herstellern als auch Kleingewerbe an; den Typ wählen Sie bei der Anmeldung.',
     kobi: { t: 'KMU und größer', d: 'Wählen Sie die benötigten Module; jederzeit ein- oder ausschalten.', list: ['Produktion, Arbeitsaufträge und Lager', 'Einkauf, Vertrieb und CRM', 'HR, Finanzen und Dokumente', 'Live-Standort, Kameras und Videokonferenzen'] },
     esnaf: { t: 'Kleingewerbe', d: 'Fertige Pakete für Laden, Friseur/Salon und Restaurant — sofort einsatzbereit.', list: ['Laden: Touch-Kasse + Barcode', 'Friseur/Salon: Terminkalender + Leistung & Mitarbeiteranteil', 'Restaurant: Tischplan + Kellner + Rechnungen'] } },
-  fr: { eye: 'Deux configurations, une plateforme', h: 'Choisissez ce qui vous convient', p: 'HEPGO s’adapte aux industriels comme aux commerçants ; vous choisissez votre type à l’inscription.',
+  fr: { eye: 'Deux configurations, une plateforme', h: 'Choisissez ce qui vous convient', p: 'Hepgo s’adapte aux industriels comme aux commerçants ; vous choisissez votre type à l’inscription.',
     kobi: { t: 'PME et plus', d: 'Choisissez les modules nécessaires ; activez-les quand vous voulez.', list: ['Production, ordres de travail et stock', 'Achats, ventes et CRM', 'RH, finances et documents', 'Localisation en direct, caméras et visioconférence'] },
     esnaf: { t: 'Artisan / commerçant', d: 'Forfaits prêts pour épicerie, coiffeur/salon et restaurant — installation immédiate.', list: ['Épicerie : caisse tactile + code-barres', 'Coiffeur/Salon : agenda + service & part du personnel', 'Restaurant : plan de tables + serveur + additions'] } },
-  es: { eye: 'Dos configuraciones, una plataforma', h: 'Elija lo que encaja', p: 'HEPGO se adapta tanto a fabricantes como a comercios; elige tu tipo al registrarte.',
+  es: { eye: 'Dos configuraciones, una plataforma', h: 'Elija lo que encaja', p: 'Hepgo se adapta tanto a fabricantes como a comercios; elige tu tipo al registrarte.',
     kobi: { t: 'Pyme y más', d: 'Elija los módulos que necesita; actívelos cuando quiera.', list: ['Producción, órdenes de trabajo y stock', 'Compras, ventas y CRM', 'RRHH, finanzas y documentos', 'Ubicación en vivo, cámaras y videollamadas'] },
     esnaf: { t: 'Autónomo / comercio', d: 'Paquetes listos para tienda, peluquería/salón y restaurante — instalación inmediata.', list: ['Tienda: TPV táctil + código de barras', 'Peluquería/Salón: agenda + servicio y parte del personal', 'Restaurante: plano de mesas + camarero + cuentas'] } },
-  ar: { eye: 'هيكلان، منصة واحدة', h: 'اختر ما يناسبك', p: 'يتكيّف HEPGO مع الشركات الصناعية والحرفيين معاً؛ تختار نوعك عند التسجيل.',
+  ar: { eye: 'هيكلان، منصة واحدة', h: 'اختر ما يناسبك', p: 'يتكيّف Hepgo مع الشركات الصناعية والحرفيين معاً؛ تختار نوعك عند التسجيل.',
     kobi: { t: 'المنشآت وما فوق', d: 'اختر الوحدات التي تحتاجها؛ فعّلها أو أوقفها متى شئت.', list: ['الإنتاج وأوامر العمل والمخزون', 'المشتريات والمبيعات وإدارة العملاء', 'الموارد البشرية والمالية والمستندات', 'الموقع المباشر والكاميرات والاجتماعات المرئية'] },
     esnaf: { t: 'الحرفيون', d: 'باقات جاهزة للبقالة والحلاق/الصالون والمطعم — تثبيت فوري.', list: ['بقالة: نقطة بيع باللمس + باركود', 'حلاق/صالون: تقويم مواعيد + خدمة وحصة الموظف', 'مطعم: توزيع طاولات + نادل + فواتير'] } },
-  ru: { eye: 'Две конфигурации, одна платформа', h: 'Выберите своё', p: 'HEPGO подходит и производителям, и малому бизнесу; тип вы выбираете при регистрации.',
+  ru: { eye: 'Две конфигурации, одна платформа', h: 'Выберите своё', p: 'Hepgo подходит и производителям, и малому бизнесу; тип вы выбираете при регистрации.',
     kobi: { t: 'МСБ и выше', d: 'Выберите нужные модули; включайте и выключайте в любой момент.', list: ['Производство, наряды и склад', 'Закупки, продажи и CRM', 'Кадры, финансы и документы', 'Геолокация, камеры и видеовстречи'] },
     esnaf: { t: 'Малый бизнес', d: 'Готовые пакеты для магазина, парикмахерской/салона и кафе — мгновенная настройка.', list: ['Магазин: сенсорная касса + штрихкод', 'Парикмахерская/Салон: календарь записи + услуга и доля персонала', 'Кафе: план столов + официант + счета'] } },
 };
@@ -443,7 +443,7 @@ function page() {
   const langMenu = LANGS.map(([c, name]) => `<button class="lang-opt${c === lang ? ' on' : ''}" data-lang="${c}">${esc(name)}</button>`).join('');
   return `
   <header class="nav" id="nav"><div class="wrap nav-in">
-    <a class="brand" href="/"><img src="/static/img/hepgo-mark.png" alt="" class="brand-logo"><span class="brand-txt"><b>HEPGO</b><span>${esc(t.foot)}</span></span></a>
+    <a class="brand" href="/"><img src="/static/img/hepgo-mark.png" alt="" class="brand-logo"><span class="brand-txt"><b>Hepgo</b><span>${esc(t.foot)}</span></span></a>
     <nav class="nav-links"><a href="#ozellikler">${esc(t.nav[0])}</a><a href="#moduller">${esc(t.navMods)}</a><a href="#meet">${esc(t.nav[1])}</a><a href="#ekran">${esc(t.navScreens)}</a><a href="#fiyatlar">${esc(t.nav[2])}</a><a href="#guvenlik">${esc(t.nav[3])}</a></nav>
     <div class="nav-ctl">
       <div class="lang-wrap"><button class="icon-btn lang-btn" id="langBtn" title="Dil / Language" aria-haspopup="true">${lang.toUpperCase()}</button>
@@ -521,7 +521,7 @@ function page() {
       <a class="btn btn-white btn-lg" href="/giris#kayit">${esc(t.apply)}</a></div></section>
   </main>
   <footer class="foot"><div class="wrap foot-in">
-    <div class="foot-brand"><img src="/static/img/hepgo-mark.png" alt=""><span>HEPGO</span></div>
+    <div class="foot-brand"><img src="/static/img/hepgo-mark.png" alt=""><span>Hepgo</span></div>
     <div class="foot-meta">© <span>${new Date().getFullYear()}</span> · ${esc(t.foot)}</div>
   </div></footer>`;
 }

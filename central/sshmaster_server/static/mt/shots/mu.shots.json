@@ -27,7 +27,106 @@
   "en": true
  },
  {
-  "stem": "mu-03-baslatici-gece",
+  "stem": "mu-03-dosyalar-gece",
+  "theme": "dark",
+  "title": "Dosya yöneticisi",
+  "caption": "Sekmeler ve önizleme: resim, PDF, Office belgesi, video ve 3B model dosyayı açmadan görünür",
+  "w": 1600,
+  "h": 1000,
+  "en": true
+ },
+ {
+  "stem": "mu-04-uc-boyut-gece",
+  "theme": "dark",
+  "title": "3B önizleme",
+  "caption": "STEP, STL, GLB ve OBJ modelleri önizleme bölmesinde döner; ölçü ve görünüş düğmeleri altta",
+  "w": 1600,
+  "h": 1000,
+  "en": true
+ },
+ {
+  "stem": "mu-05-donustur-gece",
+  "theme": "dark",
+  "title": "Dosya dönüştürme",
+  "caption": "Biçim, kalite, kırpma ve döndürme; özgün dosya yerinde kalır",
+  "w": 1600,
+  "h": 1000,
+  "en": true
+ },
+ {
+  "stem": "mu-06-kameralar-gece",
+  "theme": "dark",
+  "title": "Kameralar ve dronlar",
+  "caption": "Son görüntüsüyle kameralar, bağlantı durumuyla dronlar; kayıt widget'tan başlar",
+  "w": 1600,
+  "h": 1000,
+  "en": true
+ },
+ {
+  "stem": "mu-07-kamera-izle-gece",
+  "theme": "dark",
+  "title": "Kamera izleme",
+  "caption": "Canlı görüntü, kayıt, akış ayarları ve veri hızı aynı pencerede",
+  "w": 1600,
+  "h": 1000,
+  "en": true
+ },
+ {
+  "stem": "mu-08-uzak-gece",
+  "theme": "dark",
+  "title": "Bilgisayarlar ve sunucular",
+  "caption": "Hesabınızdaki bilgisayarlar, SSH ve FTP kayıtları ile okunmamış mailler masaüstünde",
+  "w": 1600,
+  "h": 1000,
+  "en": true
+ },
+ {
+  "stem": "mu-09-ssh-gece",
+  "theme": "dark",
+  "title": "SSH konsolu",
+  "caption": "Konsolun yanında dosya ağacı; her bağlantıya ayrı renk ve on üç konsol teması",
+  "w": 1600,
+  "h": 1000,
+  "en": true
+ },
+ {
+  "stem": "mu-10-ag-tarama-gece",
+  "theme": "dark",
+  "title": "Ağ taraması",
+  "caption": "Ağdaki cihazlar: ad, açık portlar, üretici ve yanıt süresi",
+  "w": 1600,
+  "h": 1000,
+  "en": true
+ },
+ {
+  "stem": "mu-11-notlar-gece",
+  "theme": "dark",
+  "title": "Not, pano, ses ve paylaşım",
+  "caption": "Çizilebilen yapışkan notlar, pano geçmişi, ses kaydı ve QR kodla dosya paylaşımı",
+  "w": 1600,
+  "h": 1000,
+  "en": true
+ },
+ {
+  "stem": "mu-12-ses-ozeti-gece",
+  "theme": "dark",
+  "title": "Görüşme özeti",
+  "caption": "Kayıt bilgisayarda yazıya döker: kim ne dedi, özet, kararlar ve zaman çizgisi",
+  "w": 1600,
+  "h": 1000,
+  "en": true
+ },
+ {
+  "stem": "mu-13-saatler-gece",
+  "theme": "dark",
+  "title": "Saat görünümleri",
+  "caption": "On bir saat görünümü; istenirse arka plansız durur",
+  "w": 1600,
+  "h": 1000,
+  "en": true
+ },
+ {
+  "stem": "mu-14-baslatici-gece",
   "theme": "dark",
   "title": "Başlatıcı",
   "caption": "Yüklü uygulamalar arama kutusuyla; dock'a sabitlenebilir",
@@ -36,7 +135,7 @@
   "en": true
  },
  {
-  "stem": "mu-04-gorunum-gunduz",
+  "stem": "mu-15-gorunum-gunduz",
   "theme": "light",
   "title": "Görünüm ayarları",
   "caption": "Tema, vurgu rengi, cam saydamlığı, üst çubuk ve dock için şeffaf bulanık zemin",
@@ -45,7 +144,7 @@
   "en": true
  },
  {
-  "stem": "mu-05-duvar-kagitlari-gece",
+  "stem": "mu-16-duvar-kagitlari-gece",
   "theme": "dark",
   "title": "Tema ve duvar kâğıtları",
   "caption": "Altı tema, altı hareketli arka plan; kendi resim ve videonuz da eklenir",

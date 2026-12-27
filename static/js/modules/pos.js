@@ -197,7 +197,7 @@ async function openScanner(onCode) {
 
 // Fiş yazdırma: satış sonrası 72mm fiş düzeni, ayrı pencerede yazdırılır (açılır pencere izni gerekir).
 function printReceipt(r, items, ctx) {
-  const company = (ctx && ctx.meta && ctx.meta.company) || 'HEPGO';
+  const company = (ctx && ctx.meta && ctx.meta.company) || 'Hepgo';
   const now = new Date().toLocaleString('tr-TR');
   const rows = items.map(it => `<tr><td>${esc(it.name)}</td><td class="q">${it.qty}</td><td class="p">${TL(it.qty * it.price)}</td></tr>`).join('');
   const html = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Fiş ${esc(r.number)}</title>

@@ -197,7 +197,7 @@ def kaydet(s):
     try:
         if satirlar:
             from . import flightsim
-            baslik = (f"HEPGO Uçuş Simülatörü oturum #{a['session_id']} · {flightsim.TIP_ADLARI.get(a['type'], a['type'])} · {a['center_name'] or '-'} · "
+            baslik = (f"Hepgo Uçuş Simülatörü oturum #{a['session_id']} · {flightsim.TIP_ADLARI.get(a['type'], a['type'])} · {a['center_name'] or '-'} · "
                       f"{a['started_at'][:16].replace('T', ' ')} · {len(satirlar)} parametre")
             pc = params_yaz(d / 'params.param', satirlar, baslik)
             pp = f'sim_runs/{rid}/params.param'

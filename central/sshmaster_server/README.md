@@ -32,6 +32,11 @@ Testler: `cd central/sshmaster_server && ../../.venv/bin/python -m tests.test_ss
   uygulamalarla aynı (`/api/mu/...`); ayarlar `/api/mu/library` ile uçtan uca şifreli yedeklenir. Ortam: `MASTERUI_RELEASE_KEY`
   (GitHub'da goktalay/masterui secret'ı ile aynı değer). Görüntüleri yenileme:
   `../../.venv/bin/python -I tools/shots.py mt:mu <masterui>/docs/screenshots mu-01-masaustu-gece,mu-01-masaustu-gunduz <masterui>/docs/screenshots/en master-ui`.
+- Master Planner (`mpl`, goktalay/masterplanner): ArduPilot / PX4 yer istasyonu. `main.TOOLS['mpl']` (`group:'apps'`, tanıtım kökte
+  `/master-planner`, dosya `static/mt/araclar/master-planner.html`, simgeler `araclar/mpl.{svg,png}` + `mpl-512.png`, görüntüler
+  `static/mt/shots/mpl-*`). Uçlar diğer uygulamalarla aynı (`/api/mpl/...`); bağlantı kütüphanesi `/api/mpl/library` ile uçtan uca şifreli
+  yedeklenir. Ortam: `MASTERPLANNER_RELEASE_KEY` (GitHub'da goktalay/masterplanner secret'ı ile aynı değer). Görüntüleri yenileme:
+  `../../.venv/bin/python -I tools/shots.py mt:mpl <masterplanner>/docs/screenshots mpl-03-ucus-verisi-gece,mpl-06-parametreler-gunduz <masterplanner>/docs/screenshots/en master-planner`.
 - Mail Masters (`mm`, docs/mailmasters.md): kendi sitesinde çalışan web uygulaması (`GAMES['mm']`, `group:'apps'`, `mm_profiles`); tarayıcı
   mailmasters.app'ten `/api/mm/auth/*` ile giriş yapar (CORS yalnız o köken), Mail Masters sunucusu belirteci `/api/mm/me` ile doğrular.
   Web paketi `/api/mm/web-releases` (`MAILMASTERS_RELEASE_KEY`, `run-mailmasters.sh`). Ortam: `MAILMASTERS_PUBLIC_URL` (vars. https://mailmasters.app).
@@ -67,3 +72,29 @@ Testler: `cd central/sshmaster_server && ../../.venv/bin/python -m tests.test_ss
   sayfa içinde giriş / kayıt. Sözlük `mt` + `hesap` (`data-dicts`).
 - Güvenlik: hesap sayfaları ve başlatıcı `ACCOUNT_CSP` / `LAUNCHER_CSP` (satır içi betik yok, `frame-src 'self'`, `frame-ancestors 'self'`);
   robots.txt `Disallow: /web/` (portalda ayrıca `/uygulamalar`), site haritasına girmez.
+
+## Hesabım ve Yönetim paneli (hesap.skyrex.com.tr; yalnız `hs` sitesi)
+- **Kod**: `sshm/panel_api.py` (uçlar + sayfa rotaları), `sshm/urunler.py` (ürün bağlayıcıları, önbellek), `sshm/olay.py` (olay günlüğü), ön yüz
+  `static/panel/` (`panel.html`, `yonetim.html`, `*.js`, `*.css`; `GET /panel/<ad>` yalnız düz ad + css/js/svg/png/webp/woff2/json sunar). Test:
+  `../../.venv/bin/python -m tests.test_panel`.
+- **Sayfalar**: `/hesabim` ve altı (`/hesabim/<bölüm>`) → panel kabuğu; oturum yoksa `/giris?next=<yol>`. `/yonetim` ve altı → yönetim kabuğu, YALNIZ
+  yöneticiye (başkasına — oturumsuz dahil — 404; yönetici girişi: `/giris?next=/yonetim`). `/uyelik` → 303 `/hesabim/uyelik` (sorgu korunur).
+  `/sso/git/<ürün>` → ürünün ayardaki tek giriş başlangıcı. Diğer sitelerde `/hesabim` eski sayfadır, `/yonetim` yoktur. `static/panel/panel.html`
+  yoksa hs'te de eski Hesabım / Üyeliğim sayfaları gösterilir (ön yüzsüz dağıtım bozulmaz).
+- **Kullanıcı uçları** (çerezli oturum, yalnız kendi verisi): `GET /api/panel/ozet | urun/<k> | kullanim?gun= | kayitlar | indirmeler`, `PUT /api/panel/profil`.
+- **Yönetim uçları** (`users.role = 'yonetici'`; değilse 404): `/api/yonetim/ozet | hesaplar[/<id>] | firmalar | onaylar | kayitlar | paketler | abonelikler |
+  odemeler` + hesap işlemleri (askı, rol, oturum kapatma, sıfırlama / doğrulama postası, hediye paket, silme). GET dışı her istekte `X-SSHM: 1`. Her yazma
+  işlemi `events` tablosuna `kind='yonetim'` (yapan yönetici `actor_id`) kaydı bırakır. Koruyucular: yönetici kendi rolünü düşüremez / kendini askıya
+  alamaz, son etkin yönetici düşürülemez, yönetici hesabı silinemez, silme e-posta yazılarak onaylanır, etkin abonelik önce iyzico'da iptal edilir.
+  HEPGO panelinin `X-Central-Secret` uçları (`/api/sm/admin/*`) aynen durur.
+- **Yönetici atama**: ortam `SSHM_ADMIN_EMAILS=a@x.com,b@y.com` (açılışta bu e-postalı AKTIF hesaplar yönetici olur; listeden çıkarmak rolü DÜŞÜRMEZ) ya da
+  `python -m tools.yonetici <e-posta> [--kaldir]` / `--liste` (servisin ortamıyla; yeniden başlatma gerekmez).
+- **Veritabanı** (ilk açılışta kendiliğinden, veri kaybı yok): `users.role` (`uye|yonetici`), `users.kind` (`bireysel|kurumsal`), yeni tablolar `events`
+  (olay günlüğü; 400 gün saklanır), `product_cache` (ürün özeti önbelleği, 5 dk; ürün yanıt vermezse bayat sunulur), `usage_daily` (günlük kullanım serisi).
+  Olay günlüğüne parola / özet / belirteç YAZILMAZ; olay yazımı hata verse de istek bozulmaz.
+- **Ürün bağlayıcıları**: ürün kendi sunucusunda `GET <ozet_url>/ozet?skyrex_id=&email=`, `GET <ozet_url>/yonetim/{ozet,bekleyen,firmalar,kayitlar}`,
+  `POST <ozet_url>/yonetim/onay` uçlarını sunar; istek başlıkları `X-Uyelik-Urun` + `X-Uyelik-Secret` (tek giriş iç uçlarıyla aynı gizli:
+  `HURZEKA_UYELIK_SECRET` …), zaman aşımı 6 sn, yönlendirme izlenmez. Gövde biçimleri `sshm/urunler.py` başındaki açıklamada ve `temizle()` içinde.
+  Ortam: `HURZEKA_OZET_URL` (vars. `https://hurzeka.com/api/skyrex`), `GOKTUNGU_OZET_URL`, `HEPGO_OZET_URL` (vars. boş = "hazır değil");
+  "ürüne git" hedefi `HURZEKA_GIRIS_URL` (vars. `https://hurzeka.com/api/skyrex/giris`), `GOKTUNGU_GIRIS_URL`, `HEPGO_GIRIS_URL` (boşsa ürünün site adresi).
+  Mastertool aynı veritabanında olduğundan bağlayıcısı yoktur (`urunler.yerel_ozet`).

@@ -20,7 +20,7 @@ function consentDialog() {
       title: '📍 Konum takibine izin',
       body: h('div', null,
         h('p', { class: 'small', style: { marginTop: 0, lineHeight: 1.55 } },
-          'Çalışma saatlerinde iş süreçleri ve saha/güvenlik yönetimi için konumunuz tarayıcı üzerinden kaydedilebilir (yalnız HEPGO sekmesi açıkken). ',
+          'Çalışma saatlerinde iş süreçleri ve saha/güvenlik yönetimi için konumunuz tarayıcı üzerinden kaydedilebilir (yalnız Hepgo sekmesi açıkken). ',
           'Bu KVKK kapsamında ', h('b', null, 'açık rızanıza'), ' bağlıdır; Ayarlar › Gizlilik\'ten dilediğiniz zaman kapatabilirsiniz. Ayrıntı: Gizlilik Politikası.')),
       actions: [{ label: 'Reddet', onClick: () => { resolve(false); } }, { label: 'Onaylıyorum', class: 'primary', onClick: () => { resolve(true); } }],
       onClose: () => resolve(false),

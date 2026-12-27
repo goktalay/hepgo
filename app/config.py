@@ -89,6 +89,10 @@ TENANT_SLUG = os.environ.get('CAYMAZ_TENANT_SLUG', '').strip().lower()
 # Merkez (HEPGO merkez modu) ↔ Veilox kurulum servisi arası İÇ anahtar (federasyon anahtarından AYRI; firmalarda yok).
 CENTRAL_API_SECRET = os.environ.get('CAYMAZ_CENTRAL_API_SECRET', '')
 VEILOX_SOCKET = os.environ.get('CAYMAZ_VEILOX_SOCKET', '/run/hepgo/veilox.sock')
+# Skyrex hesabıyla giriş (docs/skyrex-uyelik.md › HEPGO): bilet hepgo.com'da (Veilox) üretilir, firma onu yerel soketten Veilox'a
+# doğrulatır — firmaya gizli anahtar yazılmaz. Firma kimliği CAYMAZ_TENANT_SLUG ya da CAYMAZ_PUBLIC_URL'den; ikisi de yoksa kapalı.
+SKYREX_LOGIN = os.environ.get('CAYMAZ_SKYREX_LOGIN', '1') == '1'
+SKYREX_GIRIS_URL = os.environ.get('CAYMAZ_SKYREX_GIRIS_URL', 'https://www.hepgo.com/api/skyrex/giris').strip()
 PRINTER_POLL_SECONDS = int(os.environ.get('CAYMAZ_PRINTER_POLL_SECONDS', '10'))
 # Testlerde arka plan yazıcı yoklamasını kapatmak için 0 yapılır.
 PRINTER_POLL_ENABLED = os.environ.get('CAYMAZ_PRINTER_POLL', '1') == '1'

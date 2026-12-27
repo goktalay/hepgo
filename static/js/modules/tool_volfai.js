@@ -11,8 +11,8 @@ export async function render(view) {
     btn('Yeni pencerede aç', { cls: 'primary', onclick: () => window.open(VOLFAI_URL, '_blank', 'noopener') }),
     btn('Tam ekran', { onclick: () => { try { (frame.requestFullscreen || frame.webkitRequestFullscreen)?.call(frame); } catch { /* */ } } }),
     btn('Yeniden yükle', { onclick: () => { frame.src = VOLFAI_URL; } }),
-    h('span', { class: 'mt-status' }, 'İlerleme, HEPCOIN ve hangar HEPGO hesabınızda saklanır'));
+    h('span', { class: 'mt-status' }, 'İlerleme, HEPCOIN ve hangar Hepgo hesabınızda saklanır'));
   clear(view,
-    pageHead('VOLFAI', { back: '#/tools', sub: 'Volfied’in dokunmatik yeniden yapımı — HEPGO içinde' }),
+    pageHead('VOLFAI', { back: '#/tools', sub: 'Volfied’in dokunmatik yeniden yapımı — Hepgo içinde' }),
     shell(bar, frame));
 }

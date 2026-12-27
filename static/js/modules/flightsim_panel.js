@@ -321,7 +321,7 @@ export function createOpsPanel(stage, opts = {}) {
       : launch?.method === 'vehicle' ? tr('Uçak TAKEOFF moduna alınır ve ARM edilir; pickup pist boyunca hızlanır, {k} km/h yer hızında uçak bırakılır.', { k: Math.round(launch.release_kmh) })
       : launch?.method === 'handheld' ? tr('El fırlatıcısı: GUIDED + ARM; interceptor tüpten çıkar ve nişan doğrultusuna yönelir (Nişangâh penceresindeki nişan).')
       : ['pod4', 'pod8', 'tube'].includes(launch?.method) ? tr('Fırlatıcı: GUIDED + ARM; kapak açılır, interceptor kuyruk üstünden dikey çıkar (NAV_TAKEOFF).')
-      : isPlane ? tr('ArduPlane yöntemi: TKOFF_ALT = hedef, TAKEOFF modu, ARM; uçak pist boyunca hızlanır.') : tr('GÖKTUNGU akışı: GUIDED → ARM → NAV_TAKEOFF; dron hedef irtifaya yükselir.');
+      : isPlane ? tr('ArduPlane yöntemi: TKOFF_ALT = hedef, TAKEOFF modu, ARM; uçak pist boyunca hızlanır.') : tr('Göktungu akışı: GUIDED → ARM → NAV_TAKEOFF; dron hedef irtifaya yükselir.');
     const all = h('button', { class: 'btn sm', type: 'button', onclick: () => boxes.forEach(b => { b.cb.checked = true; }) }, 'Hepsini onayla');
     modal({ title: label, body: h('div', null, field('Hedef irtifa (m, AGL)', alt, hint),
       h('div', { class: 'fs-pn-check' }, h('div', { class: 'small muted' }, tr('Kalkış kontrol listesi (zorunlu maddeler; sunucuda kayıt altına alınır)')), boxes.map(b => h('label', { class: 'check' }, b.cb, ' ', b.q)), all)),

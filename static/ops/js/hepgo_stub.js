@@ -126,8 +126,8 @@ function elmasIkon(renk) {
 var GCS_SURUM = (function () {
   try {
     var v = new URLSearchParams(location.search).get("v");
-    return "HEPGO" + (v ? " " + v : "");
-  } catch (e) { return "HEPGO"; }
+    return "Hepgo" + (v ? " " + v : "");
+  } catch (e) { return "Hepgo"; }
 })();
 var GCS_SURUM_TARIH = "";
 

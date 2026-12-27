@@ -130,7 +130,7 @@ def param_izleme_testleri(a, sd):
     asyncio.run(besle(pv('WP_RADIUS', 150)))
     it = ok(a.get(P))['items']
     assert len(it) == 1 and it[0]['name'] == 'WP_RADIUS' and it[0]['value'] == 150 and it[0]['source'] == 'hepgo' and it[0]['updated_by'] == 1 and it[0]['ptype'] == 9, it
-    assert olay and 'WP_RADIUS = 150 (HEPGO)' in olay[-1][0], olay
+    assert olay and 'WP_RADIUS = 150 (Hepgo)' in olay[-1][0], olay
     asyncio.run(besle(pv('STAT_RUNTIME', 120, 6), pv('LOG_BITMASK', 0, 6), pv('MAV_SYSID', 2, 6)))   # hariç → kayıt yok (taban güncellenir)
     assert ok(a.get(P))['count'] == 1 and iz.taban['STAT_RUNTIME'] == 120.0
     asyncio.run(besle(pv('RTL_ALT', 1500, 6)))              # değişmedi → kayıt yok

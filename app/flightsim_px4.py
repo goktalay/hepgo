@@ -48,13 +48,13 @@ YIGINLAR = (
      'desc': 'PX4 SITL — SIH (Simulation-In-Hardware, Gazebo\'suz) fiziği: quadcopter X, sabit kanat, standart VTOL / tailsitter.'},
     {'key': 'inav', 'name': 'INAV', 'rtos': 'bare-metal STM32', 'license': 'GPLv3', 'status': 'planned', 'types': [],
      'reason': 'INAV SITL fizik içermez; X-Plane ya da RealFlight köprüsü ister. MAVLink çıkışı yalnız telemetri (komut/görev kısıtlı), '
-               'yapılandırma MSP. HEPGO fiziğiyle X-Plane UDP köprüsü planlandı.'},
+               'yapılandırma MSP. Hepgo fiziğiyle X-Plane UDP köprüsü planlandı.'},
     {'key': 'paparazzi', 'name': 'Paparazzi UAV', 'rtos': 'ChibiOS', 'license': 'GPLv2+', 'status': 'planned', 'types': [],
      'reason': 'NPS simülatörü (JSBSim/OCaml araç zinciri) ve Ivy veri yolu + PPRZLINK protokolü; MAVLink yalnız ek modülle ve kısmi. '
                'Derleme zinciri ağır; planlandı.'},
     {'key': 'betaflight', 'name': 'Betaflight', 'rtos': 'bare-metal STM32', 'license': 'GPLv3', 'status': 'unsuitable', 'types': [],
      'reason': 'SITL yalnız Gazebo / RealFlight fizik köprüsüyle; GPS seyrüseferi, görev ve otomatik kipler yok (acro/angle yarış FC\'si); '
-               'yapılandırma MSP, MAVLink yalnız tek yönlü telemetri. HEPGO\'nun görev/RTL akışlarına uymuyor.'},
+               'yapılandırma MSP, MAVLink yalnız tek yönlü telemetri. Hepgo\'nun görev/RTL akışlarına uymuyor.'},
     {'key': 'rotorflight', 'name': 'Rotorflight', 'rtos': 'bare-metal STM32', 'license': 'GPLv3', 'status': 'unsuitable', 'types': [],
      'reason': 'Betaflight türevi flybarless helikopter FC\'si; bakımı yapılan SITL hedefi ve helikopter fiziği yok, GPS seyrüseferi yok, MSP.'},
 )

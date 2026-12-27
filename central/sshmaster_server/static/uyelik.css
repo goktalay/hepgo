@@ -55,3 +55,7 @@ body.hs { --panel: #101827; --chip: #1a2438; --input: #0d1422; --input-line: #26
 .prods a b { display: block; color: var(--head); font-size: 15px; }
 .prods a:hover { border-color: var(--acc); }
 @media (max-width: 560px) { .row2 { grid-template-columns: 1fr; } .hero h1 { font-size: 26px; } }
+
+.hs-pay img.band { height: 32px; max-width: 100%; padding: 6px 10px; box-sizing: content-box; }
+.hs-iyz { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; }
+.hs-iyz img { height: 26px; width: auto; background: #fff; border-radius: 6px; padding: 3px 6px; }

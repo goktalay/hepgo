@@ -41,7 +41,7 @@ router = APIRouter(prefix='/api/tools/mt')
 IPC_APPS = ('sshmaster', 'ftpmaster')                       # boot/invoke/files (IPC kanalı kalıbı)
 KV_APPS = ('sqlmaster', 'notepadmaster', 'convertmaster')   # kv + fs kalıbı
 APPS = IPC_APPS + KV_APPS
-VERSION = 'HEPGO web'
+VERSION = 'Hepgo web'
 MAX_UPLOAD = 512 * 1024 * 1024
 _kv_lock = threading.Lock()
 LANGS = ('tr', 'en', 'fr', 'de', 'es', 'ar', 'zh', 'ru')
@@ -898,7 +898,7 @@ def account(user=Depends(tools_user)):
     """Masaüstündeki account:state karşılığı: oturum HEPGO'nun; Master Tool senkronu yok (state 'off')."""
     return {'loggedIn': True, 'user': {'id': user['id'], 'email': user['username'], 'name': user.get('full_name') or user['username']},
             'email': user['username'], 'syncEnabled': False, 'state': 'off', 'lastSyncAt': None, 'error': None, 'hepgo': True,
-            'notice': None, 'appVersion': 'HEPGO'}
+            'notice': None, 'appVersion': 'Hepgo'}
 
 
 class PathBody(BaseModel):

@@ -2,7 +2,8 @@
 // 1) arka planda yavaşça dönen soft vektör dünya (kara noktaları: Natural Earth 110m, kamu malı), 2) gece/gündüz teması,
 // 3) 8 dil (tr, en, fr, de, es, ar [sağdan sola], zh, ru). Yükleme: <script src=".../kit.js" data-site="sm" data-i18n="/i18n" defer>.
 // Çeviri: sayfadaki metin birimleri (yalnız satır içi öğeler içeren bloklar) ve title/alt/placeholder/aria-label öznitelikleri, Türkçe
-// kaynak metin anahtar olarak /i18n/<site>.<dil>.json sözlüğünden çevrilir; Türkçe kaynak sayfanın kendisidir. Uygulama kodu için
+// kaynak metin anahtar olarak /i18n/<site>.<dil>.json sözlüğünden çevrilir; Türkçe kaynak sayfanın kendisidir. ?lang=<dil> adresinde
+// sunucu aynı kuralla çevrilmiş sayfayı gönderir (<html data-ssr-lang>): orada yalnız sonradan eklenen içerik çevrilir. Uygulama kodu için
 // window.mtKit.t('Metin {x}', {x}) — sözlük data-dicts ile ek yüklenir. Hareket prefers-reduced-motion'da durur; betik yüklenmezse
 // sayfa Türkçe ve koyu/açık varsayılanıyla aynen çalışır.
 (() => {
@@ -28,17 +29,21 @@
   mq.addEventListener?.('change', () => themePref === 'auto' && applyTheme());
 
   // ---------- dil ----------
+  // Sunucu ?lang=<dil> adresinde gövdeyi de çevirir (seo.py) ve <html data-ssr-lang="<dil>"> koyar: bu sayfada dil odur, adresteki
+  // ?lang korunur (canonical o adrestir), hazır gelen metin yeniden çevrilmez ve dil değişince ?lang=<yeni dil> adresine gidilir.
+  const SSR = CODES.includes(root.dataset.ssrLang) ? root.dataset.ssrLang : '';
   const pick = () => {
+    if (SSR) return SSR;
     const q = qs.get('lang'); if (CODES.includes(q)) return q;
     const s = store.get('mt-lang'); if (CODES.includes(s)) return s;
-    for (const l of navigator.languages || [navigator.language || '']) { const c = (l || '').slice(0, 2).toLowerCase(); if (CODES.includes(c)) return c; }
-    return 'en';
+    return 'tr';   // seçim yoksa kaynak dil: parametresiz adres hep Türkçedir (arama motoru da öyle görür); diğer diller ?lang=<dil> adresinde
   };
   let lang = pick();
   if (qs.has('lang') || qs.has('theme')) {   // site geçişinde taşınan tercihler kaydedilir, adres temizlenir
     if (qs.has('lang') && CODES.includes(qs.get('lang'))) store.set('mt-lang', qs.get('lang'));
     if (qs.has('theme')) store.set('mt-theme', themePref);
-    qs.delete('lang'); qs.delete('theme');
+    if (!SSR) qs.delete('lang');
+    qs.delete('theme');
     history.replaceState(history.state, '', location.pathname + (qs.toString() ? `?${qs}` : '') + location.hash);
   }
   const setDir = () => { root.lang = lang; root.dir = lang === 'ar' ? 'rtl' : 'ltr'; };
@@ -72,6 +77,7 @@
   const ATTRS = ['title', 'alt', 'placeholder', 'aria-label'];
   const orig = new WeakMap();       // öğe/metin düğümü → Türkçe kaynak
   const origAttr = new WeakMap();   // öğe → {öznitelik: kaynak}
+  const ssrDone = new WeakSet();    // sunucunun çevirip gönderdiği birimler / metin düğümleri / öznitelikli öğeler: yeniden çevrilmez
   const hasText = el => [...el.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim());
   const allInline = el => [...el.querySelectorAll('*')].every(c => INLINE.has(c.tagName));
   const skip = el => SKIP.has(el.tagName) || el.hasAttribute('data-noi18n') || el.getAttribute('translate') === 'no';
@@ -102,6 +108,7 @@
     const units = [], texts = [];
     walk(scope, units, texts);
     for (const e of units) {
+      if (ssrDone.has(e)) continue;
       if (!orig.has(e)) orig.set(e, e.innerHTML);
       const k = unitKey(orig.get(e));
       let v = lang === 'tr' ? orig.get(e) : dict[k];
@@ -110,6 +117,7 @@
       else if (v == null && lang !== 'tr' && e.innerHTML !== orig.get(e)) e.innerHTML = orig.get(e);
     }
     for (const n of texts) {
+      if (ssrDone.has(n)) continue;
       if (!orig.has(n)) orig.set(n, n.nodeValue);
       const src = orig.get(n), k = norm(src);
       const v = lang === 'tr' ? src : dict[k] != null ? src.replace(k, dict[k]) : src;
@@ -119,8 +127,8 @@
       const o = origAttr.get(e) || {}; if (!(a in o)) { o[a] = get(); origAttr.set(e, o); }
       const k = norm(o[a]); set(lang === 'tr' ? o[a] : (dict[k] ?? o[a]));
     };
-    attrEls(scope).forEach(e => ATTRS.forEach(a => e.hasAttribute(a) && doAttr(e, a, () => e.getAttribute(a), v => e.setAttribute(a, v))));
-    if (scope === document.body) {
+    attrEls(scope).forEach(e => ssrDone.has(e) || ATTRS.forEach(a => e.hasAttribute(a) && doAttr(e, a, () => e.getAttribute(a), v => e.setAttribute(a, v))));
+    if (scope === document.body && !SSR) {
       document.querySelectorAll('meta[name=description],meta[property="og:title"],meta[property="og:description"]')
         .forEach(m => doAttr(m, 'content', () => m.content, v => { m.content = v; }));
       doAttr(document, 'title', () => document.title, v => { document.title = v; });
@@ -134,6 +142,13 @@
   });
   async function setLang(l, save = true) {
     if (!CODES.includes(l)) return;
+    if (SSR && l !== lang) {   // sunucuda çevrilmiş sayfa: Türkçe kaynak DOM'da yok, yeni dil tam sayfa yüklemeyle gelir
+      if (save) store.set('mt-lang', l);
+      const u = new URL(location.href);
+      if (l === 'tr') u.searchParams.delete('lang'); else u.searchParams.set('lang', l);
+      location.assign(u.toString());
+      return;
+    }
     lang = l; if (save) store.set('mt-lang', l);
     dict = await load(l);
     setDir();
@@ -373,6 +388,11 @@
 
   window.mtKit = { t, setLang, collect, get lang() { return lang; }, get theme() { return resolved(); }, langs: LANGS, consent: () => consentBar(true) };
   const start = async () => {
+    if (SSR) {   // betikler içerik eklemeden önce: sunucudan hazır gelen her şey işaretlenir (sonradan eklenenler yine çevrilir)
+      const units = [], texts = [];
+      walk(document.body, units, texts);
+      units.forEach(e => ssrDone.add(e)); texts.forEach(n => ssrDone.add(n)); attrEls(document.body).forEach(e => ssrDone.add(e));
+    }
     controls(); mtButton(); globe(); lightbox();
     dict = await load(lang);
     shotLang();

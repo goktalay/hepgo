@@ -125,7 +125,7 @@ def _fcm_send(tokens, payload):
                     # tetiklenir ve tam-ekran gelen arama bildirimi kurulur (kilit ekranında otomatik açılır).
                     msg = {'message': {'token': tk, 'data': data, 'android': {'priority': 'high', 'ttl': '45s'}}}
                 else:
-                    msg = {'message': {'token': tk, 'notification': {'title': payload.get('title') or 'HEPGO', 'body': payload.get('body') or ''},
+                    msg = {'message': {'token': tk, 'notification': {'title': payload.get('title') or 'Hepgo', 'body': payload.get('body') or ''},
                                        'data': data, 'android': {'priority': 'high', 'notification': {'click_action': 'OPEN_URL'}}}}
                 try:
                     resp = cli.post(url, json=msg)
@@ -154,7 +154,7 @@ def _apns_send(tokens, payload):
     try:
         import httpx
         jwt_tok = _apns_jwt()
-        body = {'aps': {'alert': {'title': payload.get('title') or 'HEPGO', 'body': payload.get('body') or ''}, 'sound': 'default'}}
+        body = {'aps': {'alert': {'title': payload.get('title') or 'Hepgo', 'body': payload.get('body') or ''}, 'sound': 'default'}}
         for k, v in (payload or {}).items():
             if k not in ('title', 'body') and v is not None:
                 body[k] = v

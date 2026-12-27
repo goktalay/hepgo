@@ -79,7 +79,7 @@
         // Arkaplan izleyici: ekran kapalı/uygulama arkada iken de kalıcı bildirimle konum gönderir
         await BG.addWatcher({
           backgroundMessage: 'Çalışma saatlerinde konum takibi açık',
-          backgroundTitle: 'HEPGO saha/güvenlik takibi',
+          backgroundTitle: 'Hepgo saha/güvenlik takibi',
           requestPermissions: true,
           stale: false,
           distanceFilter: 15,
@@ -249,7 +249,7 @@
       obStyles();
       const logo = location.origin + '/static/img/logo-mark.png?v=3';
       const STEPS = [
-        { intro: true, icon: `<img src="${logo}" alt="">`, title: 'HEPGO\'ya hoş geldiniz', body: 'Fabrikanızı tek platformdan yönetin. Başlamadan önce birkaç izin isteyeceğiz; her birinin nedenini açıklayacağız.' },
+        { intro: true, icon: `<img src="${logo}" alt="">`, title: 'Hepgo\'ya hoş geldiniz', body: 'Fabrikanızı tek platformdan yönetin. Başlamadan önce birkaç izin isteyeceğiz; her birinin nedenini açıklayacağız.' },
         { key: 'notif', icon: '🔔', title: 'Bildirimler', why: 'Onay bekleyen işler, mesajlar, güvenlik ve üretim uyarıları anında size ulaşsın diye.', check: permApi.notifCheck, req: permApi.notifReq },
         { key: 'geo', icon: '📍', title: 'Konum', why: 'Çalışma saatlerinde saha ve güvenlik yönetimi için kullanılır. <b>KVKK açık rızanıza</b> bağlıdır; dilediğinizde geri alabilirsiniz. Sürekli takip için cihaz ayarından "Her zaman izin ver" gerekir.', check: permApi.geoCheck, req: permApi.geoReq },
         { key: 'cam', icon: '📷', title: 'Kamera ve Mikrofon', why: 'QR okuma, görüntülü/sesli görüşme ve belge/fotoğraf yükleme için gerekir. Yalnızca siz kullandığınızda erişilir.', check: permApi.camCheck, req: permApi.camReq },
@@ -341,8 +341,8 @@
       var parts = String(p.name || '').trim().split(/\s+/).filter(Boolean);
       var given = parts.shift() || String(p.name || 'Kişi');
       var contact = { name: { given: given, family: parts.join(' ') || undefined } };
-      if (p.phone) contact.phones = [{ type: 'mobile', label: 'HEPGO', number: String(p.phone) }];
-      if (p.email) contact.emails = [{ type: 'work', label: 'HEPGO', address: String(p.email) }];
+      if (p.phone) contact.phones = [{ type: 'mobile', label: 'Hepgo', number: String(p.phone) }];
+      if (p.email) contact.emails = [{ type: 'work', label: 'Hepgo', address: String(p.email) }];
       if (p.company) contact.organization = { company: String(p.company), jobTitle: p.title ? String(p.title) : undefined };
       try { await Contacts.createContact({ contact: contact }); count++; } catch (e) { /* tek kişi hatası aktarımı durdurmaz */ }
     }

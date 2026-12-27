@@ -11,7 +11,7 @@ import tempfile
 D = tempfile.mkdtemp()
 os.environ.update(SSHM_DATA_DIR=D, SSHM_ENV_FILE=os.path.join(D, 'yok.env'), VEILOX_ENV_FILE=os.path.join(D, 'yok2.env'),
                   SSHM_MAIL_TEST='1', SSHM_CENTRAL_SECRET='merkez-gizli', SSHM_RELEASE_KEY='sm-anahtar', FTPM_RELEASE_KEY='fm-anahtar',
-                  SQLM_RELEASE_KEY='sq-anahtar', NOTEPADM_RELEASE_KEY='np-anahtar', CONVERTM_RELEASE_KEY='cv-anahtar', MASTERTOOL_RELEASE_KEY='mt-anahtar', IPTOOLS_RELEASE_KEY='ip-anahtar', MASTERPROCESS_RELEASE_KEY='mp-anahtar', VIDEOMASTER_RELEASE_KEY='vm-anahtar', MASTERUI_RELEASE_KEY='mu-anahtar', SIMUMAV_RELEASE_KEY='sv-anahtar', MAILMASTERS_RELEASE_KEY='mm-anahtar', SIMUMAV_MT_SHARED_SECRET='sv-gizli', SSHM_SECURE_COOKIE='0', SSHM_SALT_KEY='test-tuz', SSHM_PUBLIC_URL='https://sshmasters.com', MT_PORTAL_LIVE='0')
+                  SQLM_RELEASE_KEY='sq-anahtar', NOTEPADM_RELEASE_KEY='np-anahtar', CONVERTM_RELEASE_KEY='cv-anahtar', MASTERTOOL_RELEASE_KEY='mt-anahtar', IPTOOLS_RELEASE_KEY='ip-anahtar', MASTERPROCESS_RELEASE_KEY='mp-anahtar', VIDEOMASTER_RELEASE_KEY='vm-anahtar', MASTERUI_RELEASE_KEY='mu-anahtar', MASTERPLANNER_RELEASE_KEY='mpl-anahtar', SIMUMAV_RELEASE_KEY='sv-anahtar', MAILMASTERS_RELEASE_KEY='mm-anahtar', SIMUMAV_MT_SHARED_SECRET='sv-gizli', SSHM_SECURE_COOKIE='0', SSHM_SALT_KEY='test-tuz', SSHM_PUBLIC_URL='https://sshmasters.com', MT_PORTAL_LIVE='0')
 
 # ---- v1 (SSH Master) şemasıyla dolu bir veritabanı: geçiş verileri korumalı
 V1 = """
@@ -232,7 +232,7 @@ def main():
         r = c.post('/api/sq/releases/1.0.0/setup', data={'filename': 'SQL-Master-Setup-1.0.0.exe'}, files={'file': ('x', exe_sq)}, headers={'X-Release-Key': 'sq-anahtar'})
         assert r.status_code == 200 and os.path.isfile(os.path.join(D, 'releases', 'sq', '1.0.0', 'SQL-Master-Setup-1.0.0.exe')), r.text
         assert c.get('/api/sq/releases/latest', headers=SQ).json()['version'] == '1.0.0'
-        assert {a['app'] for a in c2.get('/api/mt/account').json()['apps']} == {'sm', 'fm', 'sq', 'np', 'cv', 'md', 'vm', 'mu', 'ip', 'fs', 'qp', 'm3', 'sd', 'mp'}
+        assert {a['app'] for a in c2.get('/api/mt/account').json()['apps']} == {'sm', 'fm', 'sq', 'np', 'cv', 'md', 'vm', 'mu', 'mpl', 'ip', 'fs', 'qp', 'm3', 'sd', 'mp'}
         assert c2.get('/indir/' + c2.get('/api/mt/account').json()['apps'][2]['download_url'].split('/indir/')[1]).content == exe_sq
         sid = next(u['id'] for u in c.get('/api/sm/admin/users', headers=ADMIN).json()['users'] if u['email'] == 'yeni@test.com')
         c.put(f'/api/sm/admin/users/{sid}', headers=ADMIN, json={'apps': {'sq': 'KAPALI'}})
@@ -266,8 +266,8 @@ def main():
         assert 'data-site="np"' in r.text or r.status_code == 302
 
         # ---- Host'a göre site
-        for host, title in (('ftpmasters.com', 'FTP Masters —'), ('www.ftpmasters.com', 'FTP Masters —'), ('mastertool.download', 'Mastertool —'),
-                            ('sshmasters.com', 'SSH Master —'), ('testserver', 'SSH Master —')):
+        for host, title in (('ftpmasters.com', 'FTP Masters:'), ('www.ftpmasters.com', 'FTP Masters:'), ('mastertool.download', 'Mastertool:'),
+                            ('sshmasters.com', 'SSH Master:'), ('testserver', 'SSH Master:')):
             r = c.get('/', headers={'Host': host})
             assert r.status_code == 200 and f'<title>{title}' in r.text, (host, r.text[:200])
         r = c.get('/giris', headers={'Host': 'ftpmasters.com'})
@@ -419,7 +419,7 @@ def main():
         assert '<meta name="mt-ga" content="G-0SW2PWQ7L6">' in r.text and '"price": "0"' in r.text and '"softwareVersion"' in r.text
         assert 'mt-ga' not in c.get('/giris', headers={'Host': 'ftpmasters.com'}).text
         g = c.get('/gizlilik', headers={'Host': 'sqlmaster.app'})
-        assert g.status_code == 200 and 'SKYREX HAVACILIK TEKNOLOJİ A.Ş.' in g.text and 'G-B86095ZLQB' in g.text and '{{' not in g.text
+        assert g.status_code == 200 and 'Skyrex Havacılık Teknoloji A.Ş.' in g.text and 'G-B86095ZLQB' in g.text and '{{' not in g.text
         assert c.get('/i18n/legal.en.json').status_code in (200, 404)
         og = c.get('/og.png', headers={'Host': 'www.convertmaster.app'})
         assert og.status_code == 200 and og.headers['content-type'] == 'image/png'
@@ -447,7 +447,7 @@ def main():
         SSO = r.json()['sso_token']
         MT = {'Authorization': 'Bearer ' + SSO}
         cat = c.get('/api/mt/apps', headers=MT).json()
-        assert [x['app'] for x in cat['apps']] == ['sm', 'fm', 'sq', 'np', 'cv', 'md', 'vm', 'mu', 'ip', 'fs', 'qp', 'm3', 'sd', 'mp'] and cat['apps'][1]['exe'] == 'FTP Masters.exe', cat
+        assert [x['app'] for x in cat['apps']] == ['sm', 'fm', 'sq', 'np', 'cv', 'md', 'vm', 'mu', 'mpl', 'ip', 'fs', 'qp', 'm3', 'sd', 'mp'] and cat['apps'][1]['exe'] == 'FTP Masters.exe', cat
         ipc = next(x for x in cat['apps'] if x['app'] == 'ip')
         assert ipc['description']['en'].startswith('Scans') and len(ipc['description']) == 8 and cat['apps'][0]['description'] is None
         assert ipc['group'] == 'tools' and ipc['name'] == 'IP Tools' and ipc['site'].endswith('/araclar/ip-tools') and cat['apps'][0]['group'] == 'apps'
@@ -515,12 +515,13 @@ def main():
         sdp = c.get('/araclar/social-download?lang=de', headers={'Host': 'mastertool.download'})   # Social Download (sd): sayfa, simge, görüntüler
         assert sdp.status_code == 200 and '"isPartOf"' in sdp.text and '/shots/sd-02-video-analiz-gece-en.webp' in sdp.text, sdp.status_code
         assert c.get('/brand/sd-512.png', headers={'Host': 'mastertool.download'}).status_code == 200
-        assert 'Yalnızca indirme hakkınız olan içerikleri indirin' in sdp.text   # hukuki uyarı sayfada
+        sdt = c.get('/araclar/social-download', headers={'Host': 'mastertool.download'}).text
+        assert 'Yalnızca indirme hakkınız olan içerikleri indirin' in sdt and 'Yalnızca indirme hakkınız olan' not in sdp.text   # hukuki uyarı sayfada; ?lang=de gövdesi sunucuda çevrilir
         # Master Process (mp): sayfa, simgeler, yayın anahtarı, yükleme → indirme, katalogdaki çalıştırılabilir adı
         mpp = c.get('/araclar/master-process?lang=en', headers={'Host': 'mastertool.download'})
         assert mpp.status_code == 200 and '<html lang="en"' in mpp.text and '"Master Process"' in mpp.text and '"isPartOf"' in mpp.text, mpp.status_code
         assert 'canonical" href="https://mastertool.download/araclar/master-process?lang=en"' in mpp.text and '/shots/mp-01-surec-agaci-gece-en.webp' in mpp.text
-        assert 'process manager for Windows' in mpp.text and 'process tree on Windows' in mpp.text   # başlık / açıklama İngilizceye çevrilmiş
+        assert '<title>Master Process: free process manager for Windows</title>' in mpp.text and 'a free process manager for Windows. Process tree' in mpp.text   # başlık / açıklama İngilizce
         for f in ('mp.svg', 'mp.png', 'mp-512.png'):
             assert c.get('/brand/' + f, headers={'Host': 'mastertool.download'}).status_code == 200, f
         up = {'data': {'part': '0', 'parts': '1', 'filename': 'Master-Process-Setup-1.0.0.exe'}, 'files': {'file': ('b', b'MZproc')}}
@@ -570,7 +571,7 @@ def main():
         assert muc['description']['tr'].startswith('Windows masaüstü kabuğu') and set(muc['description']) == {'tr', 'en', 'fr', 'de', 'es', 'ar', 'zh', 'ru'}, muc
         mup = c.get('/master-ui?lang=en', headers={'Host': 'mastertool.download'})
         assert mup.status_code == 200 and 'canonical" href="https://mastertool.download/master-ui?lang=en"' in mup.text and '"isPartOf"' in mup.text
-        assert '/shots/mu-01-masaustu-gece-en.webp' in mup.text and mup.text.count('data-theme-shot=') == 6 and '"screenshot"' in mup.text
+        assert '/shots/mu-01-masaustu-gece-en.webp' in mup.text and mup.text.count('data-theme-shot=') == 17 and '"screenshot"' in mup.text
         assert '<title>Master UI — desktop shell for Windows' in mup.text, mup.text[:400]   # başlık sözlükten çevrilir
         r = c.get('/araclar/master-ui', headers={'Host': 'mastertool.download'}, follow_redirects=False)
         assert r.status_code == 301 and r.headers['location'] == '/master-ui', r.status_code
@@ -598,6 +599,38 @@ def main():
         assert c.put('/api/mu/library', headers=MU, json={'base_version': 0, 'blob': ublob}).json() == {'version': 1}
         assert c.get('/api/mu/library', headers=MU).json()['blob'] == ublob
         assert c.get('/api/mu/library', headers=VM).status_code in (401, 403)   # başka uygulamanın belirteci geçmez
+        # Master Planner (mpl): üç harfli kod; vm / mu gibi 'apps' grubunda, tanıtım kökte, kendi anahtarıyla sürüm, ortak hesapla giriş
+        pc = next(x for x in cat['apps'] if x['app'] == 'mpl')
+        assert pc['group'] == 'apps' and pc['site'].endswith('/master-planner') and pc['exe'] == 'Master Planner.exe' and pc['install_dir'] == 'Mastertool\\Master Planner', pc
+        assert pc['description']['tr'].startswith('ArduPilot ve PX4') and set(pc['description']) == {'tr', 'en', 'fr', 'de', 'es', 'ar', 'zh', 'ru'}, pc
+        pp = c.get('/master-planner?lang=en', headers={'Host': 'mastertool.download'})
+        assert pp.status_code == 200 and 'canonical" href="https://mastertool.download/master-planner?lang=en"' in pp.text and '"isPartOf"' in pp.text
+        assert '/shots/mpl-03-ucus-verisi-gece-en.webp' in pp.text and pp.text.count('data-theme-shot=') == 8 and '"screenshot"' in pp.text
+        r = c.get('/araclar/master-planner', headers={'Host': 'mastertool.download'}, follow_redirects=False)
+        assert r.status_code == 301 and r.headers['location'] == '/master-planner', r.status_code
+        assert c.get('/master-planner', headers={'Host': 'sshmasters.com'}).status_code == 404
+        for f in ('mpl.svg', 'mpl.png', 'mpl-512.png'):
+            assert c.get('/brand/' + f, headers={'Host': 'mastertool.download'}).status_code == 200, f
+        assert '<a class="prod" href="/master-planner"><img src="/brand/mpl.png"' in c.get('/', headers={'Host': 'mastertool.download'}).text
+        ph = open(os.path.join(settings.STATIC_DIR, 'mt', 'araclar', 'master-planner.html'), encoding='utf-8').read()
+        pkeys = {m[1] for m in re.findall(r'<(title|h1|h2|h3|li|p)(?: class="[^"]*")?[^>]*>(.+?)</\1>', ph)}
+        assert len(pkeys) > 50, len(pkeys)
+        for lang in ('en', 'fr', 'de', 'es', 'ar', 'zh', 'ru'):
+            d = c.get(f'/i18n/mt.{lang}.json').json()
+            assert not [k for k in pkeys if k not in d], (lang, [k for k in pkeys if k not in d][:3])
+        assert c.post('/api/mpl/releases/1.0.0/setup', data={'part': '0', 'parts': '1'}, files={'file': ('b', b'MZplan')},
+                      headers={'X-Release-Key': 'mu-anahtar'}).status_code == 403
+        r = c.post('/api/mpl/releases/1.0.0/setup', data={'part': '0', 'parts': '1', 'filename': 'Master-Planner-Setup-1.0.0.exe'}, files={'file': ('b', b'MZplan')},
+                   headers={'X-Release-Key': 'mpl-anahtar'})
+        assert r.status_code == 200 and r.json()['size'] == 6, r.text
+        assert c.get('/api/mt/apps/mpl/download', headers=MT3).content == b'MZplan'
+        r = c.post('/api/mpl/auth/sso', json={'sso_token': MT3['Authorization'][7:]}); assert r.status_code == 200 and r.json()['token'], r.text
+        PL = {'Authorization': 'Bearer ' + r.json()['token']}
+        assert c.get('/api/mpl/me', headers=PL).status_code == 200 and c.get('/api/mpl/releases/latest', headers=PL).json()['version'] == '1.0.0'
+        pblob = base64.b64encode(os.urandom(64)).decode()
+        assert c.put('/api/mpl/library', headers=PL, json={'base_version': 0, 'blob': pblob}).json() == {'version': 1}
+        assert c.get('/api/mpl/library', headers=PL).json()['blob'] == pblob and c.get('/api/mpl/library', headers=VM).status_code in (401, 403)
+        assert c.get('/sitemap.xml', headers={'Host': 'mastertool.download'}).text.count('<loc>https://mastertool.download/master-planner') == 8
         sm2 = c.get('/sitemap.xml', headers={'Host': 'mastertool.download'}).text; assert sm2.count('<loc>https://mastertool.download/video-master') == 8 and sm2.count('<loc>https://mastertool.download/master-ui') == 8 and '/araclar/master-ui' not in sm2 and '/araclar/video-master' not in sm2
         assert sm2.count('<loc>https://mastertool.download/araclar/quick-preview') == 8 and sm2.count('/araclar/ip-tools') >= 8 and sm2.count('<loc>https://mastertool.download/master-download') == 8 and '/araclar/master-download' not in sm2, sm2.count('/araclar/')
         # web oturumunda (Hesabım) sso oturumu kapatılınca ailesi düşer; web 'Oturumlar' listesinde görünür
@@ -646,7 +679,7 @@ def main():
         assert g.get('/api/xx/profile', headers=VF).status_code == 404 and g.get('/api/sm/profile', headers=VF).status_code == 404
         # katalog: kind:'web' kaydı yalnız ?v=1.2.0 ve üstü isteyen Master Tool'a
         r = c.post('/api/mt/auth/login', json={'email': 'eski@test.com', 'auth_hash': AH, 'client': 'desktop'}); MT4 = {'Authorization': 'Bearer ' + r.json()['sso_token']}
-        base_apps = ['sm', 'fm', 'sq', 'np', 'cv', 'md', 'vm', 'mu', 'ip', 'fs', 'qp', 'm3', 'sd', 'mp']
+        base_apps = ['sm', 'fm', 'sq', 'np', 'cv', 'md', 'vm', 'mu', 'mpl', 'ip', 'fs', 'qp', 'm3', 'sd', 'mp']
         assert [x['app'] for x in c.get('/api/mt/apps', headers=MT4).json()['apps']] == base_apps
         assert [x['app'] for x in c.get('/api/mt/apps?v=1.1.0', headers=MT4).json()['apps']] == base_apps
         assert [x['app'] for x in c.get('/api/mt/apps?v=bozuk', headers=MT4).json()['apps']] == base_apps
@@ -878,6 +911,132 @@ def main():
         assert yukle('sv-anahtar').status_code == 403
         r = yukle('mm-anahtar'); assert r.status_code == 201 and r.json()['file'] == 'mm/0.1.0/mailmasters-0.1.0.tar.gz', r.text
         assert (settings.RELEASE_DIR / 'mm' / 'latest').read_text() == '0.1.0\n' and c.get('/api/mm/web-releases/latest').json()['version'] == '0.1.0'
+
+        # ---- SEO: sunucuda gövde çevirisi (?lang), başlık / açıklama sınırları, tek h1, SSS + yapılandırılmış veri, araç dizini,
+        #      karşılaştırma sayfaları, site haritası (lastmod, görseller), kalıcı yönlendirmeler
+        import html as _html
+        import json
+        import time
+        import xml.etree.ElementTree as ET
+        from sshm import seo
+        SH = {'sm': 'sshmasters.com', 'fm': 'ftpmasters.com', 'sq': 'sqlmaster.app', 'np': 'notepadmaster.com', 'cv': 'convertmaster.app'}
+        TL = ('en', 'fr', 'de', 'es', 'ar', 'zh', 'ru')
+        ld_all = lambda t: [y for x in re.findall(r'<script type="application/ld\+json">(.*?)</script>', t, re.S)   # noqa: E731
+                            for y in (lambda v: v if isinstance(v, list) else [v])(json.loads(x))]
+        ld_of = lambda t, typ: [x for x in ld_all(t) if x.get('@type') == typ]   # noqa: E731
+        h1_of = lambda t: re.findall(r'<h1[^>]*>(.*?)</h1>', t, re.S)   # noqa: E731
+        tool_paths = [seo.TOOL_PATHS.get(s, f'/araclar/{s}') for s in seo.TOOL_PAGES]
+        alt_paths = [f'/alternatif/{s}' for s in seo.ALT_PAGES]
+        assert len(tool_paths) == 9 and len(alt_paths) == 10 and seo.alt_pages() == sorted(seo.ALT_PAGES)
+        seo_pages = [(MTH, p) for p in ['/', '/araclar'] + tool_paths + alt_paths] + [({'Host': h}, '/') for h in SH.values()]
+        for hdr, path in seo_pages:
+            for lang in ('',) + TL:
+                r = c.get(path + (f'?lang={lang}' if lang else ''), headers=hdr)
+                t, who = r.text, (hdr['Host'], path, lang)
+                assert r.status_code == 200, who
+                assert len(re.findall(r'<h1[\s>]', t)) == 1 and h1_of(t)[0].strip(), who                      # tek h1
+                title = _html.unescape(re.search(r'<title>(.*?)</title>', t, re.S).group(1))
+                assert 10 <= len(title) <= (70 if path == '/araclar' else 60), (who, len(title), title)       # başlık ≤ 60
+                desc = _html.unescape(re.search(r'<meta name="description" content="([^"]*)">', t).group(1))
+                assert 50 <= len(desc) <= 155, (who, len(desc), desc)                                          # açıklama ≤ 155
+                assert ld_all(t) and all('@type' in x for x in ld_all(t)), who                                 # JSON-LD json olarak ayrışır
+                assert 'aggregateRating' not in t and t.count('rel="canonical"') == 1 and t.count('hreflang=') == 9, who
+                base_url = f"https://{hdr['Host']}{'' if path == '/' else path}" + ('/' if path == '/' else '')
+                assert f'canonical" href="{base_url}{"?lang=" + lang if lang else ""}"' in t, who
+                assert ('data-ssr-lang' in t) == bool(lang) and (f'<html lang="{lang or "tr"}"' in t), who
+                if lang:   # Türkçe başlık / açıklama / h1 çevrilmiş; gövde sunucuda çevrili
+                    tr = c.get(path, headers=hdr).text
+                    assert title != _html.unescape(re.search(r'<title>(.*?)</title>', tr, re.S).group(1)), who
+                    assert h1_of(t) != h1_of(tr) and 'Sık sorulan sorular' not in t and 'ticari markalarıdır' not in t, who
+        # gövde çevirisi: İngilizce sayfada h1 ve bölümler İngilizce, Türkçe sayfa değişmez; site içi bağlantılar dilde kalır
+        mpe = c.get('/araclar/master-process?lang=en', headers=MTH).text
+        assert 'Master Process' in h1_of(mpe)[0] and 'için' not in h1_of(mpe)[0] and 'Technical specifications' in mpe and 'Teknik özellikler' not in mpe
+        assert 'Süreç ağacı ve liste' not in mpe and 'href="/araclar?lang=en"' in mpe and 'href="/?lang=en"' in mpe and 'href="/giris"' in mpe
+        assert 'https://sshmasters.com/?lang=en' in mpe and 'href="/alternatif/process-explorer?lang=en"' in mpe
+        mpt = c.get('/araclar/master-process', headers=MTH).text
+        assert h1_of(mpt) == ['Windows için süreç yöneticisi: <em>Master Process</em>'] and 'class="tagline">Çalışan her sürecin' in mpt and 'Teknik özellikler' in mpt
+        assert "Process Explorer ve Görev Yöneticisi'ne alternatif" in mpt and 'Diğer Mastertool araçları' in mpt and '?lang=' not in mpt.split('<body')[1]
+        sme = c.get('/?lang=en', headers={'Host': 'sshmasters.com'}).text
+        assert 'SSH' in h1_of(sme)[0] and 'için' not in h1_of(sme)[0] and 'Technical specifications' in sme and 'Teknik özellikler' not in sme
+        assert 'https://mastertool.download/alternatif/putty?lang=en' in sme and 'PuTTY' in sme
+        kjs = open(os.path.join(settings.STATIC_DIR, 'kit.js'), encoding='utf-8').read()
+        assert 'dataset.ssrLang' in kjs and "if (!SSR) qs.delete('lang')" in kjs   # kit.js sunucuda çevrilmiş sayfayı yeniden çevirmez, ?lang'i silmez
+        out, hit, total = seo.translate_body('<html><head><title>Merhaba</title></head><body><p>Merhaba <b>dünya</b></p><div data-noi18n><p>Merhaba</p></div>'
+                                             '<img alt="Resim" src="a.png"><pre>Merhaba</pre><div>Merhaba &amp; <p>yok</p></div><p translate="no">Merhaba</p></body></html>',
+                                             {'Merhaba <b>dünya</b>': 'Hello <b>world</b>', 'Merhaba': 'Hello', 'Merhaba &': 'Hello &', 'Resim': 'Picture'})
+        assert (hit, total) == (3, 4) and '<p>Hello <b>world</b></p>' in out and '<div data-noi18n><p>Merhaba</p></div>' in out and '<img alt="Picture" src="a.png">' in out
+        assert '<pre>Merhaba</pre>' in out and '<div>Hello &amp; <p>yok</p></div>' in out and '<p translate="no">Merhaba</p>' in out and '<title>Merhaba</title>' in out
+        # kapsam: her site ve dilde gövde birimlerinin büyük bölümü sözlükte (kalanı dilden bağımsız: uzantılar, kısayollar, adlar)
+        for site, files in {'mt': ['index.html', 'araclar/index.html'] + [f'araclar/{s}.html' for s in seo.TOOL_PAGES] + [f'alternatif/{s}.html' for s in seo.ALT_PAGES],
+                            **{k: ['index.html'] for k in SH}}.items():
+            for lang in TL:
+                hit = total = 0
+                for f in files:
+                    a, b = seo.coverage(site, open(os.path.join(settings.STATIC_DIR, site, f), encoding='utf-8').read(), lang)
+                    hit, total = hit + a, total + b
+                assert hit / total >= (0.90 if site == 'mt' else 0.97), (site, lang, hit, total)
+        # yapılandırılmış veri: yayıncı tüzel adı, araç kategorileri, kırıntılar, SSS görünür metinle birebir, ana sayfa listesi
+        for path, cat in (('/araclar/master-process', 'DeveloperApplication'), ('/araclar/ip-tools', 'DeveloperApplication'), ('/video-master', 'DeveloperApplication'), ('/master-planner', 'UtilitiesApplication'),
+                          ('/araclar/master-3d', 'DesignApplication'), ('/araclar/social-download', 'MultimediaApplication'), ('/master-download', 'UtilitiesApplication')):
+            for lang in ('', 'de'):
+                t = c.get(path + ('?lang=' + lang if lang else ''), headers=MTH).text
+                app_ld = ld_of(t, 'SoftwareApplication')[0]
+                assert app_ld['applicationCategory'] == cat and app_ld['publisher']['legalName'] == 'Skyrex Havacılık Teknoloji Anonim Şirketi', path
+                assert app_ld['publisher']['name'] == 'Mastertool' and app_ld['offers']['price'] == '0'
+                bc = ld_of(t, 'BreadcrumbList')[0]['itemListElement']
+                assert [x['position'] for x in bc] == [1, 2, 3] and bc[1]['item'].startswith('https://mastertool.download/araclar') and bc[2]['item'].endswith(path + ('?lang=' + lang if lang else '')), bc
+                faq = ld_of(t, 'FAQPage')[0]['mainEntity']
+                seen = [(seo._plain(q), seo._plain(a)) for q, a in re.findall(r'<div class="qa">\s*<h3>(.*?)</h3>\s*<p>(.*?)</p>', t, re.S)]
+                assert 4 <= len(faq) <= 6 and [(x['name'], x['acceptedAnswer']['text']) for x in faq] == seen, path
+        for h in SH.values():
+            t = c.get('/?lang=fr', headers={'Host': h}).text
+            assert len(ld_of(t, 'FAQPage')[0]['mainEntity']) == 5 and ld_of(t, 'SoftwareApplication')[0]['publisher']['legalName'].startswith('Skyrex'), h
+            assert 'id="alternatif"' in t and 'id="sss"' in t and 'id="diger-araclar"' in t and t.count('class="olinks"') == 1
+        il = ld_of(c.get('/', headers=MTH).text, 'ItemList')[0]['itemListElement']
+        assert len(il) == 15 and {'https://mastertool.download/araclar/master-process', 'https://mastertool.download/video-master', 'https://sqlmaster.app/'} <= {x['url'] for x in il}
+        assert ld_of(c.get('/', headers=MTH).text, 'Organization')[0]['legalName'].startswith('Skyrex')
+        # araç dizini ve karşılaştırma sayfaları (yalnız portalda)
+        ix = c.get('/araclar', headers=MTH).text
+        assert '<title>Windows için ücretsiz geliştirici ve yönetici araçları | Mastertool</title>' in ix and ld_of(ix, 'CollectionPage') and len(ld_of(ix, 'BreadcrumbList')[0]['itemListElement']) == 2
+        assert all(f'href="{p}"' in ix for p in tool_paths + alt_paths) and all(f'https://{h}/' in ix for h in SH.values())
+        assert c.get('/araclar', headers={'Host': 'sshmasters.com'}).status_code == 404 and c.get('/alternatif/putty', headers={'Host': 'ftpmasters.com'}).status_code == 404
+        assert c.get('/alternatif/yok', headers=MTH).status_code == 404 and c.get('/araclar/index', headers=MTH).status_code == 404
+        for slug, (rival, key) in seo.ALT_PAGES.items():
+            t = c.get(f'/alternatif/{slug}', headers=MTH).text
+            assert f'<title>{rival} alternatifi: ' in t and f'canonical" href="https://mastertool.download/alternatif/{slug}"' in t, slug
+            assert t.count('rel="nofollow noopener"') == 1 and 'ticari markalarıdır' in t and 'resmî belgesine bakın' in t and 'Kısa cevap' in t, slug
+            assert f'Ne zaman {rival} daha uygun' in t and f'Ne zaman {seo.product_name(key)} daha uygun' in t, slug
+            purl = seo.product_url(key)
+            assert (purl if key in SH else purl.replace('https://mastertool.download', '')) in t, slug
+            wp = ld_of(t, 'WebPage')[0]
+            assert wp['about']['name'] == seo.product_name(key) and wp['about']['url'] == purl and wp['mentions']['name'] == rival, slug
+            assert len(ld_of(t, 'BreadcrumbList')[0]['itemListElement']) == 3 and ld_of(t, 'FAQPage'), slug
+            words = len(re.sub(r'<[^>]+>', ' ', t[t.index('<main>'):t.index('<!--SEO:OTHERS-->')]).split())
+            assert 400 <= words <= 700, (slug, words)
+            en = c.get(f'/alternatif/{slug}?lang=en', headers=MTH).text
+            assert f'canonical" href="https://mastertool.download/alternatif/{slug}?lang=en"' in en and 'Kısa cevap' not in en and rival in h1_of(en)[0], slug
+        # sondaki eğik çizgi: kalıcı (301) yönlendirme, ?lang korunur
+        for src, dst in (('/araclar/', '/araclar'), ('/araclar/ip-tools/', '/araclar/ip-tools'), ('/araclar/ip-tools/?lang=en', '/araclar/ip-tools?lang=en'),
+                         ('/alternatif/putty/', '/alternatif/putty'), ('/alternatif/idm/?lang=de', '/alternatif/idm?lang=de')):
+            r = c.get(src, headers=MTH, follow_redirects=False)
+            assert r.status_code == 301 and r.headers['location'] == dst, (src, r.status_code, r.headers.get('location'))
+        assert c.get('/araclar/ip-tools/', headers={'Host': 'sshmasters.com'}, follow_redirects=False).status_code == 404
+        # site haritası: XML olarak ayrışır, her adreste lastmod, yeni sayfalar 8 dilde, araç ekran görüntüleri image:image
+        NS = {'s': 'http://www.sitemaps.org/schemas/sitemap/0.9', 'i': 'http://www.google.com/schemas/sitemap-image/1.1', 'x': 'http://www.w3.org/1999/xhtml'}
+        for h in ['mastertool.download'] + list(SH.values()):
+            root = ET.fromstring(c.get('/sitemap.xml', headers={'Host': h}).content)
+            urls = root.findall('s:url', NS)
+            assert urls and all(re.fullmatch(r'\d{4}-\d{2}-\d{2}', u.findtext('s:lastmod', '', NS)) for u in urls), h
+            assert all(u.findtext('s:loc', '', NS).startswith(f'https://{h}/') for u in urls), h
+        root = ET.fromstring(c.get('/sitemap.xml', headers=MTH).content)
+        locs = {u.findtext('s:loc', '', NS): u for u in root.findall('s:url', NS)}
+        for p in ['/araclar'] + tool_paths + alt_paths:
+            for lang in ('',) + TL:
+                assert 'https://mastertool.download' + p + ('?lang=' + lang if lang else '') in locs, (p, lang)
+        assert len(locs['https://mastertool.download/alternatif/putty'].findall('x:link', NS)) == 9
+        assert len(locs['https://mastertool.download/araclar/master-process'].findall('i:image', NS)) >= 5
+        assert not locs['https://mastertool.download/araclar/master-process?lang=en'].findall('i:image', NS)
+        assert locs['https://mastertool.download/araclar/master-process'].findtext('s:lastmod', '', NS) == time.strftime('%Y-%m-%d', time.gmtime())   # sürüm tarihi (yukarıda yüklendi)
 
         # ---- son kullanıcı hiçbir yerde iç adres görmez
         for root, _, files in os.walk(settings.STATIC_DIR):

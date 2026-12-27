@@ -23,7 +23,7 @@ DEFAULTS = {
     'hours': {'days': [1, 2, 3, 4, 5], 'start': '09:00', 'end': '18:00'},  # canlı destek çalışma saatleri (1 = Pazartesi)
     'auto_assign': True,           # yeni talep / sohbeti uygun kişiye otomatik ata
     'chat_wait_minutes': 10,       # canlı sohbet bu kadar beklerse talebe dönüşür
-    'welcome': 'Merhaba! HEPGO destek ekibine bağlandınız. Size nasıl yardımcı olabiliriz?',
+    'welcome': 'Merhaba! Hepgo destek ekibine bağlandınız. Size nasıl yardımcı olabiliriz?',
     'offline_msg': 'Destek ekibimiz şu an çevrimdışı. Mesajınızı bırakın; talep olarak kaydedip en kısa sürede dönelim.',
     'contact_email': '', 'contact_phone': '',
     'bank_name': '', 'iban': '', 'account_name': '', 'payment_note': '',

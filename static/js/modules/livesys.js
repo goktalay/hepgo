@@ -51,7 +51,7 @@ export async function render(view, ctx, tabs) {
     net: chartCard('Ağ trafiği', [{ label: 'İndirme ↓', color: C.down }, { label: 'Yükleme ↑', color: C.up }], { unit: 'Mbit/s', max: null }),
   });
   const central = mk(), factory = mk();
-  const colC = hostCol('Merkez Sunucu', FA.server, 'HEPGO uygulama sunucusu');
+  const colC = hostCol('Merkez Sunucu', FA.server, 'Hepgo uygulama sunucusu');
   const colF = hostCol('ASUS GX10', FA.microchip, 'Fabrika ajanı · NVR / yüz tanıma');
   const unavailable = h('div', { class: 'ls-unavail', hidden: true }, 'Fabrika ajanına ulaşılamıyor');
   colC.append(central.cpu.el, central.ram.el, central.net.el);

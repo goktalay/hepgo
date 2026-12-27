@@ -30,7 +30,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFi
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import db, mailer, merkez, mw_catalog, seo, settings, uyelik
+from . import db, mailer, merkez, mw_catalog, olay, seo, settings, uyelik
 
 VERSION = '2.0.0'
 APPS = {'sm': {'name': 'SSH Master', 'setup': 'SSH Master Setup {v}.exe', 'portable': 'SSH-Master-Portable-{v}.exe'},
@@ -55,7 +55,10 @@ TOOLS = {'ip': {'name': 'IP Tools', 'slug': 'ip-tools', 'setup': 'IP-Tools-Setup
                 'setup': 'Video-Master-Setup-{v}.exe', 'portable': 'Video-Master-Portable-{v}.exe'},
          # Master UI: Windows masaüstü kabuğu (goktalay/masterui) — vm gibi kendi sitesi olmayan bir uygulama
          'mu': {'name': 'Master UI', 'slug': 'master-ui', 'group': 'apps', 'path': '/master-ui',
-                'setup': 'Master-UI-Setup-{v}.exe', 'portable': 'Master-UI-Portable-{v}.exe'}}
+                'setup': 'Master-UI-Setup-{v}.exe', 'portable': 'Master-UI-Portable-{v}.exe'},
+         # Master Planner: ArduPilot / PX4 yer istasyonu (goktalay/masterplanner) — vm gibi kendi sitesi olmayan bir uygulama
+         'mpl': {'name': 'Master Planner', 'slug': 'master-planner', 'group': 'apps', 'path': '/master-planner',
+                 'setup': 'Master-Planner-Setup-{v}.exe', 'portable': 'Master-Planner-Portable-{v}.exe'}}
 TOOLS['ip']['desc'] = {'tr': 'Ağdaki cihazları, açık portları ve servisleri tarar', 'en': 'Scans your network for devices, open ports and services',
                        'fr': 'Analyse le réseau : appareils, ports ouverts et services', 'de': 'Durchsucht das Netzwerk nach Geräten, offenen Ports und Diensten',
                        'es': 'Escanea la red en busca de dispositivos, puertos abiertos y servicios', 'ar': 'يفحص الشبكة بحثًا عن الأجهزة والمنافذ المفتوحة والخدمات',
@@ -116,6 +119,14 @@ TOOLS['mu']['desc'] = {'tr': 'Windows masaüstü kabuğu: yüzen dock, üst men�
                        'ar': 'واجهة سطح مكتب لويندوز: شريط تطبيقات عائم، شريط قوائم علوي، أدوات مصغّرة، سمات وخلفيات متحركة',
                        'zh': 'Windows 桌面外壳：浮动程序坞、顶部菜单栏、小组件、主题和动态壁纸',
                        'ru': 'Оболочка рабочего стола Windows: плавающий док, строка меню, виджеты, темы и анимированные обои'}
+TOOLS['mpl']['desc'] = {'tr': 'ArduPilot ve PX4 yer istasyonu: uçuş verisi, görev planı, kurulum, ayar ve kayıt inceleme',
+                        'en': 'Ground station for ArduPilot and PX4: flight data, mission planning, setup, tuning and log review',
+                        'fr': 'Station sol pour ArduPilot et PX4 : données de vol, missions, configuration, réglages et journaux',
+                        'de': 'Bodenstation für ArduPilot und PX4: Flugdaten, Missionsplanung, Einrichtung, Abstimmung und Logauswertung',
+                        'es': 'Estación de tierra para ArduPilot y PX4: datos de vuelo, misiones, configuración, ajuste y registros',
+                        'ar': 'محطة أرضية لـ ArduPilot وPX4: بيانات الطيران، تخطيط المهام، الإعداد، الضبط ومراجعة السجلات',
+                        'zh': 'ArduPilot 与 PX4 地面站：飞行数据、任务规划、设置、调参和日志分析',
+                        'ru': 'Наземная станция для ArduPilot и PX4: полётные данные, миссии, настройка, подбор PID и анализ логов'}
 APPS |= TOOLS                                          # lisans, oturum, senkron, sürüm ve indirme araçlarda da aynı
 # Oyunlar: mastertool.download altında sunulan web (HTML5) oyunları — kurulum, lisans ve sürüm yok; Mastertool hesabıyla giriş ve
 # kullanıcı başına tek profil JSON'u (/api/<kod>/profile). Dosyalar depoda DEĞİLDİR: dağıtımda static/mt/oyunlar/<slug>/ altına
@@ -487,6 +498,8 @@ def _startup():
     db.init()
     with db.connect() as conn:
         uyelik.seed(conn)
+        db.yonetici_ata(conn, settings.ADMIN_EMAILS)   # SSHM_ADMIN_EMAILS → Yönetim paneli yöneticileri
+    olay.temizle(force=True)                            # olay günlüğü: 400 günden eski kayıtlar
     settings.RELEASE_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -540,6 +553,7 @@ async def register(a: str, request: Request):
             lic(conn, uid, a)
         conn.execute("UPDATE tokens SET used_at = ? WHERE user_id = ? AND kind = 'verify' AND used_at IS NULL", (db.now(), uid))
         tok = new_token(conn, uid, 'verify', settings.VERIFY_HOURS * 3600)
+        olay.yaz(conn, 'kayit', user_id=uid, email=email, request=request, product=a, detail={'marka': brand, 'yineleme': bool(u)})
         conn.commit()
     mailer.send_verify(email, name, acct(f'/dogrula/{tok}' + _verify_q(b), brand), brand)
     return {'ok': True}
@@ -590,11 +604,13 @@ def verify(tok: str, request: Request):
         conn.execute('UPDATE tokens SET used_at = ? WHERE id = ?', (db.now(), t['id']))
         if u['status'] == 'BEKLIYOR':
             conn.execute("UPDATE users SET status = 'AKTIF', verified_at = ? WHERE id = ?", (db.now(), u['id']))
+            olay.yaz(conn, 'dogrulama', user=u, request=request)
         conn.commit()
         if u['status'] == 'ASKIDA':
             return RedirectResponse('/giris?durum=askida', status_code=303)
         s = new_session(conn, u['id'], 'web', ip=client_ip(request))
         conn.execute('UPDATE users SET last_login = ? WHERE id = ?', (db.now(), u['id']))
+        olay.yaz(conn, 'giris', user=u, request=request, product=site_of(request), detail={'tur': 'web', 'yol': 'dogrulama'})
         conn.commit()
     game = request.query_params.get('app') or ''
     resp = RedirectResponse('/hesabim?durum=dogrulandi' + (f'&app={game}' if game in GAMES or game in WEB_APPS else ''), status_code=303)
@@ -611,16 +627,22 @@ async def login(a: str, request: Request):
     auth = need_auth_hash(b.get('auth_hash'))
     desktop = a == 'mt' and b.get('client') in MT_CLIENTS     # Master Tool masaüstü / Android / iPhone: ortak (sso) oturum
     web = (b.get('client') == 'web' or a == 'mt') and not desktop   # oyunlar (GAMES) client:'web' ile çerezli oturum açar; client yoksa Bearer
+    olay_urun = site_of(request) if web and a == 'mt' else a       # olay günlüğündeki ürün: web girişinde hesabın sitesi (hs / mt)
     with db.connect() as conn:
         u = conn.execute('SELECT * FROM users WHERE email = ?', (email,)).fetchone()
+        # başarısız giriş olay günlüğüne düşer (parola / özet ASLA yazılmaz; hata fırlatılmadan önce commit edilir)
         if not u:
             check_auth(auth, _DUMMY)
+            olay.yaz(conn, 'giris_hatali', email=email, request=request, product=olay_urun, device=b.get('device'), detail={'neden': 'bilinmeyen'}, commit=True)
             raise Err(401, 'bad_credentials', 'E-posta veya şifre hatalı')
         if not check_auth(auth, u['pw_hash']):
+            olay.yaz(conn, 'giris_hatali', user=u, request=request, product=olay_urun, device=b.get('device'), detail={'neden': 'hatali'}, commit=True)
             raise Err(401, 'bad_credentials', 'E-posta veya şifre hatalı')
         if u['status'] == 'BEKLIYOR':
+            olay.yaz(conn, 'giris_hatali', user=u, request=request, product=olay_urun, device=b.get('device'), detail={'neden': 'dogrulanmamis'}, commit=True)
             raise Err(403, 'unverified', 'E-posta adresiniz henüz doğrulanmadı; gelen kutunuzdaki bağlantıya tıklayın')
         if u['status'] == 'ASKIDA':
+            olay.yaz(conn, 'giris_hatali', user=u, request=request, product=olay_urun, device=b.get('device'), detail={'neden': 'askida'}, commit=True)
             raise Err(403, 'suspended', 'Hesabınız askıya alınmış')
         if not web and not desktop:
             need_license(conn, u['id'], a)
@@ -631,6 +653,8 @@ async def login(a: str, request: Request):
             sso_id = conn.execute('SELECT id FROM sessions WHERE token_hash = ?', (sha(sso),)).fetchone()[0]
         tok = None if desktop else new_session(conn, u['id'], 'web' if web else 'app', dev, ver, ip, a, parent_id=sso_id)
         conn.execute('UPDATE users SET last_login = ? WHERE id = ?', (db.now(), u['id']))
+        olay.yaz(conn, 'giris', user=u, request=request, product=olay_urun, device=dev,
+                 detail={'tur': 'sso' if desktop else 'web' if web else 'app', 'surum': str(ver or '')[:30]})
         conn.commit()
         sync = bool(lic(conn, u['id'], a)['sync_enabled']) if a in APPS else True
     out = {'user': user_public(u), 'sync_enabled': sync, 'kdf': kdf(u['kdf_salt'])}
@@ -665,6 +689,8 @@ async def login_sso(a: str, request: Request):
         need_license(conn, u['id'], a)
         tok = new_session(conn, u['id'], 'app', b.get('device') or s['device'], b.get('app_version'), client_ip(request), a, parent_id=s['id'])
         conn.execute('UPDATE sessions SET last_seen = ? WHERE id = ?', (time.time(), s['id']))
+        olay.yaz(conn, 'giris', user=u, request=request, product=a, device=b.get('device') or s['device'],
+                 detail={'tur': 'ortak', 'surum': str(b.get('app_version') or '')[:30]})
         conn.commit()
         sync = bool(lic(conn, u['id'], a)['sync_enabled'])
     return {'token': tok, 'user': user_public(u), 'sync_enabled': sync, 'kdf': kdf(u['kdf_salt'])}
@@ -678,6 +704,8 @@ def logout(a: str, request: Request):
         ended = False
         if s:
             ended = end_session(conn, s)
+            olay.yaz(conn, 'cikis', user=u, request=request, product=s['app'] or (site_of(request) if s['kind'] == 'web' else a), device=s['device'],
+                     detail={'tur': s['kind']})
             conn.commit()
     resp = JSONResponse({'ok': True, 'sso_ended': ended})
     resp.delete_cookie(COOKIE, path='/')
@@ -721,6 +749,7 @@ async def forgot(a: str, request: Request):
         if u and mailer.enabled():
             conn.execute("UPDATE tokens SET used_at = ? WHERE user_id = ? AND kind = 'reset' AND used_at IS NULL", (db.now(), u['id']))
             tok = new_token(conn, u['id'], 'reset', settings.RESET_MINUTES * 60, salt=b64salt())
+            olay.yaz(conn, 'sifre_sifirlama', user=u, request=request, detail={'adim': 'istek'})
             conn.commit()
             mailer.send_reset(email, u['name'], acct(f'/sifre-sifirla/{tok}', brand), brand)
     return {'ok': True}   # e-posta kayıtlı olsun olmasın aynı yanıt
@@ -757,6 +786,8 @@ async def reset_apply(a: str, tok: str, request: Request):
         _apply_new_password(conn, t['user_id'], new_auth, t['salt'])
         conn.execute("UPDATE users SET status = 'AKTIF', verified_at = COALESCE(verified_at, ?) WHERE id = ? AND status = 'BEKLIYOR'",
                      (db.now(), t['user_id']))   # sıfırlama bağlantısını açabilen e-postanın sahibidir
+        ru = conn.execute('SELECT id, email FROM users WHERE id = ?', (t['user_id'],)).fetchone()
+        olay.yaz(conn, 'sifre_sifirlama', user=ru, request=request, detail={'adim': 'uygulandi'})
         conn.commit()
     return {'ok': True}
 
@@ -793,6 +824,7 @@ async def change_password(a: str, request: Request):
             raise Err(422, 'invalid_salt', 'Tuz geçersiz ya da süresi dolmuş; yeniden deneyin')
         conn.execute('UPDATE tokens SET used_at = ? WHERE id = ?', (db.now(), t['id']))
         _apply_new_password(conn, u['id'], new, salt, keep_session=s['id'])
+        olay.yaz(conn, 'sifre', user=u, request=request, device=s['device'])
         conn.commit()
     return {'ok': True}
 
@@ -974,6 +1006,7 @@ def session_revoke(a: str, sid: int, request: Request):
         s = conn.execute('SELECT * FROM sessions WHERE id = ? AND user_id = ?', (sid, u['id'])).fetchone()
         if s:
             end_session(conn, s)
+            olay.yaz(conn, 'oturum_kapat', user=u, request=request, product=s['app'], detail={'oturum': s['id'], 'tur': s['kind'], 'cihaz': s['device'] or ''})
             conn.commit()
     return {'ok': True}
 
@@ -1014,6 +1047,7 @@ def _download(tok, a, request, tur):
             return HTMLResponse(_page_msg(request, 'Dosya bulunamadı', 'Lütfen daha sonra tekrar deneyin.'), status_code=404)
         conn.execute('INSERT INTO downloads (user_id, release_id, app, kind, ip, at) VALUES (?,?,?,?,?,?)',
                      (u['id'], r['id'], a, 'portable' if port else 'setup', client_ip(request), db.now()))
+        olay.yaz(conn, 'indirme', user=u, request=request, product=a, detail={'surum': r['version'], 'tur': 'portable' if port else 'setup', 'yol': 'web'})
         conn.commit()
     return FileResponse(path, filename=name, media_type='application/octet-stream', headers={'Cache-Control': 'private, no-store'})
 
@@ -1129,6 +1163,7 @@ def _app_download(a, request, kind, sess):
         sha = r['setup_sha256'] if not port else ''
         conn.execute('INSERT INTO downloads (user_id, release_id, app, kind, ip, at) VALUES (?,?,?,?,?,?)',
                      (u['id'], r['id'], a, 'portable' if port else 'setup', client_ip(request), db.now()))
+        olay.yaz(conn, 'indirme', user=u, request=request, product=a, detail={'surum': r['version'], 'tur': 'portable' if port else 'setup', 'yol': 'uygulama'})
         conn.commit()
     return FileResponse(path, filename=name, media_type='application/octet-stream',
                         headers={'Cache-Control': 'private, no-store', 'X-Version': r['version'], **({'X-Sha256': sha} if sha else {})})
@@ -1907,7 +1942,10 @@ def page_robots(request: Request):
 
 @app.get('/sitemap.xml')
 def page_sitemap(request: Request):
-    return Response(seo.sitemap(site_of(request)), media_type='application/xml', headers={'Cache-Control': 'public, max-age=3600'})
+    site = site_of(request)
+    with db.connect() as conn:   # <lastmod>: son sürüm tarihleri (sitenin kendisi; portalda araçlar da)
+        dates = {k: (latest_release(conn, k) or {'created_at': None})['created_at'] for k in ((site, *TOOLS) if site == 'mt' else (site,)) if k in RELEASE_APPS}
+    return Response(seo.sitemap(site, dates), media_type='application/xml', headers={'Cache-Control': 'public, max-age=3600'})
 
 
 SHOT_RE = re.compile(r'^[0-9a-z._-]+\.webp$')
@@ -1961,6 +1999,8 @@ def _account_page(request):
 @app.get('/sifremi-unuttum')
 @app.get('/hesabim')
 def page_account(request: Request):
+    if site_of(request) == 'hs' and request.url.path.rstrip('/') == '/hesabim':   # Skyrex Hesabım paneli (panel_api.py); diğer sitelerde eski sayfa
+        return panel_api.page_panel(request)
     return _account_page(request)
 
 
@@ -2082,6 +2122,12 @@ def page_mu(request: Request, lang: str = ''):
     return page_tool('master-ui', request, lang, _path=True)
 
 
+@app.get('/master-planner')
+def page_mpl(request: Request, lang: str = ''):
+    """Master Planner tanıtım sayfası: kökte (TOOLS['mpl']['path']); içerik araç sayfasıyla aynı yoldan."""
+    return page_tool('master-planner', request, lang, _path=True)
+
+
 @app.get('/araclar/{slug}')
 def page_tool(slug: str, request: Request, lang: str = '', _path: bool = False):
     """Araç tanıtım sayfası (yalnız mastertool.download): static/mt/araclar/<slug>.html — SEO etiketleri ana sayfalar gibi.
@@ -2096,6 +2142,46 @@ def page_tool(slug: str, request: Request, lang: str = '', _path: bool = False):
         rel = release_public(latest_release(conn, k))
     return HTMLResponse(seo.render_tool(k, TOOLS[k], p.read_text(encoding='utf-8'), lang, rel),
                         headers={'Cache-Control': 'no-cache', 'Vary': 'Host'})
+
+
+def _slash_301(request, path, lang):
+    """Sondaki eğik çizgili adres → eğik çizgisiz asıl adres (kalıcı; ?lang korunur)."""
+    if site_of(request) != 'mt':
+        return HTMLResponse(_page_msg(request, 'Sayfa bulunamadı', '<a href="/">Ana sayfaya dönün</a>.'), status_code=404)
+    return RedirectResponse(path + (f'?lang={lang}' if lang in seo.LANGS else ''), status_code=301)
+
+
+@app.get('/araclar/{slug}/')
+def page_tool_slash(slug: str, request: Request, lang: str = ''):
+    return _slash_301(request, f'/araclar/{slug}' if re.fullmatch(r'[a-z0-9-]{1,40}', slug) else '/araclar', lang)
+
+
+@app.get('/araclar/')
+def page_tools_slash(request: Request, lang: str = ''):
+    return _slash_301(request, '/araclar', lang)
+
+
+@app.get('/araclar')
+def page_tools(request: Request, lang: str = ''):
+    """Araç dizini (yalnız mastertool.download): static/mt/araclar/index.html — tüm ürünler kategorilere göre, karşılaştırma sayfalarıyla."""
+    p = settings.STATIC_DIR / 'mt' / 'araclar' / 'index.html'
+    if site_of(request) != 'mt' or not p.is_file():
+        return HTMLResponse(_page_msg(request, 'Sayfa bulunamadı', '<a href="/">Ana sayfaya dönün</a>.'), status_code=404)
+    return HTMLResponse(seo.render_tools_index(p.read_text(encoding='utf-8'), lang), headers={'Cache-Control': 'no-cache', 'Vary': 'Host'})
+
+
+@app.get('/alternatif/{slug}/')
+def page_alt_slash(slug: str, request: Request, lang: str = ''):
+    return _slash_301(request, f'/alternatif/{slug}' if slug in seo.ALT_PAGES else '/araclar', lang)
+
+
+@app.get('/alternatif/{slug}')
+def page_alt(slug: str, request: Request, lang: str = ''):
+    """Karşılaştırma sayfası (yalnız mastertool.download): static/mt/alternatif/<slug>.html — SEO etiketleri araç sayfaları gibi."""
+    p = settings.STATIC_DIR / 'mt' / 'alternatif' / f'{slug}.html'
+    if site_of(request) != 'mt' or slug not in seo.ALT_PAGES or not p.is_file():
+        return HTMLResponse(_page_msg(request, 'Sayfa bulunamadı', '<a href="/">Ana sayfaya dönün</a>.'), status_code=404)
+    return HTMLResponse(seo.render_alt(slug, p.read_text(encoding='utf-8'), lang), headers={'Cache-Control': 'no-cache', 'Vary': 'Host'})
 
 
 @app.get('/brand/{name}')
@@ -2119,7 +2205,9 @@ def page_i18n(name: str, request: Request):
     return FileResponse(path, media_type='application/json', headers={'Cache-Control': 'no-cache'})
 
 
+from . import cihaz  # noqa: E402,F401  (Master UI: hesaptaki bilgisayarlar, /api/mu/devices/*)
 from . import uyelik_api  # noqa: E402  (Skyrex üyelik merkezi uçları ve sayfaları; aşağıdaki genel /{name} rotasından ÖNCE kaydolmalı)
+from . import panel_api  # noqa: E402  (Skyrex Hesabım + Yönetim paneli: /api/panel, /api/yonetim, /hesabim/*, /yonetim, /panel/*, /sso/git; yine ÖNCE)
 
 
 @app.get('/{name}')

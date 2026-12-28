@@ -111,14 +111,14 @@ TOOLS['vm']['desc'] = {'tr': 'Ağ video akışı görüntüleyici, çözümleyic
                        'ar': 'عارض ومحلّل ومسجّل لبثّ الفيديو عبر الشبكة (RTSP، RTP، SRT…)',
                        'zh': '网络视频流查看、分析与录制工具（RTSP、RTP、SRT…）',
                        'ru': 'Просмотр, анализ и запись сетевых видеопотоков (RTSP, RTP, SRT…)'}
-TOOLS['mu']['desc'] = {'tr': 'Windows masaüstü kabuğu: yüzen dock, üst menü çubuğu, widget\'lar, temalar ve hareketli duvar kâğıtları',
-                       'en': 'Windows desktop shell: floating dock, top menu bar, widgets, themes and animated wallpapers',
-                       'fr': 'Interface de bureau pour Windows : dock flottant, barre de menus, widgets, thèmes et fonds d\'écran animés',
-                       'de': 'Desktop-Oberfläche für Windows: schwebendes Dock, Menüleiste, Widgets, Designs und animierte Hintergründe',
-                       'es': 'Entorno de escritorio para Windows: dock flotante, barra de menús, widgets, temas y fondos animados',
-                       'ar': 'واجهة سطح مكتب لويندوز: شريط تطبيقات عائم، شريط قوائم علوي، أدوات مصغّرة، سمات وخلفيات متحركة',
-                       'zh': 'Windows 桌面外壳：浮动程序坞、顶部菜单栏、小组件、主题和动态壁纸',
-                       'ru': 'Оболочка рабочего стола Windows: плавающий док, строка меню, виджеты, темы и анимированные обои'}
+TOOLS['mu']['desc'] = {'tr': 'Windows, Mac, Ubuntu ve Android tablet için masaüstü: yüzen dock, üst menü çubuğu, widget\'lar ve ortak pano',
+                       'en': 'Desktop for Windows, Mac, Ubuntu and Android tablets: floating dock, top menu bar, widgets and a shared clipboard',
+                       'fr': 'Bureau pour Windows, Mac, Ubuntu et tablettes Android : dock flottant, barre de menus, widgets et presse-papiers partagé',
+                       'de': 'Desktop für Windows, Mac, Ubuntu und Android-Tablets: schwebendes Dock, Menüleiste, Widgets und gemeinsame Zwischenablage',
+                       'es': 'Escritorio para Windows, Mac, Ubuntu y tabletas Android: dock flotante, barra de menús, widgets y portapapeles compartido',
+                       'ar': 'سطح مكتب لويندوز وماك وأوبونتو وأجهزة أندرويد اللوحية: شريط تطبيقات عائم، شريط قوائم علوي، أدوات مصغّرة وحافظة مشتركة',
+                       'zh': '适用于 Windows、Mac、Ubuntu 和安卓平板的桌面：浮动程序坞、顶部菜单栏、小组件和共享剪贴板',
+                       'ru': 'Рабочий стол для Windows, Mac, Ubuntu и планшетов Android: плавающий док, строка меню, виджеты и общий буфер обмена'}
 TOOLS['mpl']['desc'] = {'tr': 'ArduPilot ve PX4 yer istasyonu: uçuş verisi, görev planı, kurulum, ayar ve kayıt inceleme',
                         'en': 'Ground station for ArduPilot and PX4: flight data, mission planning, setup, tuning and log review',
                         'fr': 'Station sol pour ArduPilot et PX4 : données de vol, missions, configuration, réglages et journaux',
@@ -202,6 +202,12 @@ COOKIE = 'sm_session'
 EMAIL_RE = re.compile(r'^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,24}$')
 AUTH_RE = re.compile(r'^[A-Za-z0-9+/]{43}=$')          # base64(32 bayt)
 SALT_RE = re.compile(r'^[A-Za-z0-9+/]{22}==$')          # base64(16 bayt)
+# Windows dışı paketler: uygulama → tür → (dosya adı, düğme yazısı, dosyanın başındaki / sonundaki imza). Kurulum (.exe) yüklendikten sonra
+# /api/{a}/releases/{sürüm}/{tür} ile aynı sürüme eklenir; indirme adresleri /indir/<belirteç>/<uygulama>?tur=<tür> ve /indir/al/<uygulama>/<tür>.
+EXTRA_FILES = {'mu': {'mac-arm64': ('Master-UI-{v}-mac-arm64.dmg', 'Mac (Apple işlemci)'),
+                      'mac-x64': ('Master-UI-{v}-mac-x64.dmg', 'Mac (Intel)'),
+                      'ubuntu': ('Master-UI-{v}-ubuntu.deb', 'Ubuntu (.deb)'),
+                      'android': ('Master-UI-{v}-android.apk', 'Android (.apk)')}}
 VERSION_RE = re.compile(r'^\d{1,4}\.\d{1,4}\.\d{1,4}([.-][0-9A-Za-z.-]{1,20})?$')
 SERVER_ITER = 240_000
 
@@ -960,6 +966,22 @@ async def profile_put(a: str, request: Request):
 
 
 # ---------------- web hesabım (portal) ----------------
+def extra_files(conn, a):
+    """Windows dışı paketler: her türün en yeni dosyası (son sürümde o tür yoksa öncekinden), EXTRA_FILES sırasıyla."""
+    out = []
+    for kind, (_, label) in EXTRA_FILES.get(a, {}).items():
+        x = conn.execute('SELECT f.*, r.version FROM release_files f JOIN releases r ON r.id = f.release_id WHERE r.app = ? AND f.kind = ? '
+                         'ORDER BY r.id DESC LIMIT 1', (a, kind)).fetchone()
+        if x:
+            out.append({'kind': kind, 'label': label, 'version': x['version'], 'size': x['size'], 'sha256': x['sha256']})
+    return out
+
+
+def release_full(conn, a):
+    r = release_public(latest_release(conn, a))
+    return r | {'files': extra_files(conn, a)} if r and a in EXTRA_FILES else r
+
+
 def release_public(r):
     if not r:
         return None
@@ -985,7 +1007,7 @@ def account(a: str, request: Request):
             L = lic(conn, u['id'], k)
             apps.append({'app': k, 'name': meta['name'], 'group': app_group(k), 'site': app_site(k),
                          'license': L['license'], 'sync_enabled': bool(L['sync_enabled']),
-                         'library': library_meta(conn, u['id'], k), 'release': release_public(latest_release(conn, k)),
+                         'library': library_meta(conn, u['id'], k), 'release': release_full(conn, k),
                          'download_url': _dl_url(u, k), 'web': f'/web/{WEB_APPS[k]}/' if k in WEB_APPS else None,
                          'downloads': conn.execute('SELECT COUNT(*) FROM downloads WHERE user_id = ? AND app = ?', (u['id'], k)).fetchone()[0]})
         launcher = {'name': LAUNCHER['name'], 'release': release_public(latest_release(conn, 'mt')), 'download_url': _dl_url(u, 'mt')}
@@ -1040,14 +1062,21 @@ def _download(tok, a, request, tur):
         r = latest_release(conn, a)
         if not r:
             return HTMLResponse(_page_msg(request, 'Henüz indirilebilir sürüm yok', 'Sürüm yayımlanınca bu sayfadan indirebilirsiniz.'), status_code=404)
-        port = tur == 'portable' and r['portable_file']
-        name = r['portable_file'] if port else r['setup_file']
+        if tur in EXTRA_FILES.get(a, {}):
+            r = conn.execute('SELECT r.id, r.version, f.file FROM release_files f JOIN releases r ON r.id = f.release_id WHERE r.app = ? AND f.kind = ? '
+                             'ORDER BY r.id DESC LIMIT 1', (a, tur)).fetchone()
+            if not r:
+                return HTMLResponse(_page_msg(request, 'Henüz indirilebilir sürüm yok', 'Sürüm yayımlanınca bu sayfadan indirebilirsiniz.'), status_code=404)
+            kind, name = tur, r['file']
+        else:
+            port = tur == 'portable' and r['portable_file']
+            kind, name = ('portable', r['portable_file']) if port else ('setup', r['setup_file'])
         path = rel_dir(a, r['version']) / name
         if not path.is_file():
             return HTMLResponse(_page_msg(request, 'Dosya bulunamadı', 'Lütfen daha sonra tekrar deneyin.'), status_code=404)
         conn.execute('INSERT INTO downloads (user_id, release_id, app, kind, ip, at) VALUES (?,?,?,?,?,?)',
-                     (u['id'], r['id'], a, 'portable' if port else 'setup', client_ip(request), db.now()))
-        olay.yaz(conn, 'indirme', user=u, request=request, product=a, detail={'surum': r['version'], 'tur': 'portable' if port else 'setup', 'yol': 'web'})
+                     (u['id'], r['id'], a, kind, client_ip(request), db.now()))
+        olay.yaz(conn, 'indirme', user=u, request=request, product=a, detail={'surum': r['version'], 'tur': kind, 'yol': 'web'})
         conn.commit()
     return FileResponse(path, filename=name, media_type='application/octet-stream', headers={'Cache-Control': 'private, no-store'})
 
@@ -1055,6 +1084,20 @@ def _download(tok, a, request, tur):
 @app.get('/indir/{tok}')
 def download(tok: str, request: Request, tur: str = 'setup'):
     return _download(tok, 'sm', request, tur)
+
+
+@app.get('/indir/al/{a}/{tur}')
+def download_direct(a: str, tur: str, request: Request):
+    """Tanıtım sayfalarındaki sistem düğmeleri: herkese aynı adres. Oturum yoksa giriş sayfasına, girişten sonra yeniden buraya; oturum varsa
+    kişiye özel indirme adresine yönlendirir."""
+    if a not in RELEASE_APPS or tur not in ('setup', 'portable', *EXTRA_FILES.get(a, {})):
+        return HTMLResponse(_page_msg(request, 'Sayfa bulunamadı', '<a href="/">Ana sayfaya dönün</a>.'), status_code=404)
+    if (r := to_portal(request)):
+        return r
+    with db.connect() as conn:
+        u, _ = current(request, conn, require=False, web_only=True)
+    to = f'{_dl_url(u, a)}?tur={tur}' if u else f'/giris?sonra={request.url.path}'
+    return RedirectResponse(to, status_code=303, headers={'Cache-Control': 'private, no-store'})
 
 
 @app.get('/indir/{tok}/{a}')
@@ -1120,7 +1163,7 @@ def mt_apps(request: Request, v: str = '', web: int = 0):
             L = lic(conn, u['id'], k)
             out.append({'app': k, 'name': APPS[k]['name'], 'exe': f"{APPS[k]['name']}.exe", 'install_dir': f"Mastertool\\{APPS[k]['name']}",
                         'group': app_group(k), 'site': app_site(k), 'description': APPS[k].get('desc'), 'icon_png': f'/brand/{k}.png', 'icon_svg': f'/brand/{k}.svg',
-                        'license': L['license'], 'release': release_public(latest_release(conn, k))}
+                        'license': L['license'], 'release': release_full(conn, k)}
                        | ({'web': f'/web/{WEB_APPS[k]}/' if k in WEB_APPS else None} if webui else {})
                        | ({'download_url': _dl_url(u, k)} if personal else {}))
         if webui or client_version(v) >= MT_APPS_WEB_MIN:
@@ -1203,6 +1246,21 @@ def _finish_exe(path):
     with open(path, 'rb') as f:
         if f.read(2) != b'MZ':
             raise Err(422, 'not_exe', f'{path.name} bir Windows exe dosyası değil')
+    return _size_sha(path)
+
+
+def _finish_file(path, name):
+    """Windows dışı paket gerçekten o türden mi: .deb (ar arşivi), .apk (zip), .dmg (sondaki 512 baytlık 'koly' bloğu)."""
+    ext = name.rsplit('.', 1)[-1]
+    with open(path, 'rb') as f:
+        if ext == 'dmg':
+            f.seek(max(0, path.stat().st_size - 512))
+        if not f.read(8).startswith({'dmg': b'koly', 'deb': b'!<arch>\n', 'apk': b'PK\x03\x04'}[ext]):
+            raise Err(422, 'bad_file', f'{name} beklenen türde bir dosya değil')
+    return _size_sha(path)
+
+
+def _size_sha(path):
     h = hashlib.sha256()
     with open(path, 'rb') as f:
         while chunk := f.read(1024 * 1024):
@@ -1246,20 +1304,25 @@ async def release_upload(a: str, request: Request, version: str = Form(...), set
 async def release_part(a: str, version: str, kind: str, request: Request, file: UploadFile = File(...), part: int = Form(0),
                        parts: int = Form(1), notes: str = Form(''), filename: str = Form('')):
     """Tek dosya, isteğe bağlı parçalı yükleme (her parça < 100 MB). part 0..parts-1 sırayla gönderilir; son parçada dosya
-    doğrulanır (MZ, SHA-256). kind=setup sürümü oluşturur (notes ile); kind=portable var olan sürüme taşınabilir dosyayı ekler.
+    doğrulanır (MZ, SHA-256). kind=setup sürümü oluşturur (notes ile); kind=portable var olan sürüme taşınabilir dosyayı,
+    EXTRA_FILES türleri (mac-arm64, mac-x64, ubuntu, android) o sistemin paketini ekler.
     Yanıt: ara parçada {ok, received}, son parçada {ok, version, kind, sha256, size}."""
     need_release_app(a)
     _release_auth(request, a)
     version = _version(version)
-    if kind not in ('setup', 'portable'):
+    extra = EXTRA_FILES.get(a, {}).get(kind)
+    if kind not in ('setup', 'portable') and not extra:
         raise Err(404, 'not_found', 'Bulunamadı')
     if not (1 <= parts <= 64 and 0 <= part < parts):
         raise Err(422, 'invalid', 'part / parts geçersiz')
     with db.connect() as conn:
         r = conn.execute('SELECT * FROM releases WHERE app = ? AND version = ?', (a, version)).fetchone()
+        have = extra and r and conn.execute('SELECT 1 FROM release_files WHERE release_id = ? AND kind = ?', (r['id'], kind)).fetchone()
+    if have:
+        raise Err(409, 'exists', 'Bu sürümün bu paketi zaten yüklü')
     if kind == 'setup' and r:
         raise Err(409, 'exists', 'Bu sürüm zaten yüklü')
-    if kind == 'portable' and not r:
+    if kind != 'setup' and not r:
         raise Err(404, 'no_release', 'Önce kurulum dosyası yüklenmeli')
     if kind == 'portable' and r['portable_file']:
         raise Err(409, 'exists', 'Bu sürümün taşınabilir dosyası zaten yüklü')
@@ -1276,9 +1339,9 @@ async def release_part(a: str, version: str, kind: str, request: Request, file: 
         raise Err(413, 'too_large', 'Dosya çok büyük')
     if part < parts - 1:
         return {'ok': True, 'received': tmp.stat().st_size}
-    name = _safe_name(filename or file.filename, RELEASE_APPS[a][kind].format(v=version))
+    name = extra[0].format(v=version) if extra else _safe_name(filename or file.filename, RELEASE_APPS[a][kind].format(v=version))
     try:
-        size, sha = _finish_exe(tmp)
+        size, sha = _finish_file(tmp, name) if extra else _finish_exe(tmp)
     except Err:
         tmp.unlink(missing_ok=True)
         raise
@@ -1287,6 +1350,8 @@ async def release_part(a: str, version: str, kind: str, request: Request, file: 
         if kind == 'setup':
             conn.execute('INSERT INTO releases (app, version, setup_file, setup_size, setup_sha256, notes, created_at) VALUES (?,?,?,?,?,?,?)',
                          (a, version, name, size, sha, notes.strip()[:4000] or None, db.now()))
+        elif extra:
+            conn.execute('INSERT INTO release_files (release_id, kind, file, size, sha256, created_at) VALUES (?,?,?,?,?,?)', (r['id'], kind, name, size, sha, db.now()))
         else:
             conn.execute('UPDATE releases SET portable_file = ?, portable_size = ? WHERE id = ?', (name, size, r['id']))
         conn.commit()
@@ -1916,7 +1981,7 @@ def page_index(request: Request, lang: str = ''):
     if site == 'mu':   # masterui.app: portalın /master-ui sayfasıyla aynı kaynak
         page = (settings.STATIC_DIR / 'mt' / 'araclar' / 'master-ui.html').read_text(encoding='utf-8')
         with db.connect() as conn:
-            rel = release_public(latest_release(conn, 'mu'))
+            rel = release_full(conn, 'mu')
         return HTMLResponse(seo.render_masterui(page, lang, rel), headers={'Cache-Control': 'no-cache', 'Vary': 'Host'})
     page = (settings.STATIC_DIR / site / 'index.html').read_text(encoding='utf-8')
     with db.connect() as conn:
@@ -2149,7 +2214,7 @@ def page_tool(slug: str, request: Request, lang: str = '', _path: bool = False):
     if site_of(request) != 'mt' or not k or not p.is_file():
         return HTMLResponse(_page_msg(request, 'Sayfa bulunamadı', '<a href="/">Ana sayfaya dönün</a>.'), status_code=404)
     with db.connect() as conn:
-        rel = release_public(latest_release(conn, k))
+        rel = release_full(conn, k)
     return HTMLResponse(seo.render_tool(k, TOOLS[k], p.read_text(encoding='utf-8'), lang, rel),
                         headers={'Cache-Control': 'no-cache', 'Vary': 'Host'})
 

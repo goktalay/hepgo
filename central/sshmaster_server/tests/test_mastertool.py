@@ -568,11 +568,11 @@ def main():
         # Master UI (mu): vm gibi 'apps' grubunda, tanıtım kökte; kendi anahtarıyla sürüm yükleme, sso ile giriş, uçtan uca şifreli ayar kütüphanesi
         muc = next(x for x in cat['apps'] if x['app'] == 'mu')
         assert muc['group'] == 'apps' and muc['site'].endswith('/master-ui') and muc['exe'] == 'Master UI.exe' and muc['install_dir'] == 'Mastertool\\Master UI', muc
-        assert muc['description']['tr'].startswith('Windows masaüstü kabuğu') and set(muc['description']) == {'tr', 'en', 'fr', 'de', 'es', 'ar', 'zh', 'ru'}, muc
+        assert muc['description']['tr'].startswith('Windows, Mac, Ubuntu ve Android tablet için masaüstü') and set(muc['description']) == {'tr', 'en', 'fr', 'de', 'es', 'ar', 'zh', 'ru'}, muc
         mup = c.get('/master-ui?lang=en', headers={'Host': 'mastertool.download'})
         assert mup.status_code == 200 and 'canonical" href="https://mastertool.download/master-ui?lang=en"' in mup.text and '"isPartOf"' in mup.text
-        assert '/shots/mu-01-masaustu-gece-en.webp' in mup.text and mup.text.count('data-theme-shot=') == 17 and '"screenshot"' in mup.text
-        assert '<title>Master UI — desktop shell for Windows' in mup.text, mup.text[:400]   # başlık sözlükten çevrilir
+        assert '/shots/mu-01-masaustu-gece-en.webp' in mup.text and mup.text.count('data-theme-shot=') == 19 and '"screenshot"' in mup.text
+        assert '<title>Master UI — a desktop for Windows, Mac, Ubuntu and Android tablets' in mup.text, mup.text[:400]   # başlık sözlükten çevrilir
         r = c.get('/araclar/master-ui', headers={'Host': 'mastertool.download'}, follow_redirects=False)
         assert r.status_code == 301 and r.headers['location'] == '/master-ui', r.status_code
         assert c.get('/master-ui', headers={'Host': 'sshmasters.com'}).status_code == 404
@@ -584,10 +584,11 @@ def main():
         assert 'href="https://mastertool.download/hesabim"' in mus.text and 'href="https://mastertool.download#master-tool"' in mus.text
         assert 'href="https://mastertool.download/kayit"' in mus.text and 'class="crumb"' not in mus.text and 'href="/hesabim"' not in mus.text and 'href="/giris"' not in mus.text
         assert '<span data-noi18n>Master UI</span></a>' in mus.text and 'content="https://masterui.app/og.png"' in mus.text and 'mt-ga' not in mus.text
-        assert 'mu-ver' not in mus.text.split('</head>')[1] and mus.text.count('data-theme-shot=') == 17 and '"screenshot"' in mus.text and 'og:site_name" content="Master UI"' in mus.text
+        assert 'mu-ver' not in mus.text.split('</head>')[1] and mus.text.count('data-theme-shot=') == 19 and '"screenshot"' in mus.text and 'og:site_name" content="Master UI"' in mus.text
         mue = c.get('/?lang=en', headers={'Host': 'www.masterui.app'})
         assert mue.status_code == 200 and 'canonical" href="https://masterui.app/?lang=en"' in mue.text and 'data-ssr-lang="en"' in mue.text
-        assert 'Download Master UI' in mue.text and 'Install with Master Tool' in mue.text and 'Download directly' in mue.text
+        assert 'Install with Master Tool' in mue.text and 'Apple processor (.dmg)' in mue.text and 'Installer (.exe)' in mue.text and '<!--MU-INDIR-->' not in mue.text
+        assert '/indir/al/mu/' not in mue.text and '"operatingSystem":"Windows 10, Windows 11"' in mue.text.replace('": "', '":"')   # dosya yokken düğme yok
         assert '/shots/mu-01-masaustu-gece-en.webp' in mue.text and 'href="https://mastertool.download/?lang=en#master-tool"' in mue.text
         _src = (_st.STATIC_DIR / 'mt' / 'araclar' / 'master-ui.html').read_text(encoding='utf-8')
         for _l in _seo.LANGS[1:]:   # yeni metinlerin tümü 7 dilde çevrili (Türkçe kalan birim portal sayfasındakinden fazla değil)
@@ -626,6 +627,32 @@ def main():
         MU = {'Authorization': 'Bearer ' + r.json()['token']}
         assert c.get('/api/mu/me', headers=MU).status_code == 200 and c.get('/api/mu/releases/latest', headers=MU).json()['version'] == '0.1.0'
         assert '<span>Güncel sürüm</span> <b data-noi18n>0.1.0</b>' in c.get('/', headers={'Host': 'masterui.app'}).text   # sürüm yayımlanınca indirme kartında
+        # Windows dışı paketler: tür imzası, parça sırası, yinelenen yükleme, sayfa düğmeleri, giriş yönlendirmesi, indirme
+        MUK = {'X-Release-Key': 'mu-anahtar'}
+        def _plat(kind, data, ver='0.1.0', part=0, parts=1, key=MUK):
+            return c.post(f'/api/mu/releases/{ver}/{kind}', data={'part': str(part), 'parts': str(parts)}, files={'file': ('b', data)}, headers=key)
+        DEB, DMG, APK = b'!<arch>\ndebian', b'x' * 600 + b'koly' + b'\0' * 508, b'PK\x03\x04apk'
+        assert _plat('ubuntu', DEB, key={'X-Release-Key': 'vm-anahtar'}).status_code == 403
+        r = _plat('ubuntu', b'MZshell'); assert r.status_code == 422 and 'bad_file' in r.text, r.text
+        assert _plat('ubuntu', DEB, ver='9.9.9').status_code == 404 and _plat('solaris', DEB).status_code == 404
+        assert c.post('/api/vm/releases/0.1.0/ubuntu', data={'part': '0', 'parts': '1'}, files={'file': ('b', DEB)}, headers={'X-Release-Key': 'vm-anahtar'}).status_code == 404
+        assert _plat('mac-arm64', DMG[:300], part=0, parts=2).json()['received'] == 300
+        r = _plat('mac-arm64', DMG[300:], part=1, parts=2); assert r.status_code == 200 and r.json()['size'] == len(DMG) and r.json()['sha256'] == hashlib.sha256(DMG).hexdigest(), r.text
+        assert _plat('ubuntu', DEB).status_code == 200
+        r = _plat('ubuntu', DEB); assert r.status_code == 409 and '"exists"' in r.text, r.text
+        for host, pre in (('masterui.app', 'https://mastertool.download'), ('mastertool.download', '')):
+            pg = c.get('/' if pre else '/master-ui', headers={'Host': host}).text
+            assert all(f'href="{pre}/indir/al/mu/{k}"' in pg for k in ('setup', 'mac-arm64', 'ubuntu')) and 'al/mu/android"' not in pg and 'al/mu/mac-x64"' not in pg and 'macOS, Ubuntu 22.04' in pg, host
+        MTH = {'Host': 'mastertool.download'}
+        c9 = TestClient(app, base_url='https://testserver')
+        r = c9.get('/indir/al/mu/ubuntu', headers=MTH, follow_redirects=False); assert r.status_code == 303 and r.headers['location'] == '/giris?sonra=/indir/al/mu/ubuntu', r.headers
+        assert c9.get('/indir/al/mu/solaris', headers=MTH, follow_redirects=False).status_code == 404 and c9.get('/indir/al/vm/ubuntu', headers=MTH, follow_redirects=False).status_code == 404
+        r = c9.post('/api/mt/auth/login', json={'email': 'yeni@test.com', 'auth_hash': auth_hash('Yeni-1111', k2)}); assert r.status_code == 200, r.text   # girişten sonra dosya iner
+        assert c9.get('/indir/al/mu/ubuntu', headers=MTH).content == DEB and c9.get('/indir/al/mu/mac-arm64', headers=MTH).content == DMG and c9.get('/indir/al/mu/setup', headers=MTH).content == b'MZshell'
+        r = c9.get('/indir/al/mu/ubuntu', headers=MTH); assert 'Master-UI-0.1.0-ubuntu.deb' in r.headers['content-disposition'], r.headers
+        r = c9.get('/indir/al/mu/android', headers=MTH); assert r.status_code == 404, r.status_code
+        _apps = next(x for x in c.get('/api/mt/apps', headers=MT3).json()['apps'] if x['app'] == 'mu')
+        assert [f['kind'] for f in _apps['release']['files']] == ['mac-arm64', 'ubuntu'], _apps
         assert c.get('/api/mu/library', headers=MU).json()['version'] == 0
         ublob = base64.b64encode(os.urandom(64)).decode()
         assert c.put('/api/mu/library', headers=MU, json={'base_version': 0, 'blob': ublob}).json() == {'version': 1}

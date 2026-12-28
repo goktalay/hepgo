@@ -27,10 +27,13 @@ Testler: `cd central/sshmaster_server && ../../.venv/bin/python -m tests.test_ss
   uygulamalarla aynı (`/api/vm/auth/*`, `/api/vm/me`, `/api/vm/library`, `/api/vm/releases/*`); kütüphane öğe türleri `connection`, `folder`, `settings`
   (uçtan uca şifreli, sunucu içeriği görmez). Ortam: `VIDEOMASTER_RELEASE_KEY` (GitHub'da goktalay/videomaster secret'ı `VIDEOM_RELEASE_KEY` ile aynı değer).
   Görüntüleri yenileme: `../../.venv/bin/python -I tools/shots.py mt:vm <videomaster>/docs/screenshots vm-04-akis-penceresi-gece,vm-04-akis-penceresi-gunduz <videomaster>/docs/screenshots/en video-master`.
-- Master UI (`mu`, goktalay/masterui): Windows masaüstü kabuğu. `main.TOOLS['mu']` (`group:'apps'`, tanıtım kökte `/master-ui`,
+- Master UI (`mu`, goktalay/masterui): Windows, Mac, Ubuntu ve Android tablet için masaüstü. `main.TOOLS['mu']` (`group:'apps'`, tanıtım kökte `/master-ui`,
   dosya `static/mt/araclar/master-ui.html`, simgeler `araclar/mu.{svg,png}` + `mu-512.png`, görüntüler `static/mt/shots/mu-*`). Uçlar diğer
   uygulamalarla aynı (`/api/mu/...`); ayarlar `/api/mu/library` ile uçtan uca şifreli yedeklenir. Ortam: `MASTERUI_RELEASE_KEY`
-  (GitHub'da goktalay/masterui secret'ı ile aynı değer). Görüntüleri yenileme:
+  (GitHub'da goktalay/masterui secret'ı ile aynı değer).
+  Windows dışı paketler (`main.EXTRA_FILES`, tablo `release_files`): `POST /api/mu/releases/<sürüm>/{mac-arm64,mac-x64,ubuntu,android}` (parçalı,
+  aynı anahtar; sürümün Windows kurulumu önce yüklenmiş olmalı, yüklü dosya 409). Sayfa düğmeleri `/indir/al/mu/<tür>` (girişsizse `/giris?sonra=`,
+  girişliyse kişisel indirme adresi); dosyası yüklenmemiş sistem "Yakında" görünür. Yükleyen: masterui deposunda `site.yml` iş akışı. Görüntüleri yenileme:
   `../../.venv/bin/python -I tools/shots.py mt:mu <masterui>/docs/screenshots mu-01-masaustu-gece,mu-01-masaustu-gunduz <masterui>/docs/screenshots/en master-ui`.
 - Master Planner (`mpl`, goktalay/masterplanner): ArduPilot / PX4 yer istasyonu. `main.TOOLS['mpl']` (`group:'apps'`, tanıtım kökte
   `/master-planner`, dosya `static/mt/araclar/master-planner.html`, simgeler `araclar/mpl.{svg,png}` + `mpl-512.png`, görüntüler

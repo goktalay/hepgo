@@ -349,10 +349,16 @@ def _org():
     return {'@type': 'Organization', 'name': 'Mastertool', 'legalName': LEGAL_NAME, 'url': f'{base("mt")}/'}
 
 
+def _more_os(rel):
+    """Windows dışında indirilebilir dosyası olan sistemler (main.EXTRA_FILES türleri)."""
+    kinds = {f['kind'] for f in (rel or {}).get('files') or []}
+    return [n for n, ks in (('macOS', {'mac-arm64', 'mac-x64'}), ('Ubuntu 22.04', {'ubuntu'}), ('Android 8', {'android'})) if kinds & ks]
+
+
 def _app_ld(name, cat, url, desc, image, rel, lang):
     d = {'@context': 'https://schema.org', '@type': 'SoftwareApplication', 'name': name, 'description': desc, 'url': url, 'image': image,
-         'operatingSystem': 'Windows 10, Windows 11', 'applicationCategory': cat, 'inLanguage': list(LANGS),
-         'softwareRequirements': 'Windows 10 / 11 (x64)', 'isAccessibleForFree': True,
+         'operatingSystem': ', '.join(['Windows 10, Windows 11'] + _more_os(rel)), 'applicationCategory': cat, 'inLanguage': list(LANGS),
+         'softwareRequirements': ' · '.join(['Windows 10 / 11 (x64)'] + _more_os(rel)), 'isAccessibleForFree': True,
          'offers': {'@type': 'Offer', 'price': '0', 'priceCurrency': 'TRY', 'availability': 'https://schema.org/InStock', 'url': url},
          'publisher': _org()}
     if rel and rel.get('version'):
@@ -535,6 +541,7 @@ def render_tool(k, meta, page, lang, rel=None):
     """Araç tanıtım sayfası (mastertool.download/araclar/<slug>): ana sayfa SEO'su + adresler ve yapılandırılmış veri araca göre
     (SoftwareApplication + BreadcrumbList + varsa FAQPage)."""
     lang = lang if lang in LANGS else 'tr'
+    page = page.replace('<!--MU-INDIR-->', _mu_cards(rel)) if k == 'mu' else page
     out, u, desc = _subpage(page, lang, base("mt") + (meta.get('path') or f'/araclar/{meta["slug"]}'), rel)
     d = _dict('mt', lang)
     ld = _app_ld(meta['name'], TOOL_CATS.get(k, 'UtilitiesApplication'), u(lang), desc, f'{base("mt")}/brand/{k}-512.png', rel, lang)
@@ -551,14 +558,49 @@ def render_tool(k, meta, page, lang, rel=None):
     return _put_ld(out, data + [faq] if faq else data)
 
 
+# Master UI indirme kartları: sistem, gereksinim, [(tür, düğme)], kurulum notu. Dosyası henüz yüklenmemiş tür "Yakında" görünür.
+MU_OS = [
+    ('Windows', 'Windows 10 ve 11, 64 bit', [('setup', 'Kurulum (.exe)'), ('portable', 'Taşınabilir sürüm (.exe)')],
+     'Dosyayı çalıştırın ve Mastertool hesabınızla giriş yapın.'),
+    ('Mac', 'Apple ve Intel işlemci', [('mac-arm64', 'Apple işlemci (.dmg)'), ('mac-x64', 'Intel işlemci (.dmg)')],
+     'Uygulamayı Applications klasörüne sürükleyin. İlk açılışta Sistem Ayarları › Gizlilik ve Güvenlik bölümünden "Yine de Aç"ı seçin.'),
+    ('Ubuntu', 'Ubuntu 22.04 ve üstü, 64 bit', [('ubuntu', 'Paket (.deb)')],
+     'Dosyanın bulunduğu klasörde <code>sudo apt install ./Master-UI-*.deb</code> komutunu çalıştırın.'),
+    ('Android', 'Android 8 ve üstü tablet', [('android', 'Uygulama (.apk)')],
+     'Dosyayı tablette açın ve tarayıcıya uygulama yükleme izni verin.'),
+]
+
+
+def _mu_cards(rel, portal=''):
+    """<!--MU-INDIR--> yerine geçen sistem kartları (Türkçe kaynak; gövde çevirisiyle birlikte çevrilir)."""
+    have = {f['kind']: f for f in (rel or {}).get('files') or []}
+    if rel and rel.get('version'):
+        have['setup'] = {'version': rel['version'], 'size': rel.get('size')}
+        if rel.get('portable'):
+            have['portable'] = {'version': rel['version'], 'size': None}
+    out = []
+    for name, req, kinds, how in MU_OS:
+        btns = ''
+        for kind, label in kinds:
+            f = have.get(kind)
+            if f:
+                meta = _h.escape(str(f['version'])) + (f' · {round(f["size"] / 1e6)} MB' if (f.get('size') or 0) >= 1e6 else '')
+                btns += f'<a class="mu-b" href="{portal}/indir/al/mu/{kind}" rel="nofollow"><div><b>{label}</b></div><small data-noi18n>{meta}</small></a>'
+            else:
+                btns += f'<div class="mu-b off"><div><b>{label}</b></div><div><small>Yakında</small></div></div>'
+        out.append(f'<div class="card"><h3 data-noi18n>{name}</h3><p>{req}</p>{btns}<p class="how">{how}</p></div>')
+    return f'<div class="mu-os">{"".join(out)}</div>'
+
+
 MU_DOWNLOAD = """  <section class="final" id="indir">
     <div class="wrap">
       <h2>Master UI'yi edinin</h2>
-      <p class="sub" style="margin: 0 auto 28px">Master UI ücretsizdir ve Mastertool hesabıyla çalışır. Kurulum dosyasını hesabınızdan indirin ya da Master Tool ile tek tıkla kurun.</p>
+      <p class="sub" style="margin: 0 auto 28px">Master UI ücretsizdir ve Mastertool hesabıyla çalışır. Sisteminizi seçin; giriş yaptıktan sonra indirme başlar.</p>
+      <!--MU-INDIR-->
       <div class="grid mu-dl">
-        <div class="card"><h3>Doğrudan indirin</h3><p>Mastertool hesabınıza giriş yapın; Hesabım › Uygulamalar bölümünden kurulum dosyasını (.exe) ya da taşınabilir sürümü indirin.</p>
-          <a class="store" href="{portal}/hesabim"><span><small>Hesabım › Uygulamalar</small><b>Master UI'yi indirin</b></span></a>{ver}</div>
-        <div class="card"><h3>Master Tool ile kurun</h3><p>Master Tool, Mastertool uygulamalarını tek yerden kuran ve güncel tutan başlatıcıdır. Master UI'yi Uygulamalar bölümünden tek tıkla kurun.</p>
+        <div class="card"><h3>Bütün dosyalar</h3><p>Hesabım › Uygulamalar bölümünde her sistemin dosyası, sürüm notları ve SHA-256 değerleri durur.</p>
+          <a class="store" href="{portal}/hesabim"><span><small>Hesabım › Uygulamalar</small><b>Hesabımı aç</b></span></a>{ver}</div>
+        <div class="card"><h3>Master Tool ile kurun</h3><p>Windows'ta Master Tool, Mastertool uygulamalarını tek yerden kurar ve güncel tutar. Master UI'yi Uygulamalar bölümünden tek tıkla kurun.</p>
           <a class="store" href="{portal}#master-tool"><span><small data-noi18n>mastertool.download</small><b>Master Tool'u indirin</b></span></a></div>
         <div class="card"><h3>Hesabınız yok mu?</h3><p>Mastertool hesabı ücretsizdir; tek hesapla bütün Mastertool uygulamalarını kullanırsınız.</p>
           <a class="store" href="{portal}/kayit"><span><small data-noi18n>mastertool.download</small><b>Hesap oluşturun</b></span></a></div>
@@ -589,7 +631,7 @@ def masterui_page(page, rel=None):
                   lambda _: '<a class="brand" href="/"><img src="/favicon.svg" alt="" width="30" height="30"><span data-noi18n>Master UI</span></a>', page, count=1, flags=re.S)
     page = re.sub(r'\s*<div class="crumb">.*?</div>', '', page, count=1, flags=re.S)
     page = re.sub(r'(<nav class="links">.*?)(</nav>)', lambda m: f'{m[1]}<a href="{portal}#master-tool" data-noi18n>Master Tool</a>{m[2]}', page, count=1, flags=re.S)
-    page = re.sub(r'  <section class="final" id="indir">.*?</section>', lambda _: MU_DOWNLOAD.format(portal=portal, ver=ver), page, count=1, flags=re.S)
+    page = re.sub(r'  <section class="final" id="indir">.*?</section>', lambda _: MU_DOWNLOAD.format(portal=portal, ver=ver).replace('<!--MU-INDIR-->', _mu_cards(rel, portal)), page, count=1, flags=re.S)
     page = re.sub(r'<footer>.*?</footer>', lambda _: MU_FOOTER.format(portal=portal), page, count=1, flags=re.S)
     page = re.sub(r'href="/(giris|kayit|hesabim)"', lambda m: f'href="{portal}/{m[1]}"', page)
     page = re.sub(r'href="/#([a-z-]+)"', lambda m: f'href="{portal}#{m[1]}"', page)

@@ -177,6 +177,7 @@ function tile(a) {
   const gameFrame = site ? frameSrc(a.url) : null;
   const play = g === 'games' ? t('Oyna') : t('Aç');
   const canDl = !dis && r && a.download_url;
+  const more = ((canDl && r.files) || []).map(f => ({ label: t(f.label), icon: 'download', href: `${a.download_url}?tur=${encodeURIComponent(f.kind)}` }));   // Mac, Ubuntu, Android paketleri
   let cls = 'tile', sub = '', subCls = 't-sub', acts = '';
   if (dis) { cls += ' disabled'; sub = `${icon('lock')}<span>${esc(t('Hesabınızda kapalı'))}</span>`; subCls += ' muted'; }
   else if (site) { cls += ' web'; sub = `${icon('globe')}<span>${esc(t('Tarayıcıda açılır'))}</span>`; }
@@ -196,6 +197,7 @@ function tile(a) {
       if (canDl) acts += webSrc
         ? `<a class="icon-btn" href="${esc(a.download_url)}" title="${esc(t('İndir (.exe)'))}" aria-label="${esc(t('İndir (.exe)'))}">${icon('download')}</a>`
         : `<a class="btn sm ${g === 'launcher' ? 'primary' : ''}" href="${esc(a.download_url)}">${icon('download')}${esc(t('İndir (.exe)'))}</a>`;
+      if (more.length) acts += `<button class="icon-btn" data-act="more" type="button" title="${esc(t('Diğer sistemler'))}" aria-label="${esc(t('Diğer sistemler'))}">${icon('monitor')}</button>`;
     }
   }
   const noWeb = g === 'tools' ? (a.app === 'ip' ? t('Ağ taraması güvenlik nedeniyle web sürümünde sunulmaz; yalnız Windows için indirilir') : t('Web sürümü yok; yalnız Windows için indirilir')) : '';
@@ -215,6 +217,7 @@ function tile(a) {
     if (canDl) location.href = a.download_url;
   };
   el.querySelector('[data-act="open"]')?.addEventListener('click', e => { e.stopPropagation(); primary(); });
+  el.querySelector('[data-act="more"]')?.addEventListener('click', e => { e.stopPropagation(); const b = e.currentTarget.getBoundingClientRect(); contextMenu(b.left, b.bottom + 4, more); });
   el.addEventListener('click', e => { if (!e.target.closest('.t-act a, .t-act button')) primary(); });
   el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); primary(); } });
   el.addEventListener('contextmenu', e => {
@@ -225,6 +228,7 @@ function tile(a) {
       (webSrc || gameFrame) && !dis && { label: t('Yeni sekmede aç'), icon: 'open', href: webSrc || gameFrame, blank: true },
       canDl && { label: t('İndir (.exe)'), icon: 'download', href: a.download_url },
       canDl && r.portable && { label: t('Taşınabilir sürüm'), icon: 'download', href: `${a.download_url}?tur=portable` },
+      ...(canDl ? more : []),
       a.site && '-',
       a.site && { label: t('Web sitesi'), icon: 'globe', href: safeHref(a.site), blank: true },
     ]);

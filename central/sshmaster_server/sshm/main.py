@@ -189,6 +189,12 @@ WEB_APPS = {'sm': 'sshmaster', 'fm': 'ftpmaster', 'sq': 'sqlmaster', 'np': 'note
 # Hesap sayfaları ve başlatıcı (/uygulamalar): satır içi betik yok; iframe yalnız aynı köken (/web/, /oyunlar/)
 ACCOUNT_CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
                "font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
+# masterui.app/uzak: bilgisayarları yönetme sayfası. Dışarıdan hiçbir şey yüklemez, başka sayfaya gömülemez (kaynak: masterui deposu web/)
+UZAK_CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
+            "media-src blob: mediastream:; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+UZAK_FILES = {'app.js': 'text/javascript', 'link.js': 'text/javascript', 'texts.js': 'text/javascript', 'xterm.js': 'text/javascript',
+              'addon-fit.js': 'text/javascript', 'app.css': 'text/css', 'xterm.css': 'text/css', 'manifest.json': 'application/manifest+json',
+              'icon.svg': 'image/svg+xml', 'icon.png': 'image/png', 'icon-512.png': 'image/png'}
 LAUNCHER_CSP = ACCOUNT_CSP.replace("connect-src 'self';", "connect-src 'self'; frame-src 'self';")
 PROFILE_MAX = 64 * 1024                               # oyun profili JSON'u üst sınırı (bayt)
 LAUNCHER = {'name': 'Master Tool', 'setup': 'Master-Tool-Setup-{v}.exe', 'portable': 'Master-Tool-Portable-{v}.exe'}
@@ -1987,6 +1993,30 @@ def page_index(request: Request, lang: str = ''):
     with db.connect() as conn:
         rel = release_public(latest_release(conn, site)) if site in RELEASE_APPS else None
     return HTMLResponse(seo.render_index(site, page, lang, rel), headers={'Cache-Control': 'no-cache', 'Vary': 'Host'})
+
+
+UZAK_HEADERS = {'Cache-Control': 'no-cache', 'Vary': 'Host', 'Content-Security-Policy': UZAK_CSP, 'X-Content-Type-Options': 'nosniff',
+                'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex'}
+
+
+@app.get('/uzak')
+@app.get('/uzak/')
+def page_uzak(request: Request):
+    """Bilgisayarlarım (yalnız masterui.app): hesaptaki bilgisayarlar, konsol, uzak masaüstü, güncelleme ve güç. Oturum /api/mu/auth/login çerezidir."""
+    site = site_of(request)
+    if site == 'mt':   # portalda yazılırsa kendi sitesine
+        return RedirectResponse(f'{seo.base("mu")}/uzak', status_code=302)
+    if site != 'mu':
+        return HTMLResponse(_page_msg(request, 'Sayfa bulunamadı', '<a href="/">Ana sayfaya dönün</a>.'), status_code=404)
+    html = (settings.STATIC_DIR / 'mu' / 'uzak' / 'index.html').read_text(encoding='utf-8')
+    return HTMLResponse(html.replace('{{PORTAL}}', _hesc(settings.PORTAL_URL)), headers=UZAK_HEADERS)
+
+
+@app.get('/uzak/{name}')
+def page_uzak_file(name: str, request: Request):
+    if site_of(request) != 'mu' or name not in UZAK_FILES:
+        raise HTTPException(404)
+    return FileResponse(settings.STATIC_DIR / 'mu' / 'uzak' / name, media_type=UZAK_FILES[name], headers=UZAK_HEADERS)
 
 
 @app.get('/gizlilik')

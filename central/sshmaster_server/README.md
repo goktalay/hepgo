@@ -44,6 +44,7 @@ Testler: `cd central/sshmaster_server && ../../.venv/bin/python -m tests.test_ss
   `seo.render_masterui` portalın `static/mt/araclar/master-ui.html` dosyasını bu siteye çevirir (marka Master UI, giriş / kayıt / Hesabım / Master Tool
   bağlantıları portala mutlak, indirme bölümü ve alt bilgi `seo.MU_DOWNLOAD` / `MU_FOOTER`); sözlük `mt`, görüntüler portalın `mu-*` dosyaları,
   simgeler `static/mu/{favicon.svg,logo.png,og.png}`. Hesap sayfası yok (`/giris`, `/kayit`, `/hesabim` → portal), `/master-ui` → `/` (301).
+  `/uzak`: hesaptaki bilgisayarları tarayıcıdan yönetme sayfası (`static/mu/uzak/`, kaynağı masterui deposunun `web/` klasörü; `docs/masterui-uzak.md`).
   Cloudflare tüneli: `masterui.app` + `www` → `http://127.0.0.1:8095`. Portal sayfası `/master-ui` değişmeden çalışır.
 - Mail Masters (`mm`, docs/mailmasters.md): kendi sitesinde çalışan web uygulaması (`GAMES['mm']`, `group:'apps'`, `mm_profiles`); tarayıcı
   mailmasters.app'ten `/api/mm/auth/*` ile giriş yapar (CORS yalnız o köken), Mail Masters sunucusu belirteci `/api/mm/me` ile doğrular.

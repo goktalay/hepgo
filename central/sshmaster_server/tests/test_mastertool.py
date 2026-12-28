@@ -604,6 +604,18 @@ def main():
         assert r.status_code == 302 and r.headers['location'] == 'https://mastertool.download/hesabim', r.headers
         r = c.get('/master-ui?lang=de', headers=MUH, follow_redirects=False)
         assert r.status_code == 301 and r.headers['location'] == '/?lang=de', r.headers
+        # masterui.app/uzak: bilgisayarları yönetme sayfası — kendi oturumu, sıkı CSP, yalnız bu sitede; adres tabloları dosyalarla birebir
+        assert 'href="/uzak' in mus.text and 'My computers' in mue.text and 'Disallow: /uzak' in c.get('/robots.txt', headers=MUH).text
+        uz = c.get('/uzak', headers=MUH); from sshm import main as _m
+        assert uz.status_code == 200 and '{{' not in uz.text and 'content="https://mastertool.download"' in uz.text and 'noindex' in uz.text, uz.text[:300]
+        assert "default-src 'none'" in uz.headers['content-security-policy'] and "frame-ancestors 'none'" in uz.headers['content-security-policy'] and uz.headers['x-frame-options'] == 'DENY'
+        assert set(os.listdir(settings.STATIC_DIR / 'mu' / 'uzak')) == set(_m.UZAK_FILES) | {'index.html'}
+        for _f, _ty in _m.UZAK_FILES.items():
+            r = c.get('/uzak/' + _f, headers=MUH); assert r.status_code == 200 and r.headers['content-type'].startswith(_ty) and r.headers['x-content-type-options'] == 'nosniff', _f
+        for _f in re.findall(r'(?:src|href)="(/[^"]+)"', uz.text):
+            assert c.get(_f, headers=MUH).status_code == 200, _f
+        assert c.get('/uzak/index.html', headers=MUH).status_code == 404 and c.get('/uzak/app.js', headers={'Host': 'mastertool.download'}).status_code == 404 and c.get('/uzak', headers={'Host': 'sshmasters.com'}).status_code == 404
+        r = c.get('/uzak', headers={'Host': 'mastertool.download'}, follow_redirects=False); assert r.status_code == 302 and r.headers['location'] == 'https://masterui.app/uzak', r.headers
         _sm = c.get('/sitemap.xml', headers=MUH).text
         assert '<loc>https://masterui.app/?lang=ru</loc>' in _sm and 'https://masterui.app/shots/mu-01-masaustu-gece.webp' in _sm and 'mastertool.download' not in _sm
         assert 'Sitemap: https://masterui.app/sitemap.xml' in c.get('/robots.txt', headers=MUH).text

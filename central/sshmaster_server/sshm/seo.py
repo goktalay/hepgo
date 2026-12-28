@@ -612,12 +612,14 @@ MU_FOOTER = """<footer>
     <span data-noi18n>© <span id="yil"></span> Mastertool</span>
     <div>Master UI bir Mastertool uygulamasıdır.</div>
     <span class="sp"></span>
-    <nav class="mu-fl"><a href="{portal}" data-noi18n>Mastertool</a><a href="{portal}#master-tool" data-noi18n>Master Tool</a><a href="{portal}/araclar">Diğer Mastertool uygulamaları</a><a href="{portal}/giris">Giriş</a><a href="{portal}/kayit">Hesap oluştur</a><a href="/gizlilik">Gizlilik</a></nav>
+    <nav class="mu-fl"><a href="/uzak">Bilgisayarlarım</a><a href="{portal}" data-noi18n>Mastertool</a><a href="{portal}#master-tool" data-noi18n>Master Tool</a><a href="{portal}/araclar">Diğer Mastertool uygulamaları</a><a href="{portal}/giris">Giriş</a><a href="{portal}/kayit">Hesap oluştur</a><a href="/gizlilik">Gizlilik</a></nav>
   </div>
 </footer>"""
 MU_STYLE = ('<style>.brand img { width: 30px; height: 30px; border-radius: 8px; } .mu-dl { text-align: start; margin-top: 8px; } '
             '.mu-dl .card { display: flex; flex-direction: column; gap: 14px; } .mu-dl .card p { flex: 1; } .mu-dl .store { align-self: flex-start; } '
             '.mu-fl { display: flex; flex-wrap: wrap; gap: 6px 18px; } '
+            '@media (max-width: 560px) { header.top a.navbtn[href^="/uzak"] { display: inline; margin: 0; font-size: 14px; font-weight: 600; } } '   # telefonda en çok bu gerekir
+            '@media (max-width: 420px) { header.top .brand span { display: none; } } '
             '.mu-ver { margin: 0; font-size: 13px; color: var(--muted); } .mu-ver b { color: var(--head); }</style>')
 
 
@@ -631,6 +633,7 @@ def masterui_page(page, rel=None):
                   lambda _: '<a class="brand" href="/"><img src="/favicon.svg" alt="" width="30" height="30"><span data-noi18n>Master UI</span></a>', page, count=1, flags=re.S)
     page = re.sub(r'\s*<div class="crumb">.*?</div>', '', page, count=1, flags=re.S)
     page = re.sub(r'(<nav class="links">.*?)(</nav>)', lambda m: f'{m[1]}<a href="{portal}#master-tool" data-noi18n>Master Tool</a>{m[2]}', page, count=1, flags=re.S)
+    page = page.replace('<a class="navbtn" href="/giris">Giriş</a>', '<a class="navbtn" href="/uzak">Bilgisayarlarım</a>', 1)
     page = re.sub(r'  <section class="final" id="indir">.*?</section>', lambda _: MU_DOWNLOAD.format(portal=portal, ver=ver).replace('<!--MU-INDIR-->', _mu_cards(rel, portal)), page, count=1, flags=re.S)
     page = re.sub(r'<footer>.*?</footer>', lambda _: MU_FOOTER.format(portal=portal), page, count=1, flags=re.S)
     page = re.sub(r'href="/(giris|kayit|hesabim)"', lambda m: f'href="{portal}/{m[1]}"', page)
@@ -714,7 +717,7 @@ def game_pages():
 def robots(site):
     # /web/: tarayıcı sürümleri (oturum ister, dizine girmez); /uygulamalar: portal başlatıcısı (uygulama kabuğu)
     return (f'User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /hesabim\nDisallow: /indir/\nDisallow: /dogrula/\n'
-            f'Disallow: /sifre-sifirla/\nDisallow: /web/\n' + ('Disallow: /uygulamalar\n' if site == 'mt' else '')
+            f'Disallow: /sifre-sifirla/\nDisallow: /web/\n' + ('Disallow: /uygulamalar\n' if site == 'mt' else 'Disallow: /uzak\n' if site == 'mu' else '')
             + f'\nSitemap: {base(site)}/sitemap.xml\n')
 
 

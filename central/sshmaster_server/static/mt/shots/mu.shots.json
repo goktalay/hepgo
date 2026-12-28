@@ -151,5 +151,23 @@
   "w": 1600,
   "h": 1000,
   "en": true
+ },
+ {
+  "stem": "mu-17-ortak-pano-gece",
+  "theme": "dark",
+  "title": "Ortak pano ve not düzenleyici",
+  "caption": "Öbür bilgisayarda kopyalanan metin panoya gelir; notta yazı tipi, renk ve yapılacaklar listesi",
+  "w": 1600,
+  "h": 1000,
+  "en": true
+ },
+ {
+  "stem": "mu-18-tablet-gece",
+  "theme": "dark",
+  "title": "Android tablet",
+  "caption": "Dokunmatik kullanıma uyarlanmış arayüz: dock, üst çubuk ve yüzen widget'lar",
+  "w": 1600,
+  "h": 1000,
+  "en": true
  }
 ]

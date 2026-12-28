@@ -107,6 +107,15 @@ CREATE TABLE IF NOT EXISTS releases (
     created_at TEXT NOT NULL,
     UNIQUE (app, version)
 );
+CREATE TABLE IF NOT EXISTS release_files (        -- sürümün Windows dışı paketleri (Mac, Ubuntu, Android); main.EXTRA_FILES
+    release_id INTEGER NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    file TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (release_id, kind)
+);
 CREATE TABLE IF NOT EXISTS downloads (
     id INTEGER PRIMARY KEY,
     user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,

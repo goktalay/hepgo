@@ -238,6 +238,7 @@ function paneApps(pane) {
       ${r || x.web ? `<div class="row">${x.web ? `<a class="btn ${r ? '' : 'primary'}" href="${esc(x.web)}">${t('Web\'de aç')}</a>` : ''}
         ${r ? `<a class="btn primary" href="${esc(x.download_url)}">${t('İndir (Windows)')}</a>` : ''}
         ${r && r.portable ? `<a class="btn" href="${esc(x.download_url)}?tur=portable">${t('Taşınabilir sürüm')}</a>` : ''}</div>
+        ${r && r.files && r.files.length ? `<p class="hint" style="margin-bottom:6px">${t('Diğer sistemler')}</p><div class="row">${r.files.map(f => `<a class="btn" href="${esc(x.download_url)}?tur=${esc(f.kind)}" title="${esc(`${f.version} · ${fmtSize(f.size)} · SHA-256: ${f.sha256}`)}">${esc(t(f.label))}</a>`).join('')}</div>` : ''}
         ${r && r.notes ? `<p class="muted small" style="white-space:pre-wrap">${esc(r.notes)}</p>` : ''}
         ${r ? `<p class="hint">SHA-256: <code>${esc(r.sha256)}</code> · ${t('Bu bağlantı size özeldir ve yalnız bu hesapla oturum açmışken çalışır.')}</p>` : ''}` : ''}
       <div class="kv" style="margin-top:12px"><span>${t('Senkronizasyon')}</span><span>${x.sync_enabled ? `<span class="badge on">${t('Açık')}</span>` : `<span class="badge">${t('Kapalı (uygulama ayarlarından)')}</span>`}</span>

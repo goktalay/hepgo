@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Master UI — Windows için masaüstü kabuğu: dock, widget'lar, dosya yöneticisi, uzak masaüstü (Mastertool)</title>
-<meta name="description" content="Master UI: Windows masaüstünün yerine geçen kabuk. Yüzen dock, üst çubuk ve 26 widget; önizlemeli dosya yöneticisi, uzak masaüstü, SSH ve FTP, kameralar, notlar, ses ve ekran kaydı. Mastertool hesabıyla ücretsiz.">
-<meta property="og:title" content="Master UI — Windows için masaüstü kabuğu">
-<meta property="og:description" content="Yüzen dock, 26 widget, dosya yöneticisi, uzak masaüstü, SSH ve kameralar tek programda. Mastertool uygulaması.">
+<title>Master UI — Windows, Mac, Ubuntu ve Android tablet için masaüstü: dock, widget'lar, ortak pano (Mastertool)</title>
+<meta name="description" content="Master UI: Windows, Mac, Ubuntu ve Android tablette aynı masaüstü. Yüzen dock, üst çubuk ve 30 widget; bilgisayarlar arasında ortak pano, dosya yöneticisi, SSH ve FTP, notlar, kameralar. Mastertool hesabıyla ücretsiz.">
+<meta property="og:title" content="Master UI — Windows, Mac, Ubuntu ve Android tablet için masaüstü">
+<meta property="og:description" content="Yüzen dock, 30 widget, ortak pano, dosya yöneticisi, uzak masaüstü, SSH ve kameralar tek programda. Mastertool uygulaması.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://mastertool.download/master-ui">
 <link rel="icon" href="/brand/mu.svg" type="image/svg+xml">
@@ -105,6 +105,12 @@
   .spot a { display: block; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.35); } .spot img { display: block; width: 100%; height: auto; }
   .spot h3 { margin: 0 0 10px; font-size: clamp(21px, 2.4vw, 27px); line-height: 1.25; color: var(--head); } .spot p { margin: 0; color: var(--muted); font-size: 16.5px; }
   @media (max-width: 960px) { .spots { gap: 40px; } .spot, .spot.flip { grid-template-columns: 1fr; gap: 18px; } .spot.flip > a { order: 0; } }
+  .os-t { overflow-x: auto; } .os-t table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 15px; } .os-t th, .os-t td { padding: 12px 14px; border-bottom: 1px solid var(--line); text-align: center; }
+  .os-t th { color: var(--head); } .os-t th:first-child, .os-t td:first-child { text-align: start; }
+  .mu-os { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; text-align: start; margin-bottom: 28px; } .mu-os .card { display: flex; flex-direction: column; gap: 10px; } .mu-os .card p { font-size: 14px; } .mu-os .how { flex: 1; }
+  .mu-b { display: flex; flex-direction: column; padding: 9px 14px; border: 1px solid var(--line); border-radius: 10px; text-decoration: none; } .mu-b:hover, .mu-b:focus-visible { border-color: var(--acc); }
+  .mu-b b { color: var(--head); font-size: 15px; } .mu-b small { color: var(--muted); font-size: 12.5px; } .mu-b.off { opacity: .65; }
+  @media (max-width: 1080px) { .mu-os { grid-template-columns: 1fr 1fr; } } @media (max-width: 600px) { .mu-os { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -112,7 +118,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#6366f1"/></linearGradient></defs><rect x="2" y="2" width="28" height="28" rx="7" fill="url(#g)"/><path d="M8 23V10l8 8 8-8v13" fill="none" stroke="#06101c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>Mastertool</a>
-    <nav class="links"><a href="#ozellikler">Özellikler</a><a href="#ekranlar">Ekranlar</a><a href="#nasil">Nasıl çalışır</a><a href="#teknik">Teknik</a><a href="#indir">İndir</a></nav>
+    <nav class="links"><a href="#ozellikler">Özellikler</a><a href="#sistemler">Sistemler</a><a href="#ekranlar">Ekranlar</a><a href="#nasil">Nasıl çalışır</a><a href="#teknik">Teknik</a><a href="#indir">İndir</a></nav>
     <span data-kit-controls></span><a class="navbtn" href="/giris">Giriş</a><a class="store sm" href="/hesabim"><span><b>Hesabım</b></span></a>
   </div>
 </header>
@@ -123,12 +129,12 @@
       <div>
         <div class="crumb"><a href="/">Mastertool</a> › <a href="/#urunler">Ürünler</a> › Master UI</div>
         <img class="brand-ic" src="/brand/mu-512.png" alt="">
-        <span class="eyebrow">Mastertool uygulaması · Windows</span>
-        <h1>Windows masaüstünüz, <em>yeniden tasarlandı.</em></h1>
-        <p class="lead">Master UI, Windows görev çubuğunun yerine yüzen bir dock ve üst çubuk getirir. Dosya yöneticisi, uzak masaüstü, SSH, kameralar, notlar ve 26 widget aynı programdadır. Ayarlarınız Mastertool hesabınızla her bilgisayarınıza gelir.</p>
+        <span class="eyebrow" lang="en">Windows · Mac · Ubuntu · Android</span>
+        <h1>Masaüstünüz, <em>yeniden tasarlandı.</em></h1>
+        <p class="lead">Master UI yüzen bir dock, üst çubuk ve 30 widget getirir; dosya yöneticisi, SSH, kameralar ve notlar aynı programdadır. Windows, Mac, Ubuntu ve Android tablette çalışır. Ayarlarınız, notlarınız ve panonuz Mastertool hesabınızla her bilgisayarınıza gelir.</p>
         <div class="cta">
-          <a class="store" href="/hesabim"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#06101c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/></svg><span><small>Hesabım › Uygulamalar</small><b>İndirin</b></span></a>
-          <span class="note">Windows 10 / 11 (x64) · ücretsiz · Mastertool hesabıyla</span>
+          <a class="store" href="#indir"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#06101c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/></svg><span><small>Windows, Mac, Ubuntu, Android</small><b>İndirin</b></span></a>
+          <span class="note">Ücretsiz · Mastertool hesabıyla</span>
         </div>
       </div>
       <!--HERO--><div class="hero-shot" aria-hidden="false"><img class="hs-dark" data-shot-en src="/shots/mu-01-masaustu-gece.webp" width="1600" height="1000" alt="Masaüstü" fetchpriority="high"><img class="hs-light" data-shot-en src="/shots/mu-01-masaustu-gunduz.webp" width="1600" height="1000" alt="Masaüstü" loading="lazy"></div><!--/HERO-->
@@ -164,11 +170,23 @@
         <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 12h6"/></svg></div>
           <h3>Üst menü çubuğu</h3><p>Solda sistem menüsü ve etkin uygulama, ortada etkin pencerenin başlığı, sağda widget'lar, saat, bildirimler ve Master Tool menüsü.</p></div>
         <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6h5"/></svg></div>
-          <h3>Yirmi altı widget</h3><p>Ağ, işlemci ve hava durumundan mail, borsa, YouTube ve VOLFAI oyununa kadar. Üst çubukta durur, masaüstüne çıkar ya da duvar kâğıdına gömülür.</p></div>
+          <h3>Otuz widget</h3><p>Ağ, işlemci ve hava durumundan arama, hesap makinesi, mail, borsa, uçuşlar ve VOLFAI oyununa kadar. Üst çubukta durur, masaüstüne çıkar ya da duvar kâğıdına gömülür.</p></div>
         <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="13" height="11" rx="2"/><path d="M8 20h12V9"/></svg></div>
           <h3>Büyüyen, sürüklenen widget'lar</h3><p>Widget'a tıklayınca büyük hali ekrana çıkar: sürükleyin, boyutlandırın, tüm pencerelerin üstünde tutun, çubuğa geri gönderin ya da kapatın.</p></div>
         <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v10l-5 6H5z"/><path d="M14 20v-6h5M8 9h8M8 13h4"/></svg></div>
-          <h3>Yapışkan not ve pano geçmişi</h3><p>Notlara yazın, çizin, resim ve şema ekleyin. Kopyaladığınız metin, resim ve dosyalar listede kalır; tıklayınca öndeki programa yapıştırılır.</p></div>
+          <h3>Not düzenleyici</h3><p>Yapışkan notta yazı tipi, boy ve renk seçin; madde, sıralı ve yapılacaklar listesi kurun. Çizim, resim ve şema da eklenir.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3" width="12" height="14" rx="2"/><path d="M4 7v12a2 2 0 0 0 2 2h10"/><path d="M11 8h6M11 12h4"/></svg></div>
+          <h3>Ortak pano ve pano geçmişi</h3><p>Bir bilgisayarda kopyaladığınız metin ya da resim birkaç saniye içinde öbürünün panosundadır. Eski kopyalar listede kalır; tıklayınca öndeki programa yapıştırılır.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 1 14-5l2 2"/><path d="M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-14 5l-2-2"/><path d="M4 20v-5h5"/></svg></div>
+          <h3>Widget içerikleri eşitlenir</h3><p>Borsa listeniz, YouTube bağlantılarınız ve notlarınız bütün bilgisayarlarınızda aynıdır. Her birini widget başlığındaki düğmeden kapatabilirsiniz.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v8a6 6 0 0 0 12 0V3h-4v8a2 2 0 0 1-4 0V3z"/><path d="M6 7h4M14 7h4"/></svg></div>
+          <h3>Mıknatıs</h3><p>Widget'ı taşırken ya da boyutlandırırken ekran kenarına ve öbür widget'lara hizalanır. Alt tuşuyla serbest bırakırsınız.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M7 14l3-3 3 3 2-2 3 3"/><path d="M8 21h8"/></svg></div>
+          <h3>Duvar kâğıdında widget</h3><p>Duvar kâğıdına gömdüğünüz widget'lar + menüsünde ayrı bir sekmede listelenir; masaüstünde Ctrl ile sürüklenir.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+          <h3>Sürüm geçmişi</h3><p>Her sürümde neyin değiştiğini, ne zaman kurulduğunu ve öbür bilgisayarlarınızda hangi sürümün olduğunu Ayarlar'dan görürsünüz.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></div>
+          <h3>Arama ve hesap makinesi</h3><p>Dosyaları adından ya da içindeki metinden bulun. Hesap makinesinde birim, KDV ve programcı kipleri de vardır.</p></div>
         <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><circle cx="12" cy="10.500" r="3"/><path d="M8 21h8"/></svg></div>
           <h3>Ekran kaydı</h3><p>Bütün monitörleri ya da birini kaydedin; bilgisayarın sesi ve isterseniz mikrofon da eklenir.</p></div>
         <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.500" width="10" height="19" rx="2"/><path d="M12 7v7M9 11l3 3 3-3M11 18.500h2"/></svg></div>
@@ -199,12 +217,30 @@
     </div>
   </section>
 
+  <section id="sistemler">
+    <div class="wrap">
+      <h2>Aynı arayüz, dört sistem</h2>
+      <p class="sub">Hesabınıza giriş yaptığınız her cihazda aynı dock, aynı widget'lar. Bir sistemde karşılığı olmayan özellik orada hiç görünmez.</p>
+      <div class="os-t"><table>
+        <thead><tr><th>Özellik</th><th data-noi18n>Windows</th><th data-noi18n>Ubuntu</th><th data-noi18n>Mac</th><th>Android tablet</th></tr></thead>
+        <tbody>
+          <tr><td>Dock, üst çubuk, yüzen widget'lar, duvar kâğıtları</td><td data-noi18n>✓</td><td data-noi18n>✓</td><td data-noi18n>✓</td><td data-noi18n>✓</td></tr>
+          <tr><td>Açık pencereler</td><td data-noi18n>✓</td><td>X11 pencereleri</td><td>Uygulama başına bir satır</td><td data-noi18n>–</td></tr>
+          <tr><td>Dosyalar, pano, SSH, FTP, mail, kameralar</td><td data-noi18n>✓</td><td data-noi18n>✓</td><td data-noi18n>✓</td><td data-noi18n>–</td></tr>
+          <tr><td>Not, hesap makinesi, borsa, YouTube, hava durumu</td><td data-noi18n>✓</td><td data-noi18n>✓</td><td data-noi18n>✓</td><td data-noi18n>✓</td></tr>
+          <tr><td>Görev çubuğunun yerine geçme</td><td data-noi18n>✓</td><td data-noi18n>–</td><td data-noi18n>–</td><td>Ana ekran olarak seçilebilir</td></tr>
+          <tr><td>Uzak masaüstü, program güncelleme, temizlik</td><td data-noi18n>✓</td><td data-noi18n>–</td><td data-noi18n>–</td><td data-noi18n>–</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </section>
+
   <section id="nasil">
     <div class="wrap">
       <h2>Nasıl çalışır</h2>
       <p class="sub">Üç adımda yeni masaüstünüz.</p>
       <div class="steps">
-        <div class="step"><h3>Kurun ve giriş yapın</h3><p>Hesabım'dan ya da Master Tool'dan kurun; Mastertool hesabınızla oturum açın.</p></div>
+        <div class="step"><h3>Kurun ve giriş yapın</h3><p>Sisteminizin dosyasını bu sayfadan indirin; Mastertool hesabınızla oturum açın.</p></div>
         <div class="step"><h3>Masaüstünüzü kurun</h3><p>Temayı ve duvar kâğıdını seçin, uygulamalarınızı dock'a sabitleyin, üst çubuğa istediğiniz widget'ları ekleyin.</p></div>
         <div class="step"><h3>Her bilgisayarda aynısı</h3><p>Başka bir bilgisayarda aynı hesapla giriş yapın; tema, duvar kâğıdı, dock ve widget düzeniniz kendiliğinden gelir.</p></div>
       </div>
@@ -234,6 +270,8 @@
         <figure class="shot" data-theme-shot="dark"><a href="/shots/mu-14-baslatici-gece.webp" data-lightbox data-shot-en><img data-shot-en src="/shots/mu-14-baslatici-gece-800.webp" srcset="/shots/mu-14-baslatici-gece-800.webp 800w, /shots/mu-14-baslatici-gece.webp 1600w" sizes="(max-width: 960px) 100vw, 380px" width="1600" height="1000" loading="lazy" decoding="async" alt="Başlatıcı"></a><figcaption><b>Başlatıcı</b><span>Yüklü uygulamalar arama kutusuyla; dock&#x27;a sabitlenebilir</span></figcaption></figure>
         <figure class="shot" data-theme-shot="light"><a href="/shots/mu-15-gorunum-gunduz.webp" data-lightbox data-shot-en><img data-shot-en src="/shots/mu-15-gorunum-gunduz-800.webp" srcset="/shots/mu-15-gorunum-gunduz-800.webp 800w, /shots/mu-15-gorunum-gunduz.webp 1600w" sizes="(max-width: 960px) 100vw, 380px" width="1600" height="1000" loading="lazy" decoding="async" alt="Görünüm ayarları"></a><figcaption><b>Görünüm ayarları</b><span>Tema, vurgu rengi, cam saydamlığı, üst çubuk ve dock için şeffaf bulanık zemin</span></figcaption></figure>
         <figure class="shot" data-theme-shot="dark"><a href="/shots/mu-16-duvar-kagitlari-gece.webp" data-lightbox data-shot-en><img data-shot-en src="/shots/mu-16-duvar-kagitlari-gece-800.webp" srcset="/shots/mu-16-duvar-kagitlari-gece-800.webp 800w, /shots/mu-16-duvar-kagitlari-gece.webp 1600w" sizes="(max-width: 960px) 100vw, 380px" width="1600" height="1000" loading="lazy" decoding="async" alt="Tema ve duvar kâğıtları"></a><figcaption><b>Tema ve duvar kâğıtları</b><span>Altı tema, altı hareketli arka plan; kendi resim ve videonuz da eklenir</span></figcaption></figure>
+        <figure class="shot" data-theme-shot="dark"><a href="/shots/mu-17-ortak-pano-gece.webp" data-lightbox data-shot-en><img data-shot-en src="/shots/mu-17-ortak-pano-gece-800.webp" srcset="/shots/mu-17-ortak-pano-gece-800.webp 800w, /shots/mu-17-ortak-pano-gece.webp 1600w" sizes="(max-width: 960px) 100vw, 380px" width="1600" height="1000" loading="lazy" decoding="async" alt="Ortak pano ve not düzenleyici"></a><figcaption><b>Ortak pano ve not düzenleyici</b><span>Öbür bilgisayarda kopyalanan metin panoya gelir; notta yazı tipi, renk ve yapılacaklar listesi</span></figcaption></figure>
+        <figure class="shot" data-theme-shot="dark"><a href="/shots/mu-18-tablet-gece.webp" data-lightbox data-shot-en><img data-shot-en src="/shots/mu-18-tablet-gece-800.webp" srcset="/shots/mu-18-tablet-gece-800.webp 800w, /shots/mu-18-tablet-gece.webp 1600w" sizes="(max-width: 960px) 100vw, 380px" width="1600" height="1000" loading="lazy" decoding="async" alt="Android tablet"></a><figcaption><b>Android tablet</b><span>Dokunmatik kullanıma uyarlanmış arayüz: dock, üst çubuk ve yüzen widget&#x27;lar</span></figcaption></figure>
       </div>
     </div>
   </section>
@@ -245,31 +283,32 @@
       <p class="sub">Paketler, bileşenler ve sınırlar.</p>
       <div class="two">
         <table class="keys">
-          <tr><td>İşletim sistemi</td><td>Windows 10 ve 11, 64 bit (x64)</td></tr>
-          <tr><td>Paketler</td><td><code>Master-UI-Setup-&lt;sürüm&gt;.exe</code> (kurulum) ve <code>Master-UI-Portable-&lt;sürüm&gt;.exe</code> (taşınabilir)</td></tr>
-          <tr><td>Kurulum klasörü</td><td><code>Program Files\Mastertool\Master UI</code></td></tr>
-          <tr><td>Teknoloji</td><td>Electron 33; pencere ve görev çubuğu işlemleri Windows API'siyle, ölçümler Windows sayaçlarından</td></tr>
+          <tr><td>İşletim sistemi</td><td>Windows 10 ve 11 (x64); macOS, Apple ve Intel işlemci; Ubuntu 22.04 ve üstü (x64); Android 8 ve üstü tablet</td></tr>
+          <tr><td>Paketler</td><td><code>Master-UI-Setup-&lt;sürüm&gt;.exe</code> (kurulum) ve <code>Master-UI-Portable-&lt;sürüm&gt;.exe</code> (taşınabilir); Mac için <code>.dmg</code>, Ubuntu için <code>.deb</code>, Android için <code>.apk</code></td></tr>
+          <tr><td>Kurulum klasörü (Windows)</td><td><code>Program Files\Mastertool\Master UI</code></td></tr>
+          <tr><td>Teknoloji</td><td>Bilgisayarda Electron 33, tablette Android uygulaması; pencere işlemleri ve ölçümler her sistemin kendi arabirimlerinden</td></tr>
           <tr><td>Hesap</td><td>Mastertool hesabıyla tek giriş; diğer uygulamalarla ortak oturum</td></tr>
           <tr><td>Arayüz</td><td>Türkçe ve İngilizce; altı tema; %80–%150 arayüz ölçeği</td></tr>
         </table>
         <table class="keys">
-          <tr><td>Widget'lar</td><td>Sistem, temizlik, saat ve hava, not ve metin, mail ve paylaşım, kayıt, uzak bağlantı, kamera ve dron, borsa ve eğlence gruplarında 26 widget</td></tr>
-          <tr><td>Çalışma kipleri</td><td>Katman (Windows Gezgini açık kalır) ve tam kabuk (Windows kabuğunun yerine); tam kabukta art arda açılış hatasında Windows masaüstüne kendiliğinden dönülür</td></tr>
-          <tr><td>Güncelleme taraması</td><td>Windows Paket Yöneticisi (winget) ile; winget yoksa yalnız Mastertool uygulamalarının güncellemeleri görünür</td></tr>
+          <tr><td>Widget'lar</td><td>Sistem, temizlik, saat ve hava, not ve metin, mail ve paylaşım, kayıt, uzak bağlantı, kamera ve dron, borsa ve eğlence gruplarında 30 widget; Android tablette 12</td></tr>
+          <tr><td>Çalışma kipleri (Windows)</td><td>Katman (Windows Gezgini açık kalır) ve tam kabuk (Windows kabuğunun yerine); tam kabukta art arda açılış hatasında Windows masaüstüne kendiliğinden dönülür</td></tr>
+          <tr><td>Güncelleme taraması (Windows)</td><td>Windows Paket Yöneticisi (winget) ile; winget yoksa yalnız Mastertool uygulamalarının güncellemeleri görünür</td></tr>
           <tr><td>Hava durumu</td><td>Open-Meteo açık verisi; şehri siz seçersiniz</td></tr>
-          <tr><td>Senkron</td><td>Ayarlar uçtan uca şifreli olarak hesabınıza yedeklenir; eklediğiniz resim ve videolar bilgisayarınızda kalır</td></tr>
-          <tr><td>Geri dönüş</td><td>Master UI'den çıkınca ya da kaldırınca Windows görev çubuğu ve masaüstü eski haline döner</td></tr>
+          <tr><td>Senkron</td><td>Ayarlar, notlar, borsa listesi, YouTube bağlantıları ve ortak pano uçtan uca şifreli gider; her biri ayrı kapatılabilir. Duvar kâğıdı için eklediğiniz resim ve videolar bilgisayarınızda kalır</td></tr>
+          <tr><td>Geri dönüş (Windows)</td><td>Master UI'den çıkınca ya da kaldırınca Windows görev çubuğu ve masaüstü eski haline döner</td></tr>
         </table>
       </div>
-      <div class="limits"><h3>Bilinen sınırlar</h3><ul><li>Arayüz Türkçe ve İngilizcedir; çeviri özelliği bu iki dil arasında çalışır.</li><li>Uzak masaüstü iki bilgisayarı doğrudan bağlar; bazı kurumsal ve mobil ağlarda bağlantı kurulamayabilir.</li><li>Kilitli bilgisayarı uzaktan açmak için o bilgisayarda bir kez yönetici izniyle küçük bir hizmet kurulur.</li><li>Ses kaydını yazıya dökmek için ilk kullanımda bir kez 3,8 GB model indirilir.</li><li>Tam kabuk kipinde Windows sistem tepsisi (saatin yanındaki simgeler) yoktur.</li><li>Bulanık cam, Master UI'nin kendi duvar kâğıdını bulanıklaştırır; arkadaki başka pencereleri bulanıklaştırmayabilir.</li><li>GPU ölçümü ekran kartı sürücüsünün Windows'a bildirdiği sayaçlara bağlıdır; bazı sistemlerde boş kalır.</li></ul></div>
+      <div class="limits"><h3>Bilinen sınırlar</h3><ul><li>Arayüz Türkçe ve İngilizcedir; çeviri özelliği bu iki dil arasında çalışır.</li><li>Uzak masaüstü, program güncelleme, disk ve bellek temizliği yalnız Windows sürümündedir.</li><li>Ortak pano dosyaları ve parola yöneticisinden kopyalananları göndermez; iki bilgisayarda da Pano geçmişi widget'ı açık olmalıdır.</li><li>Mac uygulamasının Apple geliştirici imzası yoktur; ilk açılışta Gizlilik ve Güvenlik ayarından izin verilir.</li><li>Ubuntu'da Wayland oturumunda yalnız X11 pencereleri listelenir.</li><li>Uzak masaüstü iki bilgisayarı doğrudan bağlar; bazı kurumsal ve mobil ağlarda bağlantı kurulamayabilir.</li><li>Kilitli bilgisayarı uzaktan açmak için o bilgisayarda bir kez yönetici izniyle küçük bir hizmet kurulur.</li><li>Ses kaydını yazıya dökmek için ilk kullanımda bir kez 3,8 GB model indirilir.</li><li>Tam kabuk kipinde Windows sistem tepsisi (saatin yanındaki simgeler) yoktur.</li><li>Bulanık cam, Master UI'nin kendi duvar kâğıdını bulanıklaştırır; arkadaki başka pencereleri bulanıklaştırmayabilir.</li><li>GPU ölçümü ekran kartı sürücüsünün Windows'a bildirdiği sayaçlara bağlıdır; bazı sistemlerde boş kalır.</li></ul></div>
     </div>
   </section>
 
   <section class="final" id="indir">
     <div class="wrap">
       <h2>Master UI'yi edinin</h2>
-      <p class="sub" style="margin: 0 auto 28px">Mastertool hesabınızla Hesabım sayfasından indirin ya da Master Tool'da "Uygulamalar" bölümünden tek tıkla kurun.</p>
-      <div class="cta"><a class="store" href="/hesabim"><span><small>Hesabım › Uygulamalar</small><b>İndirin</b></span></a><a class="navbtn" href="/#master-tool">Master Tool nedir? →</a></div>
+      <p class="sub" style="margin: 0 auto 28px">Sisteminizi seçin. İndirme Mastertool hesabıyla açılır; hesabınız yoksa ücretsiz oluşturun.</p>
+      <!--MU-INDIR-->
+      <div class="cta"><a class="store" href="/hesabim"><span><small>Bütün dosyalar</small><b>Hesabım › Uygulamalar</b></span></a><a class="navbtn" href="/#master-tool">Master Tool nedir? →</a></div>
     </div>
   </section>
 </main>

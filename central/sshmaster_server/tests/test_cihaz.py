@@ -1,6 +1,8 @@
 """Master UI bilgisayar listesi ve iletileri (sshm/cihaz.py): uzun yoklama, hesap ayrımı, çevrimdışı olma, silme, sınırlar.
 Çalıştırma (central/sshmaster_server içinde): ../../.venv/bin/python -m tests.test_cihaz"""
 import asyncio
+import base64
+import hashlib
 import os
 import tempfile
 import time
@@ -12,7 +14,7 @@ os.environ.update(SSHM_DATA_DIR=D, SSHM_ENV_FILE=os.path.join(D, 'yok.env'), VEI
 import httpx  # noqa: E402
 
 from sshm import cihaz, db  # noqa: E402
-from sshm.main import app, new_session  # noqa: E402
+from sshm.main import app, hash_auth, new_session  # noqa: E402
 
 A, B, C = 'a' * 32, 'b' * 32, 'c' * 32
 
@@ -96,6 +98,26 @@ async def main():
             await call('poll', id=f'{i:032x}', info='QQ==')
         assert len((await call('poll', id=A, info='QQ==')).json()['devices']) == cihaz.MAX_DEVICES
         assert not cihaz._WAIT, cihaz._WAIT
+        # masterui.app/uzak sayfası: e-posta ve şifreyle açılan web oturumu (çerez) aynı listeyi görür; X-SSHM başlığı olmayan istek (CSRF) geçmez
+        H = {'Host': 'masterui.app'}; pw = 'Deneme-şifre 1'.encode()
+        with db.connect() as conn:
+            conn.execute('UPDATE users SET kdf_salt = ? WHERE id = 1', (base64.b64encode(b'0' * 16).decode(),))
+            conn.commit()
+        kdf = (await c.post('/api/mu/auth/prelogin', json={'email': 'bir@test.com'}, headers=H)).json()['kdf']
+        ah = base64.b64encode(hashlib.pbkdf2_hmac('sha256', hashlib.pbkdf2_hmac('sha256', pw, base64.b64decode(kdf['salt']), kdf['iter'], 32), pw, 1, 32)).decode()
+        with db.connect() as conn:
+            conn.execute('UPDATE users SET pw_hash = ? WHERE id = 1', (hash_auth(ah),))
+            conn.commit()
+        assert (await c.post('/api/mu/auth/login', json={'email': 'bir@test.com', 'auth_hash': 'AAAA', 'client': 'web'}, headers=H)).status_code in (401, 422)
+        r = await c.post('/api/mu/auth/login', json={'email': 'bir@test.com', 'auth_hash': ah, 'client': 'web', 'device': 'Web · iPhone'}, headers=H)
+        assert r.status_code == 200 and 'httponly' in r.headers['set-cookie'].lower(), r.text
+        ck = {**H, 'Cookie': r.headers['set-cookie'].split(';')[0]}; W = 'd' * 32
+        assert (await c.post('/api/mu/devices/poll', json={'id': W, 'info': 'QQ=='}, headers=ck)).status_code == 403
+        r = await c.post('/api/mu/devices/poll', json={'id': W, 'info': 'QQ=='}, headers={**ck, 'X-SSHM': '1'})
+        assert r.status_code == 200 and {W, A} <= {d['id'] for d in r.json()['devices']}, r.text
+        assert (await c.get('/api/mu/releases/latest', headers=ck)).status_code in (200, 404)
+        assert (await c.post('/api/mu/auth/logout', json={}, headers={**ck, 'X-SSHM': '1'})).status_code == 200
+        assert (await c.post('/api/mu/devices/poll', json={'id': W, 'info': 'QQ=='}, headers={**ck, 'X-SSHM': '1'})).status_code == 401
     print('test_cihaz: TAMAM')
 
 

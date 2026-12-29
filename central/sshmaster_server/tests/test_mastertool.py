@@ -663,6 +663,10 @@ def main():
         assert c9.get('/indir/al/mu/ubuntu', headers=MTH).content == DEB and c9.get('/indir/al/mu/mac-arm64', headers=MTH).content == DMG and c9.get('/indir/al/mu/setup', headers=MTH).content == b'MZshell'
         r = c9.get('/indir/al/mu/ubuntu', headers=MTH); assert 'Master-UI-0.1.0-ubuntu.deb' in r.headers['content-disposition'], r.headers
         r = c9.get('/indir/al/mu/android', headers=MTH); assert r.status_code == 404, r.status_code
+        # uygulamanın kendi güncellemesi (ör. Android): kendi oturumuyla o sistemin paketini indirir
+        r = c.get('/api/mu/apps/mu/download?kind=ubuntu', headers=MU); assert r.status_code == 200 and r.content == DEB and r.headers['x-sha256'] == hashlib.sha256(DEB).hexdigest() and r.headers['x-version'] == '0.1.0', r.headers
+        r = c.get('/api/mu/apps/mu/download?kind=android', headers=MU); assert r.status_code == 404 and r.json()['code'] == 'no_file', r.text
+        assert c.get('/api/mu/apps/mu/download?kind=ubuntu').status_code == 401 and c.get('/api/mu/apps/mu/download', headers=MU).content == b'MZshell'
         _apps = next(x for x in c.get('/api/mt/apps', headers=MT3).json()['apps'] if x['app'] == 'mu')
         assert [f['kind'] for f in _apps['release']['files']] == ['mac-arm64', 'ubuntu'], _apps
         assert c.get('/api/mu/library', headers=MU).json()['version'] == 0

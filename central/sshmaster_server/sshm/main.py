@@ -1185,7 +1185,7 @@ def mt_apps(request: Request, v: str = '', web: int = 0):
 @app.get('/api/mt/apps/{a}/download')
 def mt_app_download(a: str, request: Request, kind: str = 'setup'):
     """Kurulum dosyasını ortak oturumla indirir (Master Tool'un indirme çubuğu için Content-Length ve X-Sha256 başlıkları).
-    a = sm|fm|sq|np|cv ya da mt (Master Tool'un kendi güncellemesi). kind = setup|portable."""
+    a = sm|fm|sq|np|cv ya da mt (Master Tool'un kendi güncellemesi). kind = setup|portable ya da EXTRA_FILES türü (mac-arm64, ubuntu, android…)."""
     return _app_download(a, request, kind, 'mt')
 
 
@@ -1206,15 +1206,23 @@ def _app_download(a, request, kind, sess):
         r = latest_release(conn, a)
         if not r:
             raise Err(404, 'no_release', 'Henüz yayımlanmış sürüm yok')
-        port = kind == 'portable' and r['portable_file']
-        name = r['portable_file'] if port else r['setup_file']
+        if kind in EXTRA_FILES.get(a, {}):   # Windows dışı paket (ör. Android uygulamasının kendi güncellemesi): o türün en yeni dosyası
+            x = conn.execute('SELECT r.id, r.version, f.file, f.sha256 FROM release_files f JOIN releases r ON r.id = f.release_id WHERE r.app = ? AND f.kind = ? '
+                             'ORDER BY r.id DESC LIMIT 1', (a, kind)).fetchone()
+            if not x:
+                raise Err(404, 'no_file', 'Dosya bulunamadı')
+            r, name, sha, tur = x, x['file'], x['sha256'] or '', kind
+        else:
+            port = kind == 'portable' and r['portable_file']
+            name = r['portable_file'] if port else r['setup_file']
+            sha = r['setup_sha256'] if not port else ''
+            tur = 'portable' if port else 'setup'
         path = rel_dir(a, r['version']) / name
         if not path.is_file():
             raise Err(404, 'no_file', 'Dosya bulunamadı')
-        sha = r['setup_sha256'] if not port else ''
         conn.execute('INSERT INTO downloads (user_id, release_id, app, kind, ip, at) VALUES (?,?,?,?,?,?)',
-                     (u['id'], r['id'], a, 'portable' if port else 'setup', client_ip(request), db.now()))
-        olay.yaz(conn, 'indirme', user=u, request=request, product=a, detail={'surum': r['version'], 'tur': 'portable' if port else 'setup', 'yol': 'uygulama'})
+                     (u['id'], r['id'], a, tur, client_ip(request), db.now()))
+        olay.yaz(conn, 'indirme', user=u, request=request, product=a, detail={'surum': r['version'], 'tur': tur, 'yol': 'uygulama'})
         conn.commit()
     return FileResponse(path, filename=name, media_type='application/octet-stream',
                         headers={'Cache-Control': 'private, no-store', 'X-Version': r['version'], **({'X-Sha256': sha} if sha else {})})

@@ -22,7 +22,7 @@ const I = {
 I.globe = '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.500 3 14.500 0 18M12 3c-3 3.500-3 14.500 0 18"/>';
 export const icon = (k, cls = '') => `<svg viewBox="0 0 24 24" aria-hidden="true"${cls ? ` class="${cls}"` : ''}>${I[k] || I.file}</svg>`;
 export const bytes = (n, lang = 'tr') => { n = Number(n) || 0; const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; } return `${n.toLocaleString(lang, { maximumFractionDigits: i === 0 ? 0 : n < 10 ? 2 : n < 100 ? 1 : 0 })} ${u[i]}`; };
-export const speed = (n, lang) => `${bytes(n, lang)}/s`; export const clock = (s) => { s = Math.max(0, Math.round(s)); const d = Math.floor(s / 86400); const h = Math.floor((s % 86400) / 3600); const m = Math.floor((s % 3600) / 60); return d ? `${d}g ${h}s` : h ? `${h}s ${m}dk` : `${m}dk`; };
+export const speed = (n, lang) => `${bytes(n, lang)}/s`; export const clock = (s, lang = 'tr') => { s = Math.max(0, Math.round(s)); const d = Math.floor(s / 86400); const h = Math.floor((s % 86400) / 3600); const m = Math.floor((s % 3600) / 60); const [D, H, M] = lang === 'tr' ? ['g', 'sa', 'dk'] : ['d', 'h', 'min']; return d ? `${d} ${D} ${h} ${H}` : h ? `${h} ${H} ${m} ${M}` : `${m} ${M}`; };
 export const when = (ms, lang) => (ms ? new Date(ms).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' }) : '');
 export const newer = (a, b) => { const p = (v) => String(v).split(/[.-]/).map((x) => parseInt(x, 10) || 0); const [x, y] = [p(a), p(b)]; for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 

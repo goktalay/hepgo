@@ -1,0 +1,59 @@
+// Sistem izleme: işlemci, bellek, ağ, ekran kartı ve disklerin canlı grafikleri ile donanım bilgisi. Sözleşme: src/remote/monweb.js
+import { t, lang } from './texts.js'; import { $, $$, esc, icon, bytes, speed, clock } from './ui.js';
+const KEEP = 120;   // grafiklerde son iki dakika
+const css = (k) => getComputedStyle(document.documentElement).getPropertyValue(k).trim();
+
+// Çizgi grafiği: tek eksen, ince çizgi, silik ızgara; imleçle değer okunur
+function chart(fig, { series, max, fmt }) {
+  const cv = $('canvas', fig); const tipE = $('.ctip', fig); let hover = -1; let W = 0; let H = 0; const PAD = { l: 6, r: 46, t: 8, b: 18 };
+  function draw() {
+    const r = cv.getBoundingClientRect(); if (!r.width) return; const k = devicePixelRatio || 1; if (cv.width !== Math.round(r.width * k) || cv.height !== Math.round(r.height * k)) { cv.width = Math.round(r.width * k); cv.height = Math.round(r.height * k); } W = r.width; H = r.height; const g = cv.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, H);
+    const top = max() || 1; const x = (i) => PAD.l + ((W - PAD.l - PAD.r) * i) / (KEEP - 1); const y = (v) => PAD.t + (H - PAD.t - PAD.b) * (1 - Math.min(1, v / top)); const ink = css('--dim'); const grid = css('--grid');
+    g.font = '11px system-ui, sans-serif'; g.textBaseline = 'middle'; g.lineWidth = 1; for (const f of [0, 0.5, 1]) { const yy = Math.round(y(top * f)) + 0.5; g.strokeStyle = grid; g.beginPath(); g.moveTo(PAD.l, yy); g.lineTo(W - PAD.r, yy); g.stroke(); g.fillStyle = ink; g.textAlign = 'left'; g.fillText(fmt(top * f, true), W - PAD.r + 6, yy); }
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillText(t('mon.ago', { n: 2 }), PAD.l, H - 4); g.textAlign = 'right'; g.fillText(t('mon.now'), W - PAD.r, H - 4);
+    for (const s of series) { const d = s.data(); const off = KEEP - d.length; if (d.length < 2) continue; const c = css(s.color); g.beginPath(); d.forEach((v, i) => { const [a, b] = [x(off + i), y(v)]; if (i) g.lineTo(a, b); else g.moveTo(a, b); });
+      if (s.fill) { g.lineTo(x(KEEP - 1), y(0)); g.lineTo(x(off), y(0)); g.closePath(); g.globalAlpha = 0.14; g.fillStyle = c; g.fill(); g.globalAlpha = 1; g.beginPath(); d.forEach((v, i) => { const [a, b] = [x(off + i), y(v)]; if (i) g.lineTo(a, b); else g.moveTo(a, b); }); }
+      g.strokeStyle = c; g.lineWidth = 2; g.lineJoin = 'round'; g.stroke(); }
+    const n = series[0].data().length; if (hover >= 0 && n) { const off = KEEP - n; const i = Math.max(off, Math.min(KEEP - 1, hover)); const xx = Math.round(x(i)) + 0.5; g.strokeStyle = ink; g.lineWidth = 1; g.beginPath(); g.moveTo(xx, PAD.t); g.lineTo(xx, H - PAD.b); g.stroke();
+      for (const s of series) { const v = s.data()[i - off]; if (v === undefined) continue; g.fillStyle = css(s.color); g.strokeStyle = css('--panel'); g.lineWidth = 2; g.beginPath(); g.arc(x(i), y(v), 4, 0, 7); g.fill(); g.stroke(); }
+      tipE.hidden = false; tipE.innerHTML = `<small>${esc(i === KEEP - 1 ? t('mon.now') : t('mon.secAgo', { n: KEEP - 1 - i }))}</small>${series.map((s) => { const v = s.data()[i - off]; return v === undefined ? '' : `<span><i style="background:${css(s.color)}"></i>${s.name ? `${esc(s.name)} ` : ''}<b>${esc(fmt(v))}</b></span>`; }).join('')}`; tipE.style.left = `${Math.min(W - 150, Math.max(4, x(i) + 10))}px`; } else tipE.hidden = true;
+  }
+  const at = (e) => { const r = cv.getBoundingClientRect(); hover = Math.round(((e.clientX - r.left - PAD.l) / (r.width - PAD.l - PAD.r)) * (KEEP - 1)); draw(); }; cv.addEventListener('pointermove', at); cv.addEventListener('pointerdown', at); cv.addEventListener('pointerleave', () => { hover = -1; draw(); });
+  return draw;
+}
+const pctFmt = (v) => `%${Math.round(v)}`;
+
+export function monitor(s) {
+  const H = { cpu: [], ram: [], gpu: [], down: [], up: [] }; let sys = null; let hw = null; let last = null; const push = (k, v) => { H[k].push(v); if (H[k].length > KEEP) H[k].shift(); };
+  const fig = (k, title, legend = '') => `<figure class="ch" data-c="${k}"><figcaption><b>${esc(title)}</b><span class="sub"></span>${legend}<output></output></figcaption><div class="cwrap"><canvas role="img" aria-label="${esc(title)}"></canvas><div class="ctip" hidden></div></div></figure>`;
+  s.body.innerHTML = `<div class="mon"><div class="kpis"></div><div class="charts">${fig('cpu', t('mon.cpu'))}<figure class="ch cores"><figcaption><b>${esc(t('mon.cores'))}</b><span class="sub"></span></figcaption><div class="coregrid"></div></figure>${fig('ram', t('mon.ram'))}${fig('net', t('mon.net'), `<span class="lg"><i style="background:var(--s1)"></i>${esc(t('mon.down'))}<i style="background:var(--s2)"></i>${esc(t('mon.up'))}</span>`)}${fig('gpu', t('mon.gpu'))}<figure class="ch disks"><figcaption><b>${esc(t('mon.disks'))}</b></figcaption><div class="dlist"></div></figure></div><h3 class="hwt">${esc(t('mon.hw'))}</h3><div class="hw"></div></div>`;
+  const F = (k) => $(`.ch[data-c=${k}]`, s.body); const netMax = () => { const m = Math.max(1, ...H.down, ...H.up); const step = 2 ** Math.ceil(Math.log2(m / 1024)) * 1024; return Math.max(64 * 1024, step); };
+  const draws = [chart(F('cpu'), { series: [{ data: () => H.cpu, color: '--s1', fill: true }], max: () => 100, fmt: pctFmt }), chart(F('ram'), { series: [{ data: () => H.ram, color: '--s1', fill: true }], max: () => 100, fmt: pctFmt }),
+    chart(F('net'), { series: [{ data: () => H.down, color: '--s1', name: t('mon.down') }, { data: () => H.up, color: '--s2', name: t('mon.up') }], max: netMax, fmt: (v, axis) => (axis ? bytes(v, lang) : speed(v, lang)) }), chart(F('gpu'), { series: [{ data: () => H.gpu, color: '--s1', fill: true }], max: () => 100, fmt: pctFmt })];
+  const kpi = (ic, name, val, sub, p) => `<div class="kpi">${icon(ic)}<span>${esc(name)}</span><b>${esc(val)}</b><small>${esc(sub)}</small>${p === undefined ? '' : `<span class="meter${p > 90 ? ' hot' : ''}"><i style="width:${Math.round(p)}%"></i></span>`}</div>`;
+  function paint() {
+    const m = last; if (!m) return; const rp = m.ramAll ? (m.ram / m.ramAll) * 100 : 0;
+    $('.kpis', s.body).innerHTML = kpi('cpu', t('mon.cpu'), pctFmt(m.cpu), t('mon.threads', { n: m.cores.length }), m.cpu) + kpi('mon', t('mon.ram'), pctFmt(rp), `${bytes(m.ram, lang)} / ${bytes(m.ramAll, lang)}`, rp) + (m.gpu ? kpi('desk', t('mon.gpu'), pctFmt(m.gpu.util), m.gpu.mem ? t('mon.vram', { n: bytes(m.gpu.mem, lang) }) : m.gpu.name, m.gpu.util) : '') + (m.net ? kpi('down', t('mon.net'), speed(m.down, lang), `${t('mon.up')} ${speed(m.up, lang)}`) : '') + kpi('power', t('mon.uptime'), clock(m.uptime), sys ? sys.name : '');
+    $('output', F('cpu')).textContent = pctFmt(m.cpu); $('.sub', F('cpu')).textContent = sys ? sys.cpu : ''; $('output', F('ram')).textContent = `${bytes(m.ram, lang)} / ${bytes(m.ramAll, lang)}`; $('output', F('net')).textContent = `↓ ${speed(m.down, lang)}  ↑ ${speed(m.up, lang)}`; F('net').hidden = !m.net; F('gpu').hidden = !m.gpu; if (m.gpu) { $('output', F('gpu')).textContent = pctFmt(m.gpu.util); $('.sub', F('gpu')).textContent = [m.gpu.name, m.gpu.mem ? t('mon.vram', { n: bytes(m.gpu.mem, lang) }) : ''].filter(Boolean).join(' · '); }
+    const cg = $('.coregrid', s.body); if (cg.children.length !== m.cores.length) cg.innerHTML = m.cores.map((_, i) => `<span class="core" title=""><i></i><small>${i + 1}</small></span>`).join(''); m.cores.forEach((v, i) => { const e = cg.children[i]; e.firstElementChild.style.height = `${Math.max(2, v)}%`; e.title = `${t('mon.core', { n: i + 1 })}: ${pctFmt(v)}`; e.classList.toggle('hot', v > 90); }); $('.sub', $('.cores', s.body)).textContent = t('mon.threads', { n: m.cores.length });
+    $('.dlist', s.body).innerHTML = m.disks.length ? m.disks.map((d) => { const u = d.total ? (1 - d.free / d.total) * 100 : 0; return `<div class="dk"><b>${esc(d.name)}</b><span class="meter${u > 90 ? ' hot' : ''}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(u)}"><i style="width:${Math.round(u)}%"></i></span><small>${esc(t('mon.diskUse', { a: bytes(d.total - d.free, lang), b: bytes(d.total, lang), p: Math.round(u) }))}</small></div>`; }).join('') : `<p class="note">${esc(t('mon.none'))}</p>`;
+    if (!s.root.hidden) for (const d of draws) d();
+  }
+  function hardware() {
+    if (!sys) return; const h = hw || {}; const card = (ic, title, rows) => { const l = rows.filter((r) => r && r[1]); return l.length ? `<section class="hwc"><h4>${icon(ic)}${esc(title)}</h4><dl>${l.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl></section>` : ''; }; const c0 = (h.cpus || [])[0];
+    const ghz = (m) => (m ? `${(m / 1000).toLocaleString(lang, { maximumFractionDigits: 2 })} GHz` : ''); const win = /^Windows_NT 10\.0\.(\d+)/.exec(sys.os);
+    $('.hw', s.body).innerHTML = card('desk', t('mon.h.pc'), [[t('mon.h.name'), sys.name], [t('mon.h.model'), h.maker], [t('mon.h.os'), h.osName || (win ? `Windows ${Number(win[1]) >= 22000 ? 11 : 10}` : sys.os)], [t('mon.h.build'), h.osVer || sys.arch], [t('mon.h.user'), sys.user], ['Master UI', sys.version], [t('mon.h.battery'), h.battery ? `%${h.battery.pct}${h.battery.plugged ? ` · ${t('mon.h.plugged')}` : ''}` : '']])
+      + card('cpu', t('mon.cpu'), [[t('mon.h.model'), (c0 && c0.name) || sys.cpu], [t('mon.h.cores'), c0 && c0.cores ? t('mon.h.coresN', { a: c0.cores, b: c0.threads || sys.threads }) : t('mon.threads', { n: sys.threads })], [t('mon.h.speed'), ghz((c0 && c0.mhz) || sys.mhz)], [t('mon.h.cache'), c0 && (c0.l2 || c0.l3) ? [c0.l2 ? `L2 ${bytes(c0.l2 * 1024, lang)}` : '', c0.l3 ? `L3 ${bytes(c0.l3 * 1024, lang)}` : ''].filter(Boolean).join(' · ') : ''], [t('mon.h.socket'), c0 && c0.socket]])
+      + card('mon', t('mon.ram'), [[t('mon.h.total'), bytes(sys.ram, lang)], ...(h.mem || []).map((m, i) => [m.slot || t('mon.h.slot', { n: i + 1 }), [bytes(m.size, lang), m.mhz ? `${m.mhz} MHz` : '', m.maker, m.part].filter(Boolean).join(' · ')])])
+      + card('img', t('mon.gpu'), (h.gpus || []).length ? h.gpus.flatMap((g) => [[t('mon.h.model'), g.name], [t('mon.h.mode'), [g.mode, g.hz ? `${g.hz} Hz` : ''].filter(Boolean).join(' · ')], [t('mon.h.driver'), g.driver]]) : [[t('mon.h.model'), last && last.gpu ? last.gpu.name : '']])
+      + card('drive', t('mon.h.drives'), (h.drives || []).map((d) => [d.name || t('mon.h.drive'), [bytes(d.size, lang), d.bus, d.kind].filter(Boolean).join(' · ')]))
+      + card('home', t('mon.h.board'), [[t('mon.h.board'), h.board], ['BIOS', h.bios]])
+      + card('down', t('mon.net'), (sys.nets || []).map((n) => [n.name, [...n.v4, ...n.v6].join(' · ')]))
+      + card('full', t('mon.h.displays'), (sys.displays || []).map((d, i) => [t('screen', { n: i + 1 }) + (d.main ? ` · ${t('mon.h.main')}` : ''), [`${d.w}×${d.h}`, d.hz ? `${d.hz} Hz` : '', d.scale && d.scale !== 1 ? `%${Math.round(d.scale * 100)}` : ''].filter(Boolean).join(' · ')]))
+      + (hw ? '' : sys.platform === 'win32' ? `<p class="load"><i class="spin"></i>${esc(t('mon.hwLoading'))}</p>` : '');
+  }
+  s.connect = () => s.open({}, (ch) => { ch.onmessage = (e) => { if (typeof e.data !== 'string') return; let m; try { m = JSON.parse(e.data); } catch { return; } if (m.k === 'sys') { sys = m; hardware(); paint(); } else if (m.k === 'hw') { hw = m; hardware(); } else if (m.k === 's' && Array.isArray(m.cores)) { last = m; push('cpu', m.cpu); push('ram', m.ramAll ? (m.ram / m.ramAll) * 100 : 0); push('gpu', m.gpu ? m.gpu.util : 0); push('down', m.down); push('up', m.up); paint(); } }; });
+  const ro = new ResizeObserver(() => { for (const d of draws) d(); }); for (const c of $$('canvas', s.body)) ro.observe(c);
+  s.down = () => { for (const k of Object.keys(H)) H[k].length = 0; }; s.leave = () => false; s.enter = () => setTimeout(() => { for (const d of draws) d(); }, 0); s.fit = () => { for (const d of draws) d(); }; s.stop = () => ro.disconnect();
+  s.test = { get last() { return last; }, get sys() { return sys; }, get hw() { return hw; }, H };
+}

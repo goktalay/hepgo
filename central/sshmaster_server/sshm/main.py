@@ -190,10 +190,12 @@ WEB_APPS = {'sm': 'sshmaster', 'fm': 'ftpmaster', 'sq': 'sqlmaster', 'np': 'note
 ACCOUNT_CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
                "font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
 # masterui.app/uzak: bilgisayarları yönetme sayfası. Dışarıdan hiçbir şey yüklemez, başka sayfaya gömülemez (kaynak: masterui deposu web/)
-UZAK_CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
-            "media-src blob: mediastream:; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
-UZAK_FILES = {'app.js': 'text/javascript', 'link.js': 'text/javascript', 'texts.js': 'text/javascript', 'xterm.js': 'text/javascript',
-              'addon-fit.js': 'text/javascript', 'app.css': 'text/css', 'xterm.css': 'text/css', 'manifest.json': 'application/manifest+json',
+# img-src ve frame-src'deki blob: dosya önizlemesi içindir (resim ve PDF, bilgisayardan indirilip tarayıcıda gösterilir)
+UZAK_CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; "
+            "media-src blob: mediastream:; frame-src blob:; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+UZAK_FILES = {'app.js': 'text/javascript', 'link.js': 'text/javascript', 'texts.js': 'text/javascript', 'ui.js': 'text/javascript',
+              'desk.js': 'text/javascript', 'cam.js': 'text/javascript', 'files.js': 'text/javascript', 'mon.js': 'text/javascript',
+              'call.js': 'text/javascript', 'xterm.js': 'text/javascript', 'addon-fit.js': 'text/javascript', 'app.css': 'text/css', 'xterm.css': 'text/css', 'manifest.json': 'application/manifest+json',
               'icon.svg': 'image/svg+xml', 'icon.png': 'image/png', 'icon-512.png': 'image/png'}
 LAUNCHER_CSP = ACCOUNT_CSP.replace("connect-src 'self';", "connect-src 'self'; frame-src 'self';")
 PROFILE_MAX = 64 * 1024                               # oyun profili JSON'u üst sınırı (bayt)

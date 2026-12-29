@@ -36,7 +36,7 @@ export function createLink({ id, key, name = deviceName(), onList, onMessage, on
   const seal = async (o) => { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(o)))); const a = new Uint8Array(12 + ct.length); a.set(iv); a.set(ct, 12); return b64(a); };
   const open = async (s) => { try { const a = unb64(s); return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: a.subarray(0, 12) }, key, a.subarray(12)))); } catch { return null; } };
   async function rows(list) {
-    const out = []; let bad = 0; for (const r of list || []) { const i = await open(r.info); if (!i) bad++; if (!i || typeof i.name !== 'string' || r.id === id || i.web) continue; out.push({ id: r.id, name: i.name.slice(0, 80), os: String(i.os || '').slice(0, 60), ver: String(i.ver || '').slice(0, 20), open: i.open === true, sh: i.sh === true, pw: i.pw === true, online: !!r.online, seen: (Number(r.seen) || 0) * 1000 }); }
+    const out = []; let bad = 0; for (const r of list || []) { const i = await open(r.info); if (!i) bad++; if (!i || typeof i.name !== 'string' || r.id === id || i.web) continue; out.push({ id: r.id, name: i.name.slice(0, 80), os: String(i.os || '').slice(0, 60), ver: String(i.ver || '').slice(0, 20), open: i.open === true, sh: i.sh === true, pw: i.pw === true, cam: i.cam === true, online: !!r.online, seen: (Number(r.seen) || 0) * 1000 }); }
     return { list: out.sort((a, b) => b.online - a.online || a.name.localeCompare(b.name)), hidden: bad > 0 && !out.length };
   }
   async function loop(g) {
@@ -56,19 +56,19 @@ export function createLink({ id, key, name = deviceName(), onList, onMessage, on
   return { id, kick, send: (to, m) => new Promise((ok, no) => { if (!box.has(to)) box.set(to, []); box.get(to).push({ m, ok, no }); flush(to); }), stop({ forget = false } = {}) { on = false; gen++; wake(); return api('/devices/bye', { body: { id, forget }, keepalive: true, timeout: 4000 }).catch(() => {}); } };
 }
 
-// ---- uzak masaüstü ('ask') ya da konsol ('sh') oturumu. Bilgisayar offer gönderir, veri doğrudan akar
+// ---- oturum: uzak masaüstü ('ask'), konsol ('sh'), kamera ('cam'), dosyalar ('fs'), sistem ('mon'), görüşme ('call'; local: gönderilecek kamera ve mikrofon). Bilgisayar offer gönderir, veri doğrudan akar
 const AGAIN = 5000; const ANSWER = 20000; const WAIT = 55000; const LINK = 40000;
-export function createSession({ link, to, kind, extra = {}, ice, onStage, onTrack, onChannel, onEnd }) {
+export function createSession({ link, to, kind, extra = {}, ice, local = null, onStage, onTrack = () => {}, onChannel, onEnd }) {
   const sid = newId(); let pc = null; let st = 'ask'; let timer = 0; let gone = 0; const early = []; let line = Promise.resolve(); const T = (ms, why) => { clearTimeout(timer); timer = setTimeout(() => end(why, true), ms); };
   const tell = (m) => link.send(to, { ...m, sid });
   function end(why, say) { if (st === 'end') return; st = 'end'; clearTimeout(timer); clearTimeout(gone); if (say) tell({ k: 'bye', why }).catch(() => {}); if (pc) { pc.onconnectionstatechange = null; pc.close(); } onEnd(why); }
   const ask = () => tell({ k: kind, ...extra }); onStage('ask'); T(ANSWER, 'silent'); ask().catch((e) => end(e.status === 404 ? 'away' : 'net')); for (const ms of [AGAIN, AGAIN * 2]) setTimeout(() => { if (st === 'ask') ask().catch(() => {}); }, ms);
   async function offer(m) {
     if (pc) return; st = 'link'; onStage('link'); T(LINK, 'link'); const p = pc = new RTCPeerConnection({ iceServers: ice });
-    p.onicecandidate = (e) => { if (e.candidate) tell({ k: 'ice', c: e.candidate.toJSON() }).catch(() => {}); }; p.ontrack = (e) => { try { e.receiver.jitterBufferTarget = 0; } catch { /* yok */ } onTrack(e.streams[0]); };
+    p.onicecandidate = (e) => { if (e.candidate) tell({ k: 'ice', c: e.candidate.toJSON() }).catch(() => {}); }; const got = new MediaStream(); p.ontrack = (e) => { try { e.receiver.jitterBufferTarget = 0; } catch { /* yok */ } if (!got.getTracks().includes(e.track)) got.addTrack(e.track); onTrack(e.streams[0] || got, e.track); };
     p.ondatachannel = (e) => { const ch = e.channel; ch.binaryType = 'arraybuffer'; ch.onclose = () => end('peer'); const up = () => { if (st !== 'link') return; st = 'on'; clearTimeout(timer); onStage('on'); }; onChannel(ch); if (ch.readyState === 'open') up(); else ch.onopen = up; };
     p.onconnectionstatechange = () => { clearTimeout(gone); if (p.connectionState === 'failed') end('link', true); else if (p.connectionState === 'disconnected') { onStage('weak'); gone = setTimeout(() => end('link', true), 15000); } else if (p.connectionState === 'connected' && st === 'on') onStage('on'); };
-    await p.setRemoteDescription({ type: 'offer', sdp: String(m.sdp) }); for (const c of early.splice(0)) await p.addIceCandidate(c); await p.setLocalDescription(await p.createAnswer()); await tell({ k: 'answer', sdp: p.localDescription.sdp });
+    await p.setRemoteDescription({ type: 'offer', sdp: String(m.sdp) }); if (local) for (const x of p.getTransceivers()) { const tr = local.getTracks().find((q) => q.kind === x.receiver.track.kind); if (tr) { await x.sender.replaceTrack(tr); x.direction = 'sendrecv'; } } for (const c of early.splice(0)) await p.addIceCandidate(c); await p.setLocalDescription(await p.createAnswer()); await tell({ k: 'answer', sdp: p.localDescription.sdp });
   }
   return { sid, to, close: (why = 'closed') => end(why, true), stats: () => pc && pc.getStats(),
     take(from, m) { if (from !== to || m.sid !== sid) return false; if (st === 'end') return true;

@@ -6,7 +6,7 @@ import { desktop, shell, KEYS } from './desk.js'; import { camera } from './cam.
 const app = $('#app'); const typist = $('#typist'); const PORTAL = /^https?:/.test($('meta[name=mt-portal]').content) ? $('meta[name=mt-portal]').content : 'https://mastertool.download';
 const ICE = window.__muiIce || [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 const HOST = window.__muiHost || null;   // Android uygulamasının içinde: kapatma düğmesi, oturum açık kalır, ekranı uygulama açık tutar (android/bridge/uzak.js)
-const isWin = (d) => /^windows/i.test(d.os); const osName = (s) => { const m = /^Windows_NT 10\.0\.(\d+)/.exec(s); return m ? `Windows ${Number(m[1]) >= 22000 ? 11 : 10}` : s; };
+const isWin = (d) => /^windows/i.test(d.os); const isAndroid = (d) => /^android/i.test(d.os); const APP = globalThis.__muiHost || null; const osName = (s) => { const m = /^Windows_NT 10\.0\.(\d+)/.exec(s); return m ? `Windows ${Number(m[1]) >= 22000 ? 11 : 10}` : s; };
 document.documentElement.lang = lang; document.title = `${t('title')} · Master UI`; apply();
 
 let me = null; let link = null; let data = null; let rel = { v: '', f: {} }; let state = 'wait'; const jobs = { upd: new Map(), pwr: new Map() };
@@ -34,7 +34,7 @@ function loginPage(note = '') {
 const own = () => new Promise((ok) => { if (!navigator.locks) { ok(true); return; } navigator.locks.request('mui-uzak', { ifAvailable: true }, (l) => { ok(!!l); return l ? new Promise(() => {}) : undefined; }).catch(() => ok(true)); });
 async function start() {
   if (me.keep && !(await own())) me = { ...me, id: newId(), keep: false, extra: true }; state = 'wait'; data = null; build(); draw();
-  link = createLink({ id: me.id, key: me.key, name: deviceName(), onList: (v) => { data = v; settle(); draw(); }, onMessage: message, onState: (s) => { if (s === 'out') { quit(t('expired')); return; } if (s !== state) { state = s; draw(); } } }); link.kick(); versions();
+  link = createLink({ id: me.id, key: me.key, name: deviceName(), card: APP && APP.card ? APP.card : null, onList: (v) => { data = v; settle(); draw(); }, onMessage: message, onState: (s) => { if (s === 'out') { quit(t('expired')); return; } if (s !== state) { state = s; draw(); } } }); link.kick(); versions(); if (APP && APP.take) APP.changed = () => { if (link) link.changed(); };
 }
 // Sistemlerin sürümü ayrı ilerler: version Windows'un, files öbür sistemlerin en yeni paketleri. Sistemi bilinmeyen bir cihaza "yeni sürüm var" denmez
 const versions = () => api('/releases/latest', { method: 'GET' }).then((r) => { const f = {}; for (const x of (r && Array.isArray(r.files) ? r.files : [])) if (x && x.kind && x.version) f[x.kind] = String(x.version); rel = { v: (r && r.version) || '', f }; draw(); }).catch(() => {});
@@ -53,7 +53,7 @@ const cur = () => (data && data.list.find((x) => x.id === sel)) || null;
 // Sekmenin açılamama nedeni; açılabiliyorsa boş
 function gate(d, k) {
   if (k === 'home') return ''; if (!d.online) return t('w.away');
-  if (k === 'desk') return !isWin(d) ? t('winOnly') : d.open ? '' : t('noRemote'); if (k === 'shell') return d.sh ? '' : newer('0.2.5', d.ver) ? t('needShell') : t('noRemote');
+  if (k === 'desk') return !isWin(d) && !isAndroid(d) ? t('winOnly') : d.open ? '' : t(isAndroid(d) ? 'noRemoteTab' : 'noRemote'); if (k === 'shell') return d.sh ? '' : newer('0.2.5', d.ver) ? t('needShell') : t('noRemote');
   if (k === 'cam') return d.cam ? '' : t('camOff'); if (newer(NEW, d.ver)) return t('needNew', { v: NEW }); if (k === 'call') return ''; return d.sh ? '' : t('noRemote');
 }
 const ago = (ms) => { const m = Math.max(1, Math.round((Date.now() - ms) / 60000)); return m < 60 ? t('min', { n: m }) : m < 1440 ? t('hour', { n: Math.round(m / 60) }) : t('day', { n: Math.round(m / 1440) }); };
@@ -143,6 +143,7 @@ function settle() {   // liste değişince: kapanan, geri gelen ve güncellenen 
   for (const p of [...panes.values()]) if (!data.list.some((x) => x.id === p.d.id)) drop(p);
 }
 function message(from, m) {
+  if (APP && APP.take && link && APP.take(from, m, { send: (to, x) => link.send(to, x), name: (id) => ((data && data.list.find((d) => d.id === id)) || {}).name || '' })) return;
   for (const p of panes.values()) if (p.link && p.link.take(from, m)) return;
   if (m.k === 'pwrs') { const o = jobs.pwr.get(from); if (o && o.sid === m.sid) setJob('pwr', from, o, ['count', 'go', 'off', 'denied', 'busy', 'rec', 'fail'].includes(m.st) ? m.st : 'fail'); } else if (m.k === 'upds') { const o = jobs.upd.get(from); if (o && o.sid === m.sid) setJob('upd', from, o, ['work', 'perm', 'setup', 'off', 'rec', 'none', 'login', 'denied', 'portable', 'fail'].includes(m.st) ? m.st : 'fail', { pct: Number.isInteger(m.pct) && m.pct >= 0 && m.pct <= 100 ? m.pct : 0 }); }
 }

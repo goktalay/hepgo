@@ -5,10 +5,11 @@ import { $, $$, esc, icon, TOUCH, newer, prefs, apply, toast, ACCENTS } from './
 import { desktop, shell, KEYS } from './desk.js'; import { camera } from './cam.js'; import { files } from './files.js'; import { monitor } from './mon.js'; import { call } from './call.js';
 const app = $('#app'); const typist = $('#typist'); const PORTAL = /^https?:/.test($('meta[name=mt-portal]').content) ? $('meta[name=mt-portal]').content : 'https://mastertool.download';
 const ICE = window.__muiIce || [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
+const HOST = window.__muiHost || null;   // Android uygulamasının içinde: kapatma düğmesi, oturum açık kalır, ekranı uygulama açık tutar (android/bridge/uzak.js)
 const isWin = (d) => /^windows/i.test(d.os); const osName = (s) => { const m = /^Windows_NT 10\.0\.(\d+)/.exec(s); return m ? `Windows ${Number(m[1]) >= 22000 ? 11 : 10}` : s; };
 document.documentElement.lang = lang; document.title = `${t('title')} · Master UI`; apply();
 
-let me = null; let link = null; let data = null; let latest = ''; let state = 'wait'; const jobs = { upd: new Map(), pwr: new Map() };
+let me = null; let link = null; let data = null; let rel = { v: '', f: {} }; let state = 'wait'; const jobs = { upd: new Map(), pwr: new Map() };
 let sel = ''; let tab = 'home'; const panes = new Map(); let ses = null;   // panes: 'bilgisayar:sekme' → açık bölüm; ses: görünen bölüm
 const TABS = [['home', 'home'], ['desk', 'desk'], ['cam', 'cam'], ['files', 'files'], ['mon', 'mon'], ['call', 'call'], ['shell', 'shell']]; const MODS = { desk: desktop, shell, cam: camera, files, mon: monitor, call };
 const KIND = { desk: 'ask', shell: 'sh', cam: 'cam', files: 'fs', mon: 'mon', call: 'call' }; const NEW = '0.2.7';   // dosyalar, sistem ve görüşme bu sürümle geldi
@@ -20,9 +21,9 @@ function loginPage(note = '') {
       <g class="node n1"><rect x="56" y="58" width="80" height="54" rx="9"/><path d="M82 126h28"/></g><g class="node n2"><rect x="392" y="68" width="76" height="52" rx="9"/><path d="M416 134h28"/></g><g class="node n3"><rect x="84" y="292" width="72" height="50" rx="9"/><path d="M106 356h28"/></g><g class="node n4"><rect x="384" y="284" width="72" height="50" rx="9"/><path d="M406 348h28"/></g>
       <g class="core"><circle cx="260" cy="200" r="46"/><circle cx="260" cy="200" r="30"/><path d="M247 200l9 9 17-19"/></g></svg>
       <h2>${esc(t('heroTitle'))}</h2><ul>${f5.map(([k, i]) => `<li>${icon(i)}<span><b>${esc(t(`tab.${k}`))}</b>${esc(t(`hero.${k}`))}</span></li>`).join('')}</ul></section>
-    <section class="card"><img src="/uzak/icon.svg" alt="" width="56" height="56"><h1>${esc(t('title'))}</h1><p class="dim">${esc(t('lead'))}</p>
+    <section class="card">${HOST ? `<button type="button" class="tool host-x" data-a="close" aria-label="${esc(t('close'))}">${icon('x')}</button>` : ''}<img src="/uzak/icon.svg" alt="" width="56" height="56"><h1>${esc(t('title'))}</h1><p class="dim">${esc(t('lead'))}</p>
     <form><label>${esc(t('email'))}<input name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" required></label><label>${esc(t('pass'))}<input name="password" type="password" autocomplete="current-password" required></label>
-    <label class="check"><input name="keep" type="checkbox"><span>${esc(t('keep'))}</span></label><p class="err" role="alert">${esc(note)}</p><button class="btn primary big">${esc(t('login'))}</button></form>
+    <label class="check"><input name="keep" type="checkbox"${HOST ? ' checked' : ''}><span>${esc(t('keep'))}</span></label><p class="err" role="alert">${esc(note)}</p><button class="btn primary big">${esc(t('login'))}</button></form>
     <p class="fine">${icon('lock')}<span>${esc(t('acct'))} ${esc(t('safe'))}</span></p><nav><a href="${esc(PORTAL)}/sifremi-unuttum">${esc(t('forgot'))}</a><a href="${esc(PORTAL)}/kayit">${esc(t('signup'))}</a></nav></section></main>`;
   const f = $('form'); const err = $('.err'); const b = $('button', f); f.addEventListener('submit', async (e) => {
     e.preventDefault(); if (b.disabled) return; b.disabled = true; b.textContent = t('wait'); err.textContent = '';
@@ -35,13 +36,15 @@ async function start() {
   if (me.keep && !(await own())) me = { ...me, id: newId(), keep: false, extra: true }; state = 'wait'; data = null; build(); draw();
   link = createLink({ id: me.id, key: me.key, name: deviceName(), onList: (v) => { data = v; settle(); draw(); }, onMessage: message, onState: (s) => { if (s === 'out') { quit(t('expired')); return; } if (s !== state) { state = s; draw(); } } }); link.kick(); versions();
 }
-const versions = () => api('/releases/latest', { method: 'GET' }).then((r) => { latest = (r && r.version) || ''; draw(); }).catch(() => {});
+// Sistemlerin sürümü ayrı ilerler: version Windows'un, files öbür sistemlerin en yeni paketleri. Sistemi bilinmeyen bir cihaza "yeni sürüm var" denmez
+const versions = () => api('/releases/latest', { method: 'GET' }).then((r) => { const f = {}; for (const x of (r && Array.isArray(r.files) ? r.files : [])) if (x && x.kind && x.version) f[x.kind] = String(x.version); rel = { v: (r && r.version) || '', f }; draw(); }).catch(() => {});
+const latestOf = (d) => { const o = String((d && d.os) || ''); if (isWin(d || {})) return rel.v; const k = /android/i.test(o) ? 'android' : /mac|darwin/i.test(o) ? 'mac-arm64' : o ? 'ubuntu' : ''; return (k && rel.f[k]) || ''; };
 async function quit(note = '') { const l = link; link = null; for (const p of [...panes.values()]) drop(p); ses = null; jobs.upd.clear(); jobs.pwr.clear(); data = null; me = null; sel = ''; tab = 'home'; loginPage(note); await saved.clear(); if (l) await l.stop({ forget: true }); if (!note) await api('/auth/logout', { body: {} }).catch(() => {}); }
 
 // ---- iskelet: solda bilgisayarlar, ortada bölüm, yanda sekmeler
 function build() {
   document.body.className = ''; app.innerHTML = `<div class="shell"><aside class="rail"><a class="brand" href="/" title="Master UI"><img src="/uzak/icon.svg" alt="Master UI" width="34" height="34"></a><nav class="pcs" aria-label="${esc(t('title'))}"></nav>
-    <div class="rail-end"><button class="rbtn" data-a="settings" title="${esc(t('settings'))}" aria-label="${esc(t('settings'))}">${icon('gear')}</button><button class="rbtn" data-a="logout" title="${esc(t('logout'))} · ${esc(me.email)}" aria-label="${esc(t('logout'))}">${icon('exit')}</button></div></aside>
+    <div class="rail-end">${HOST ? `<button class="rbtn" data-a="close" title="${esc(t('close'))}" aria-label="${esc(t('close'))}">${icon('x')}</button>` : ''}<button class="rbtn" data-a="settings" title="${esc(t('settings'))}" aria-label="${esc(t('settings'))}">${icon('gear')}</button><button class="rbtn" data-a="logout" title="${esc(t('logout'))} · ${esc(me.email)}" aria-label="${esc(t('logout'))}">${icon('exit')}</button></div></aside>
     <section class="main"><header class="head"></header><p class="bar" role="status" hidden></p><div class="body"><div class="panes"><section class="pane p-home" data-tab="home"></section></div><nav class="tabs" aria-label="${esc(t('sections'))}"></nav></div></section></div>`;
   layout();
 }
@@ -62,7 +65,7 @@ function jobRow(d) {
   if (p) out.push(`<div class="job" data-job="pwr" data-st="${p.st}">${LIVE.pwr.includes(p.st) ? '<i class="spin"></i>' : ''}<span>${esc(t(`p.${p.st}`, { n: Math.max(0, Math.ceil((p.to - Date.now()) / 1000)) }))}</span>${p.st === 'held' && d.online ? `<button class="btn small bad" data-a="force">${esc(t('force'))}</button>` : ''}${p.st === 'go' ? '' : `<button class="btn small" data-a="clear" data-v="pwr">${esc(t(['ask', 'count'].includes(p.st) ? 'cancel' : 'ok'))}</button>`}</div>`); return out.join('');
 }
 function home(d) {
-  const old = latest && d.ver && newer(latest, d.ver); const can = old && d.online && isWin(d) && d.open; const busy = (k) => { const j = jobs[k].get(d.id); return j && LIVE[k].includes(j.st); };
+  const latest = latestOf(d); const old = latest && d.ver && newer(latest, d.ver); const can = old && d.online && isWin(d) && d.open; const busy = (k) => { const j = jobs[k].get(d.id); return j && LIVE[k].includes(j.st); };
   const tile = ([k, i]) => { const why = gate(d, k); const on = panes.get(`${d.id}:${k}`); return `<button class="tile${why ? ' no' : ''}${on && on.live ? ' live' : ''}" data-go="${k}"><span class="tico">${icon(i)}</span><b>${esc(t(`tab.${k}`))}</b><small>${esc(why ? why : t(`tile.${k}`))}</small></button>`; };
   return `<div class="home"><div class="hero-pc${d.online ? ' on' : ''}"><span class="ava big">${esc(initials(d.name))}<i class="dot${d.online ? ' on' : ''}"></i></span><div><h2>${esc(d.name)}</h2><p class="dim">${esc(d.online ? t('on') : t('off', { v: ago(d.seen) }))}${d.os ? ` · ${esc(osName(d.os))}` : ''}</p>
       ${d.ver ? `<p class="ver"><span>Master UI ${esc(d.ver)}${latest && !old ? ` · ${esc(t('latest'))}` : ''}</span>${can && !busy('upd') ? `<button class="btn small accent" data-a="update">${icon('up')}${esc(t('update', { v: latest }))}</button>` : old && d.online && !isWin(d) ? `<small>${esc(t('manual', { v: latest }))}</small>` : ''}</p>` : ''}</div>
@@ -109,7 +112,7 @@ function show() {
 function go(id, k) { if (id) sel = id; tab = k; shown.tabs = shown.pcs = ''; draw(); }
 
 // ---- tam ekran: telefonda masaüstü ve konsol ekranın tamamını kaplar, klavye açılınca sığar
-let wake = null; const awake = async (on) => { try { if (on) wake = await navigator.wakeLock.request('screen'); else if (wake) { await wake.release(); wake = null; } } catch { /* desteklenmiyor */ } };
+let wake = null; const awake = async (on) => { if (HOST) { HOST.awake(on); return; } try { if (on) wake = await navigator.wakeLock.request('screen'); else if (wake) { await wake.release(); wake = null; } } catch { /* desteklenmiyor */ } };
 function place() { const v = window.visualViewport; const s = ses; if (!s) return; if (v && s.root.classList.contains('max')) { s.root.style.height = `${v.height}px`; s.root.style.transform = `translateY(${v.offsetTop}px)`; } else { s.root.style.height = ''; s.root.style.transform = ''; } if (s.fit) s.fit(); }
 if (window.visualViewport) { visualViewport.addEventListener('resize', place); visualViewport.addEventListener('scroll', place); } addEventListener('resize', place);
 function max(s) { if (s.root.classList.contains('max')) return; history.pushState({ v: 1 }, ''); s.root.classList.add('max'); document.body.classList.add('viewing'); place(); awake(true); }
@@ -136,7 +139,7 @@ function update(d) { const o = { sid: newId(), pct: 0 }; setJob('upd', d.id, o, 
 function clear(kind, id) { const o = jobs[kind].get(id); if (!o) return; clearTimeout(o.timer); if (kind === 'pwr' && ['ask', 'count'].includes(o.st)) link.send(id, { k: 'pwrx', sid: o.sid }).catch(() => {}); jobs[kind].delete(id); draw(); }
 function settle() {   // liste değişince: kapanan, geri gelen ve güncellenen bilgisayarın işi biter
   for (const [id, o] of [...jobs.pwr]) { const d = data.list.find((x) => x.id === id); if (!d) continue; if (!d.online && ['go', 'held'].includes(o.st)) { if (o.act === 'restart') setJob('pwr', id, o, 'boot'); else clear('pwr', id); } else if (d.online && o.st === 'boot') clear('pwr', id); }
-  for (const [id, o] of [...jobs.upd]) { const d = data.list.find((x) => x.id === id); if (d && d.online && latest && !newer(latest, d.ver) && LIVE.upd.includes(o.st)) setJob('upd', id, o, 'done'); }
+  for (const [id, o] of [...jobs.upd]) { const d = data.list.find((x) => x.id === id); if (d && d.online && latestOf(d) && !newer(latestOf(d), d.ver) && LIVE.upd.includes(o.st)) setJob('upd', id, o, 'done'); }
   for (const p of [...panes.values()]) if (!data.list.some((x) => x.id === p.d.id)) drop(p);
 }
 function message(from, m) {
@@ -170,7 +173,7 @@ function settings() {
 
 // ---- tıklamalar
 app.addEventListener('click', async (e) => {
-  if (!me) return; const pc = e.target.closest('.pc[data-id]'); if (pc) { go(pc.dataset.id, tab); return; } const tb = e.target.closest('.tab[data-tab]'); if (tb) { go('', tb.dataset.tab); return; } const g = e.target.closest('[data-go]'); if (g) { go('', g.dataset.go); return; }
+  if (HOST && e.target.closest('[data-a=close]')) { HOST.close(); return; } if (!me) return; const pc = e.target.closest('.pc[data-id]'); if (pc) { go(pc.dataset.id, tab); return; } const tb = e.target.closest('.tab[data-tab]'); if (tb) { go('', tb.dataset.tab); return; } const g = e.target.closest('[data-go]'); if (g) { go('', g.dataset.go); return; }
   const pe = e.target.closest('.pane:not(.p-home)'); const s = pe && [...panes.values()].find((x) => x.root === pe);
   if (s) {
     const k = e.target.closest('[data-k]'); if (k) { if (k.dataset.k[0] === '*' && k.dataset.k.length > 1) { const m = k.dataset.k.slice(1); if (!s.mods.delete(m)) s.mods.add(m); k.classList.toggle('on', s.mods.has(m)); } else if (s.key) s.key(k.dataset.k); return; }
@@ -189,5 +192,7 @@ app.addEventListener('pointerdown', (e) => { if (e.target.closest('.keys')) e.pr
 document.addEventListener('visibilitychange', () => { if (!document.hidden && link) { link.kick(); if ($('.pane.max')) awake(true); } }); addEventListener('online', () => link && link.kick());
 addEventListener('pagehide', (e) => { if (!e.persisted && link) { for (const p of panes.values()) if (p.link) p.link.close(); link.stop({ forget: !me.keep }); } });
 addEventListener('beforeunload', (e) => { if ([...panes.values()].some((p) => p.busy && p.busy())) { e.preventDefault(); e.returnValue = ''; } });
-window.__mui = { get ses() { return ses; }, get me() { return me && { id: me.id, keep: !!me.keep }; }, pane: (k) => { const d = cur(); return d && panes.get(`${d.id}:${k}`); }, go };
+window.__mui = { get view() { return { out: !me, state, list: data ? data.list : null }; }, get live() { return [...panes.values()].some((p) => !!p.link); },
+  // Uygulama sayfayı kapatırken: süren dosya indirmesi dışında bütün bölümler kapanır
+  rest() { for (const p of [...panes.values()]) if (!(p.kind === 'files' && p.busy && p.busy())) drop(p); tab = 'home'; shown = {}; draw(); }, get ses() { return ses; }, get me() { return me && { id: me.id, keep: !!me.keep }; }, pane: (k) => { const d = cur(); return d && panes.get(`${d.id}:${k}`); }, go };
 saved.get().then((v) => { if (v && v.key && v.id) { me = { ...v, keep: true }; start(); } else loginPage(); });

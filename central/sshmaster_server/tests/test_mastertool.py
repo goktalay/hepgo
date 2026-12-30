@@ -646,7 +646,7 @@ def main():
         DEB, DMG, APK = b'!<arch>\ndebian', b'x' * 600 + b'koly' + b'\0' * 508, b'PK\x03\x04apk'
         assert _plat('ubuntu', DEB, key={'X-Release-Key': 'vm-anahtar'}).status_code == 403
         r = _plat('ubuntu', b'MZshell'); assert r.status_code == 422 and 'bad_file' in r.text, r.text
-        assert _plat('ubuntu', DEB, ver='9.9.9').status_code == 404 and _plat('solaris', DEB).status_code == 404
+        assert _plat('solaris', DEB).status_code == 404 and _plat('portable', b'MZp', ver='9.9.9').json()['code'] == 'no_release'
         assert c.post('/api/vm/releases/0.1.0/ubuntu', data={'part': '0', 'parts': '1'}, files={'file': ('b', DEB)}, headers={'X-Release-Key': 'vm-anahtar'}).status_code == 404
         assert _plat('mac-arm64', DMG[:300], part=0, parts=2).json()['received'] == 300
         r = _plat('mac-arm64', DMG[300:], part=1, parts=2); assert r.status_code == 200 and r.json()['size'] == len(DMG) and r.json()['sha256'] == hashlib.sha256(DMG).hexdigest(), r.text
@@ -663,8 +663,24 @@ def main():
         assert c9.get('/indir/al/mu/ubuntu', headers=MTH).content == DEB and c9.get('/indir/al/mu/mac-arm64', headers=MTH).content == DMG and c9.get('/indir/al/mu/setup', headers=MTH).content == b'MZshell'
         r = c9.get('/indir/al/mu/ubuntu', headers=MTH); assert 'Master-UI-0.1.0-ubuntu.deb' in r.headers['content-disposition'], r.headers
         r = c9.get('/indir/al/mu/android', headers=MTH); assert r.status_code == 404, r.status_code
+        # uygulamanın kendi güncellemesi (ör. Android): kendi oturumuyla o sistemin paketini indirir
+        r = c.get('/api/mu/apps/mu/download?kind=ubuntu', headers=MU); assert r.status_code == 200 and r.content == DEB and r.headers['x-sha256'] == hashlib.sha256(DEB).hexdigest() and r.headers['x-version'] == '0.1.0', r.headers
+        r = c.get('/api/mu/apps/mu/download?kind=android', headers=MU); assert r.status_code == 404 and r.json()['code'] == 'no_file', r.text
+        assert c.get('/api/mu/apps/mu/download?kind=ubuntu').status_code == 401 and c.get('/api/mu/apps/mu/download', headers=MU).content == b'MZshell'
         _apps = next(x for x in c.get('/api/mt/apps', headers=MT3).json()['apps'] if x['app'] == 'mu')
         assert [f['kind'] for f in _apps['release']['files']] == ['mac-arm64', 'ubuntu'], _apps
+        # sistemlerin sürümü ayrı ilerler: yalnız Android'e çıkan sürüm Windows'un son sürümünü değiştirmez; kurulum sonradan aynı sürüme gelebilir
+        r = _plat('android', APK, ver='0.1.1'); assert r.status_code == 200 and r.json()['version'] == '0.1.1', r.text
+        lt = c.get('/api/mu/releases/latest', headers=MU).json()
+        assert lt['version'] == '0.1.0' and {f['kind']: f['version'] for f in lt['files']} == {'mac-arm64': '0.1.0', 'ubuntu': '0.1.0', 'android': '0.1.1'}, lt
+        r = c.get('/api/mu/apps/mu/download?kind=android', headers=MU); assert r.status_code == 200 and r.content == APK and r.headers['x-version'] == '0.1.1', r.headers
+        assert c.get('/api/mu/apps/mu/download', headers=MU).content == b'MZshell' and c9.get('/indir/al/mu/setup', headers=MTH).content == b'MZshell'
+        assert c9.get('/indir/al/mu/android', headers=MTH).content == APK and '<b data-noi18n>0.1.0</b>' in c.get('/', headers={'Host': 'masterui.app'}).text
+        assert _plat('android', APK, ver='0.1.1').status_code == 409
+        r = c.post('/api/mu/releases/0.1.1/setup', data={'part': '0', 'parts': '1', 'filename': 'Master-UI-Setup-0.1.1.exe', 'notes': 'sonradan'}, files={'file': ('b', b'MZyeni')}, headers=MUK)
+        assert r.status_code == 200, r.text
+        lt = c.get('/api/mu/releases/latest', headers=MU).json(); assert lt['version'] == '0.1.1' and lt['notes'] == 'sonradan' and c.get('/api/mu/apps/mu/download', headers=MU).content == b'MZyeni', lt
+        assert c.post('/api/mu/releases/0.1.1/setup', data={'part': '0', 'parts': '1'}, files={'file': ('b', b'MZyeni')}, headers=MUK).status_code == 409
         assert c.get('/api/mu/library', headers=MU).json()['version'] == 0
         ublob = base64.b64encode(os.urandom(64)).decode()
         assert c.put('/api/mu/library', headers=MU, json={'base_version': 0, 'blob': ublob}).json() == {'version': 1}

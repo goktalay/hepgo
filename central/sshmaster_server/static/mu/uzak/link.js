@@ -33,7 +33,8 @@ async function store(mode, fn) { const d = await db(); try { return await new Pr
 export const saved = { get: () => store('readonly', (s) => s.get('oturum')).catch(() => null), put: (v) => store('readwrite', (s) => s.put(v, 'oturum')).catch(() => {}), clear: () => store('readwrite', (s) => s.delete('oturum')).catch(() => {}) };
 
 // ---- bilgisayar listesi ve iletiler
-export function createLink({ id, key, name = deviceName(), onList, onMessage, onState }) {
+// card: bu cihazın listede görünen bilgisi (verilmezse tarayıcı: yalnız bağlanan taraf). Master UI'nin Android uygulaması tableti bağlanılabilen bir cihaz olarak yazar (android/bridge/uzakhost.js)
+export function createLink({ id, key, name = deviceName(), card = null, onList, onMessage, onState }) {
   let on = true; let sig = ''; let gen = 0; let wake = () => {}; let info = null; let fails = 0; const box = new Map(); const busy = new Set();
   const seal = async (o) => { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(o)))); const a = new Uint8Array(12 + ct.length); a.set(iv); a.set(ct, 12); return b64(a); };
   const open = async (s) => { try { const a = unb64(s); return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: a.subarray(0, 12) }, key, a.subarray(12)))); } catch { return null; } };
@@ -45,7 +46,7 @@ export function createLink({ id, key, name = deviceName(), onList, onMessage, on
     while (on && g === gen) {
       let pause = 150;
       try {
-        if (!info) info = await seal({ name, os: 'Web', web: true, open: false, pw: false, sh: false });
+        if (!info) info = await seal(card ? card(name) : { name, os: 'Web', web: true, open: false, pw: false, sh: false });
         const r = await api('/devices/poll', { body: { id, info, sig, wait: true }, timeout: 40000 });
         for (const m of r.messages || []) { const d = await open(m.blob); if (d && d.from === m.from && d.to === id && Array.isArray(d.m)) for (const x of d.m) if (x && typeof x.k === 'string' && ID.test(x.sid || '')) try { onMessage(m.from, x); } catch (e) { console.warn('ileti', e.message); } }
         if (g !== gen || !on) return; fails = 0; sig = String(r.sig || ''); onState('ok'); onList(await rows(r.devices));
@@ -55,7 +56,7 @@ export function createLink({ id, key, name = deviceName(), onList, onMessage, on
   }
   const kick = () => { if (!on) return; gen++; wake(); loop(gen); };
   async function flush(to) { if (busy.has(to)) return; busy.add(to); try { while ((box.get(to) || []).length) { const l = box.get(to); box.set(to, []); try { await api('/devices/send', { body: { id, to, blob: await seal({ from: id, to, m: l.map((x) => x.m) }) } }); l.forEach((x) => x.ok()); } catch (e) { l.forEach((x) => x.no(e)); } } } finally { busy.delete(to); } }
-  return { id, kick, send: (to, m) => new Promise((ok, no) => { if (!box.has(to)) box.set(to, []); box.get(to).push({ m, ok, no }); flush(to); }), stop({ forget = false } = {}) { on = false; gen++; wake(); return api('/devices/bye', { body: { id, forget }, keepalive: true, timeout: 4000 }).catch(() => {}); } };
+  return { id, kick, changed: () => { info = null; kick(); }, send: (to, m) => new Promise((ok, no) => { if (!box.has(to)) box.set(to, []); box.get(to).push({ m, ok, no }); flush(to); }), stop({ forget = false } = {}) { on = false; gen++; wake(); return api('/devices/bye', { body: { id, forget }, keepalive: true, timeout: 4000 }).catch(() => {}); } };
 }
 
 // ---- oturum: uzak masaüstü ('ask'), konsol ('sh'), kamera ('cam'), dosyalar ('fs'), sistem ('mon'), görüşme ('call'; local: gönderilecek kamera ve mikrofon). Bilgisayar offer gönderir, veri doğrudan akar

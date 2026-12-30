@@ -474,7 +474,8 @@ def take_token(conn, tok, kind):
 
 
 def latest_release(conn, a='sm'):
-    return conn.execute('SELECT * FROM releases WHERE app = ? ORDER BY id DESC LIMIT 1', (a,)).fetchone()
+    # Kurulumu olan en yeni sürüm: yalnız başka bir sistemin paketiyle açılmış sürüm (ör. Android'e özel) Windows'un "son sürümü" sayılmaz
+    return conn.execute("SELECT * FROM releases WHERE app = ? AND setup_file != '' ORDER BY id DESC LIMIT 1", (a,)).fetchone()
 
 
 def rel_dir(a, version):
@@ -1120,8 +1121,10 @@ def release_latest(a: str, request: Request):
     need_release_app(a)
     with db.connect() as conn:
         current(request, conn, a=a)
-        r = latest_release(conn, a)
-    return release_public(r) or {'version': None}
+        out = release_public(latest_release(conn, a)) or {'version': None}
+        if a in EXTRA_FILES:   # her sistemin sürümü ayrı ilerler: version Windows'un, files öbür sistemlerin en yeni paketleri
+            out['files'] = extra_files(conn, a)
+    return out
 
 
 # ---------------- Master Tool masaüstü: uygulama kataloğu ve indirme (ortak oturumla) ----------------
@@ -1321,7 +1324,8 @@ async def release_part(a: str, version: str, kind: str, request: Request, file: 
                        parts: int = Form(1), notes: str = Form(''), filename: str = Form('')):
     """Tek dosya, isteğe bağlı parçalı yükleme (her parça < 100 MB). part 0..parts-1 sırayla gönderilir; son parçada dosya
     doğrulanır (MZ, SHA-256). kind=setup sürümü oluşturur (notes ile); kind=portable var olan sürüme taşınabilir dosyayı,
-    EXTRA_FILES türleri (mac-arm64, mac-x64, ubuntu, android) o sistemin paketini ekler.
+    EXTRA_FILES türleri (mac-arm64, mac-x64, ubuntu, android) o sistemin paketini ekler. Sistemlerin sürümü ayrı ilerler:
+    sürüm yoksa EXTRA_FILES paketi onu kurulumsuz açar (ör. yalnız Android'e çıkan sürüm); kurulum sonradan aynı sürüme yüklenebilir.
     Yanıt: ara parçada {ok, received}, son parçada {ok, version, kind, sha256, size}."""
     need_release_app(a)
     _release_auth(request, a)
@@ -1336,9 +1340,9 @@ async def release_part(a: str, version: str, kind: str, request: Request, file: 
         have = extra and r and conn.execute('SELECT 1 FROM release_files WHERE release_id = ? AND kind = ?', (r['id'], kind)).fetchone()
     if have:
         raise Err(409, 'exists', 'Bu sürümün bu paketi zaten yüklü')
-    if kind == 'setup' and r:
+    if kind == 'setup' and r and r['setup_file']:
         raise Err(409, 'exists', 'Bu sürüm zaten yüklü')
-    if kind != 'setup' and not r:
+    if kind == 'portable' and not r:
         raise Err(404, 'no_release', 'Önce kurulum dosyası yüklenmeli')
     if kind == 'portable' and r['portable_file']:
         raise Err(409, 'exists', 'Bu sürümün taşınabilir dosyası zaten yüklü')
@@ -1363,11 +1367,18 @@ async def release_part(a: str, version: str, kind: str, request: Request, file: 
         raise
     tmp.replace(d / name)
     with db.connect() as conn:
-        if kind == 'setup':
+        # Sistemlerin sürümü ayrı ilerler: sürümü ilk yüklenen paket açar (kurulum olmayabilir); kurulum sonradan gelirse aynı kayda yazılır
+        r = conn.execute('SELECT * FROM releases WHERE app = ? AND version = ?', (a, version)).fetchone()
+        if kind == 'setup' and r:
+            conn.execute('UPDATE releases SET setup_file = ?, setup_size = ?, setup_sha256 = ?, notes = COALESCE(?, notes) WHERE id = ?',
+                         (name, size, sha, notes.strip()[:4000] or None, r['id']))
+        elif kind == 'setup':
             conn.execute('INSERT INTO releases (app, version, setup_file, setup_size, setup_sha256, notes, created_at) VALUES (?,?,?,?,?,?,?)',
                          (a, version, name, size, sha, notes.strip()[:4000] or None, db.now()))
         elif extra:
-            conn.execute('INSERT INTO release_files (release_id, kind, file, size, sha256, created_at) VALUES (?,?,?,?,?,?)', (r['id'], kind, name, size, sha, db.now()))
+            rid = r['id'] if r else conn.execute("INSERT INTO releases (app, version, setup_file, setup_size, setup_sha256, notes, created_at) VALUES (?,?,'',0,'',?,?)",
+                                                 (a, version, notes.strip()[:4000] or None, db.now())).lastrowid
+            conn.execute('INSERT INTO release_files (release_id, kind, file, size, sha256, created_at) VALUES (?,?,?,?,?,?)', (rid, kind, name, size, sha, db.now()))
         else:
             conn.execute('UPDATE releases SET portable_file = ?, portable_size = ? WHERE id = ?', (name, size, r['id']))
         conn.commit()

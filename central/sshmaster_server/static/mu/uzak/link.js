@@ -5,10 +5,12 @@ const b64 = (b) => { const a = new Uint8Array(b); let s = ''; for (let i = 0; i 
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 export const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join('');
 const ID = /^[0-9a-f]{32}$/;
+// Master UI'nin Android uygulaması içinde sayfa uygulamanın kendi dosyalarından açılır; istekler uygulamanın yerel köprüsünden geçer (android/bridge/uzak.js)
+const HOST = globalThis.__muiHost || null; const send = HOST ? HOST.fetch : (u, o) => fetch(u, o);
 
 export async function api(path, { method = 'POST', body, timeout = 20000, keepalive = false } = {}) {
   const c = new AbortController(); const t = setTimeout(() => c.abort(), timeout); let r;
-  try { r = await fetch(API + path, { method, credentials: 'same-origin', keepalive, signal: c.signal, headers: { 'Content-Type': 'application/json', 'X-SSHM': '1' }, body: body ? JSON.stringify(body) : undefined }); const d = await r.json().catch(() => null); if (r.ok) return d; throw Object.assign(new Error((d && d.message) || String(r.status)), { status: r.status, code: (d && d.code) || '' }); } catch (e) { if (e.status) throw e; throw Object.assign(new Error('net'), { status: 0, code: 'net' }); } finally { clearTimeout(t); }
+  try { r = await send(API + path, { method, credentials: 'same-origin', keepalive, signal: c.signal, headers: { 'Content-Type': 'application/json', 'X-SSHM': '1' }, body: body ? JSON.stringify(body) : undefined }); const d = await r.json().catch(() => null); if (r.ok) return d; throw Object.assign(new Error((d && d.message) || String(r.status)), { status: r.status, code: (d && d.code) || '' }); } catch (e) { if (e.status) throw e; throw Object.assign(new Error('net'), { status: 0, code: 'net' }); } finally { clearTimeout(t); }
 }
 
 // ---- giriş: sunucuya şifre yerine ondan türeyen özet gider (hesap sayfasıyla aynı türetme)

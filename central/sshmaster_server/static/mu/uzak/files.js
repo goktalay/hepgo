@@ -68,7 +68,7 @@ export function files(s) {
     E.view.innerHTML = `<header><b title="${esc(x.n)}">${esc(x.n)}</b><button class="tool" data-t="unpick" aria-label="${esc(t('close'))}">${icon('x')}</button></header><div class="pv">${x.d ? `<span class="big">${icon('files')}</span>` : `<span class="big">${icon(icoOf(x))}</span>`}</div>
       <dl><dt>${esc(t('fx.kind'))}</dt><dd>${esc(x.d ? t('fx.folder') : (extOf(x.n) ? `${extOf(x.n).toUpperCase()} ${t('fx.fileOf')}` : t('fx.file')))}</dd>${x.d ? '' : `<dt>${esc(t('fx.size'))}</dt><dd>${esc(bytes(x.s, lang))}</dd>`}<dt>${esc(t('fx.date'))}</dt><dd>${esc(when(x.m, lang))}</dd><dt>${esc(t('fx.where'))}</dt><dd class="wrap">${esc(p)}</dd></dl>
       <div class="row left">${x.d ? `<button class="btn small" data-nav="${esc(p)}">${esc(t('fx.open'))}</button>` : ''}<button class="btn small primary" data-dl="${esc(x.n)}">${icon('down')}${esc(x.d ? t('fx.dlFolder') : t('fx.download'))}</button></div>`;
-    if (x.d || !kind) return; const box = $('.pv', E.view); const lim = { img: 40 * MB, video: 400 * MB, audio: 200 * MB, pdf: 60 * MB, text: Infinity }[kind]; if (x.s > lim) return;
+    if (x.d || !kind || (kind === 'pdf' && window.__muiHost)) return; const box = $('.pv', E.view); const lim = { img: 40 * MB, video: 400 * MB, audio: 200 * MB, pdf: 60 * MB, text: Infinity }[kind]; if (x.s > lim) return;
     const load = () => {
       const cur = pv; const parts = []; let got = 0; const want = kind === 'text' ? Math.min(x.s, TEXT) : x.s; box.innerHTML = `<div class="pvload"><i class="spin"></i><span class="meter"><i></i></span></div>`; const bar = $('.meter i', box);
       cur.get = C.get(p, { max: kind === 'text' ? TEXT : 0, data: (b) => { parts.push(b.slice()); got += b.length; if (bar) bar.style.width = `${want ? Math.round((got / want) * 100) : 100}%`; } });
@@ -87,7 +87,8 @@ export function files(s) {
   const node = (name, dir, path, size = 0) => ({ name, dir, path, size, got: 0, st: 'wait', kids: [], open: false, err: '' });
   const sum = (n) => { if (!n.dir) return; let a = 0; let b = 0; let done = true; let fail = false; let run = false; for (const k of n.kids) { sum(k); a += k.size; b += k.got; if (k.st !== 'done') done = false; if (k.st === 'fail') fail = true; if (k.st === 'run') run = true; } n.size = a; n.got = b; if (n.st !== 'walk') n.st = fail && !run ? 'fail' : done ? 'done' : run || b > 0 ? 'run' : 'wait'; };
   const leaves = (n, out = []) => { if (n.dir) n.kids.forEach((k) => leaves(k, out)); else out.push(n); return out; };
-  function save(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 120000); }
+  // Android uygulamasının içinde tarayıcının indirme yolu yoktur: dosya uygulamaya verilir, İndirilenler'e yazılır
+  function save(blob, name) { const H = window.__muiHost; if (H) { H.save(blob, name).then((ok) => s.env.toast(t(ok ? 'fx.kept' : 'fx.keepFail', { name }), ok ? '' : 'bad')); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 120000); }
   // Tek dosya: tarayıcı izin veriyorsa büyük dosya doğrudan diske yazılır, yoksa bellekte toplanıp indirilir
   async function dlFile(x, p) {
     let handle = null; if (x.s >= DISK_FROM && window.showSaveFilePicker) { try { handle = await window.showSaveFilePicker({ suggestedName: x.n, id: 'mui-indir' }); } catch { return; } } else if (x.s > BLOB_MAX) { s.env.toast(t('fx.tooBig'), 'bad'); return; }
